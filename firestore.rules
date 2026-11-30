@@ -1,21 +1,14 @@
 rules_version = '2';
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Access model
 //   owner : exactly one account, identified by a UID hard-coded below.
-//           Can promote/demote admins. Cannot be created or changed by anyone.
 //   admin : has a document at roles/{uid}. Written ONLY by the owner.
 //   user  : everyone else who is signed in with a verified email.
-//
 // Everything is denied unless a rule below explicitly allows it.
-// Roles are checked against Firestore on every request, so promotions and
-// demotions take effect immediately (no stale tokens, no custom claims).
-// ─────────────────────────────────────────────────────────────────────────────
 service cloud.firestore {
   match /databases/{database}/documents {
 
     // !!! Replace with the owner's Firebase UID (Authentication > Users). !!!
-    // Until you do, nobody is the owner and no one can promote admins.
     function ownerUid() { return 'REPLACE_WITH_OWNER_UID'; }
 
     function signedIn() { return request.auth != null; }
@@ -29,13 +22,10 @@ service cloud.firestore {
     }
     function isStaff()  { return isOwner() || isAdmin(); }
 
-    // ── users/{uid}: public-profile directory, created once per account ──────
     match /users/{uid} {
       allow get:  if isSelf(uid) || isStaff();
       allow list: if isStaff();
 
-      // Create-only. A user can create their own profile once, with exactly
-      // these fields, and only for the email on their verified account.
       allow create: if isSelf(uid)
         && request.resource.data.keys().hasOnly(['email', 'displayName', 'createdAt'])
         && request.resource.data.keys().hasAll(['email', 'displayName', 'createdAt'])
@@ -48,13 +38,10 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // ── roles/{uid}: the ONLY place admin status is stored ───────────────────
     match /roles/{uid} {
       allow get:  if isSelf(uid) || isStaff();
       allow list: if isStaff();
 
-      // Only the owner can grant admin, only to an existing user profile,
-      // never to the owner's own UID, and only the exact shape below.
       allow create, update: if isOwner()
         && uid != ownerUid()
         && exists(/databases/$(database)/documents/users/$(uid))
@@ -64,11 +51,9 @@ service cloud.firestore {
         && request.resource.data.grantedBy == request.auth.uid
         && request.resource.data.grantedAt == request.time;
 
-      // Only the owner can demote.
       allow delete: if isOwner();
     }
 
-    // ── Everything else: closed ──────────────────────────────────────────────
     match /{document=**} {
       allow read, write: if false;
     }
