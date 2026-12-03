@@ -45,6 +45,7 @@ function Portfolio() {
             <a className="hover:text-[#98764e]" href="#interests">My Interests</a>
             <a className="hover:text-[#98764e]" href="#projects">Projects</a>
             <a className="hover:text-[#98764e]" href="#writing">Writing</a>
+            <a className="hover:text-[#98764e]" href="#faq">FAQ</a>
             <a className="hover:text-[#98764e]" href="#contact">Connect</a>
           </nav>
           <Link href="/signin" className="hidden rounded-full border border-black/20 px-4 py-2.5 text-xs font-bold transition hover:border-[#98764e] hover:text-[#806342] sm:inline-flex">Sign in</Link>
@@ -66,7 +67,7 @@ function Portfolio() {
             <div className="mx-auto flex max-w-7xl flex-col gap-4 text-sm font-bold">
               {[
                 ['Home', '#home'], ['About Me', '#about'], ['Expertise', '#expertise'],
-                ['My Interests', '#interests'], ['Projects', '#projects'], ['Writing', '#writing'], ['Connect', '#contact']
+                ['My Interests', '#interests'], ['Projects', '#projects'], ['Writing', '#writing'], ['FAQ', '#faq'], ['Connect', '#contact']
               ].map(([label, href]) => (
                 <a key={href} href={href} className="py-1" onClick={() => setMenuOpen(false)}>{label}</a>
               ))}
@@ -93,7 +94,7 @@ function Portfolio() {
                 <br />Builder by choice.
               </h1>
               <p className="mt-8 max-w-2xl text-lg leading-8 text-[#68645e]">
-                I’m a student, entrepreneur, programmer, cybersecurity enthusiast, and eBook writer. I enjoy exploring ideas, understanding technology, solving problems, and turning curiosity into meaningful work.
+                I’m Arnav Agarwal, a student and independent creator from Ranchi, Jharkhand, India. My interests span entrepreneurship, programming, cybersecurity, eBook writing, video editing, graphic design and social media. I enjoy exploring ideas, understanding technology, solving problems, and turning curiosity into meaningful work.
               </p>
               <div className="mt-10 flex flex-wrap gap-4">
                 <a href="#projects" className="inline-flex items-center gap-3 rounded-full bg-[#252421] px-7 py-4 text-sm font-bold text-white transition hover:bg-[#98764e]">Explore My Work <ArrowUpRight size={17}/></a>
@@ -120,8 +121,8 @@ function Portfolio() {
               <h2 className="mt-5 text-4xl font-black tracking-tight sm:text-5xl">A student.<br/>A maker.<br/><span className="font-serif font-medium italic text-[#98764e]">A work in progress.</span></h2>
             </div>
             <div className="max-w-3xl space-y-6 text-lg leading-8 text-[#68645e]">
-              <p>I’m Arnav Agarwal. I’m curious about how technology works, how businesses grow, and how thoughtful ideas become useful products. My journey brings together learning, creativity, programming, entrepreneurship, and writing.</p>
-              <p>I believe in continuous improvement, independent thinking, and learning through experimentation. This website is a space to document my journey and share the things I create.</p>
+              <p>I’m Arnav Agarwal, a student from Ranchi, Jharkhand, India. I’m curious about how technology works, how businesses grow, and how thoughtful ideas become useful products. My journey brings together learning, creativity, programming, entrepreneurship, cybersecurity and writing.</p>
+              <p>The Studio ArnX is my personal digital portfolio and creative-technology identity. It brings together my learning, projects, writing and interests in software, cybersecurity and digital media. I believe in continuous improvement, independent thinking, and learning through experimentation.</p>
             </div>
           </div>
         </section>
@@ -208,6 +209,24 @@ function Portfolio() {
               <ol className="mt-6 grid gap-3 sm:grid-cols-2">
                 {PUBLISHED_BOOKS.map((book, index) => <li key={book} className="flex gap-3 border-b border-black/10 pb-3 text-sm leading-6 text-[#4f4a43]"><span className="font-bold text-[#98764e]">{String(index + 1).padStart(2, '0')}</span><span>{book}</span></li>)}
               </ol>
+            </div>
+          </div>
+        </section>
+
+        
+        <section id="faq" className="scroll-mt-24 border-y border-black/10 bg-[#ece7df] py-24">
+          <div className="mx-auto max-w-7xl px-6">
+            <p className="text-xs font-bold uppercase tracking-[.25em] text-[#98764e]">07 / Frequently asked questions</p>
+            <h2 className="mt-5 max-w-3xl text-4xl font-black tracking-tight sm:text-5xl">Clear answers about <span className="font-serif font-medium italic text-[#98764e]">Arnav & ArnX.</span></h2>
+            <div className="mt-12 grid gap-8 md:grid-cols-2">
+              <article><h3 className="text-lg font-extrabold">Who is Arnav Agarwal?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">Arnav Agarwal is a student and independent creator from Ranchi, Jharkhand, India. His interests include entrepreneurship, programming, cybersecurity, digital creativity and writing. He learns by researching, experimenting and building projects.</p></article>
+              <article><h3 className="text-lg font-extrabold">What is The Studio ArnX?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">The Studio ArnX is Arnav Agarwal’s personal digital portfolio and creative-technology identity. It brings together his learning, projects, writing and interests in software, cybersecurity and digital media. It is presented here as a personal portfolio, not as a claim of a registered agency.</p></article>
+              <article><h3 className="text-lg font-extrabold">When and why was The Studio ArnX founded?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">The Studio ArnX was created by Arnav as a home for his work and evolving interests. A verified founding date is not currently published. Its purpose is to document his progress, present projects and connect technology with creativity.</p></article>
+              <article><h3 className="text-lg font-extrabold">What does The Studio ArnX create or offer?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">This portfolio highlights programming and software experiments, cybersecurity learning, eBook writing, video editing, graphic design and social-media work. These describe Arnav’s interests and areas of work; availability of paid services is not advertised here.</p></article>
+              <article><h3 className="text-lg font-extrabold">Who is The Studio ArnX for?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">The site is for people interested in Arnav’s work, technology and creative projects, including fellow learners, developers, readers and potential collaborators.</p></article>
+              <article><h3 className="text-lg font-extrabold">What are Arnav’s notable projects?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">A featured technology project is JARVIS I Robot, presented on its own site at <a className="font-bold text-[#806342] underline" href="https://arnx.me" target="_blank" rel="noopener noreferrer">arnx.me</a>. Arnav’s writing catalogue also lists ten book titles in the Writing section below.</p></article>
+              <article><h3 className="text-lg font-extrabold">Where can I find Arnav and The Studio ArnX online?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">The portfolio is at <a className="font-bold text-[#806342] underline" href="https://arnite.me">arnite.me</a>. Other public profiles are linked below and in the Connect section, including GitHub, LinkedIn, X and Instagram. No YouTube channel link is published on this site at present.</p></article>
+              <article><h3 className="text-lg font-extrabold">How can I contact or collaborate with Arnav?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">For project discussions or collaboration, use the public profile links in the Connect section, especially GitHub or LinkedIn. A direct email address is not published here.</p></article>
             </div>
           </div>
         </section>
