@@ -17,8 +17,8 @@ import { Alert, Button, Field, Shell } from './ui'
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const continueUrl = () => `${window.location.origin}/account`
 
-function useCooldown(seconds) {
-  const [left, setLeft] = useState(0)
+function useCooldown(seconds, alreadySent) {
+  const [left, setLeft] = useState(alreadySent ? seconds : 0)
   useEffect(() => {
     if (left <= 0) return undefined
     const timer = setTimeout(() => setLeft((value) => value - 1), 1000)
@@ -27,7 +27,7 @@ function useCooldown(seconds) {
   return [left, () => setLeft(seconds)]
 }
 
-function GoogleButton({ onError }) {
+function GoogleButton({ disabled, onError }) {
   const [busy, setBusy] = useState(false)
   async function go() {
     setBusy(true)
@@ -42,7 +42,7 @@ function GoogleButton({ onError }) {
       setBusy(false)
     }
   }
-  return <Button variant="secondary" busy={busy} onClick={go}>Continue with Google</Button>
+  return <Button variant="secondary" busy={busy} disabled={disabled} onClick={go}>Continue with Google</Button>
 }
 
 const Divider = () => (
@@ -80,7 +80,7 @@ export function SignIn() {
       </form>
       <p className="mt-4 text-sm"><Link href="/forgot" className="font-semibold text-[#806342] underline">Forgot your password?</Link></p>
       <Divider />
-      <GoogleButton onError={setError} />
+      <GoogleButton disabled={busy} onError={setError} />
       <p className="mt-8 text-sm text-[#68645e]">New here? <Link href="/signup" className="font-semibold text-[#806342] underline">Create an account</Link></p>
     </Shell>
   )
@@ -95,7 +95,7 @@ function validateSignUp({ name, email, password, confirm }) {
   return ''
 }
 
-export function SignUp() {
+export function SignUp({ onRegistering, onVerificationSent }) {
   const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -107,13 +107,16 @@ export function SignUp() {
     if (problem) return setError(problem)
     setError('')
     setBusy(true)
+    onRegistering(true)
     try {
       const { user } = await createUserWithEmailAndPassword(auth, form.email.trim(), form.password)
       await updateProfile(user, { displayName: form.name.trim() })
       await sendEmailVerification(user, { url: continueUrl() })
+      onVerificationSent(user.uid)
     } catch (err) {
       setError(authMessage(err))
     } finally {
+      onRegistering(false)
       setBusy(false)
     }
   }
@@ -129,7 +132,7 @@ export function SignUp() {
         <Button type="submit" busy={busy}>Create account</Button>
       </form>
       <Divider />
-      <GoogleButton onError={setError} />
+      <GoogleButton disabled={busy} onError={setError} />
       <p className="mt-8 text-sm text-[#68645e]">Already have an account? <Link href="/signin" className="font-semibold text-[#806342] underline">Sign in</Link></p>
     </Shell>
   )
@@ -151,9 +154,8 @@ export function Forgot() {
       setSent(true)
     } catch (err) {
       // Never reveal whether an address is registered.
-      const showable = ['auth/invalid-email', 'auth/network-request-failed', 'auth/too-many-requests']
-      if (showable.includes(err?.code)) setError(authMessage(err))
-      else setSent(true)
+      if (err?.code === 'auth/user-not-found') setSent(true)
+      else setError(authMessage(err))
     } finally {
       setBusy(false)
     }
@@ -175,14 +177,16 @@ export function Forgot() {
   )
 }
 
-export function VerifyEmail() {
+export function VerifyEmail({ initiallySent }) {
   const { user, refresh, logout } = useAuth()
   const [busy, setBusy] = useState(false)
-  const [note, setNote] = useState('')
+  const [sending, setSending] = useState(false)
+  const [note, setNote] = useState(initiallySent ? 'Verification email sent.' : '')
   const [error, setError] = useState('')
-  const [cooldown, startCooldown] = useCooldown(60)
+  const [cooldown, startCooldown] = useCooldown(60, initiallySent)
 
   async function resend() {
+    setSending(true)
     setError('')
     setNote('')
     try {
@@ -191,6 +195,8 @@ export function VerifyEmail() {
       startCooldown()
     } catch (err) {
       setError(authMessage(err))
+    } finally {
+      setSending(false)
     }
   }
 
@@ -199,8 +205,8 @@ export function VerifyEmail() {
     setError('')
     setNote('')
     try {
-      await refresh()
-      if (!auth.currentUser?.emailVerified) setNote('Not verified yet. Click the link in the email, then try again.')
+      const verified = await refresh()
+      if (!verified) setNote('Open the verification link in your email and try again.')
     } catch (err) {
       setError(authMessage(err))
     } finally {
@@ -209,12 +215,12 @@ export function VerifyEmail() {
   }
 
   return (
-    <Shell title="Verify your email" subtitle={`We sent a link to ${user.email}. Open it to activate your account.`}>
+    <Shell title="Verify your email" subtitle={`Open the verification link for ${user.email} to activate your account.`}>
       <div className="space-y-4">
         <Alert>{error}</Alert>
         <Alert kind="info">{note}</Alert>
-        <Button busy={busy} onClick={check}>I’ve verified my email</Button>
-        <Button variant="secondary" disabled={cooldown > 0} onClick={resend}>
+        <Button busy={busy} disabled={sending} onClick={check}>I’ve verified my email</Button>
+        <Button variant="secondary" busy={sending} disabled={busy || cooldown > 0} onClick={resend}>
           {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend verification email'}
         </Button>
         <Button variant="secondary" onClick={logout}>Sign out</Button>
@@ -225,10 +231,26 @@ export function VerifyEmail() {
 
 export function LoadError() {
   const { logout, refresh } = useAuth()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function retry() {
+    setBusy(true)
+    setError('')
+    try {
+      await refresh()
+    } catch (err) {
+      setError(authMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <Shell title="Something went wrong" subtitle="We couldn’t load your account.">
       <div className="space-y-4">
-        <Button onClick={refresh}>Try again</Button>
+        <Alert>{error}</Alert>
+        <Button busy={busy} onClick={retry}>Try again</Button>
         <Button variant="secondary" onClick={logout}>Sign out</Button>
       </div>
     </Shell>
@@ -238,12 +260,41 @@ export function LoadError() {
 const ROLE_LABEL = { owner: 'Owner', admin: 'Admin', user: 'Member' }
 
 export function Account() {
-  const { user, role, logout } = useAuth()
+  const { user, role, profile, saveName, logout } = useAuth()
+  const [name, setName] = useState(profile.displayName)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [saved, setSaved] = useState(false)
+
+  async function submit(event) {
+    event.preventDefault()
+    const displayName = name.trim()
+    setSaved(false)
+    if (!displayName || displayName.length > 60) return setError('Enter a name of 1–60 characters.')
+    setError('')
+    setBusy(true)
+    try {
+      await saveName(displayName)
+      setName(displayName)
+      setSaved(true)
+    } catch {
+      setError('We couldn’t save your name. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const staff = role === 'owner' || role === 'admin'
   return (
     <Shell title="Your account">
+      <form onSubmit={submit} className="mb-4 space-y-4 rounded-2xl border border-black/10 bg-white/60 p-6">
+        <Field label="Display name" id="display-name" autoComplete="name" value={name}
+          onChange={(event) => { setName(event.target.value); setSaved(false) }} required maxLength={60} />
+        <Alert>{error}</Alert>
+        {saved && <Alert kind="info">Profile saved.</Alert>}
+        <Button type="submit" busy={busy} disabled={name.trim() === profile.displayName}>Save profile</Button>
+      </form>
       <dl className="space-y-4 rounded-2xl border border-black/10 bg-white/60 p-6 text-sm">
-        <div><dt className="text-xs font-bold uppercase tracking-[.15em] text-[#806342]">Name</dt><dd className="mt-1">{user.displayName || '—'}</dd></div>
         <div><dt className="text-xs font-bold uppercase tracking-[.15em] text-[#806342]">Email</dt><dd className="mt-1">{user.email}</dd></div>
         <div><dt className="text-xs font-bold uppercase tracking-[.15em] text-[#806342]">Role</dt><dd className="mt-1">{ROLE_LABEL[role]}</dd></div>
       </dl>

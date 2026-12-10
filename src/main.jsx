@@ -3,7 +3,6 @@ import { createRoot, hydrateRoot } from 'react-dom/client'
 import { Toaster } from 'react-hot-toast'
 import './index.css'
 import App from './App.jsx'
-import { currentPath, isAuthPath } from './lib/route'
 
 const container = document.getElementById('root')
 const app = (
@@ -26,10 +25,13 @@ const app = (
   </StrictMode>
 )
 
-// The prerendered HTML is the portfolio. Auth routes skip hydration and render fresh.
-if (isAuthPath(currentPath())) createRoot(container).render(app)
-else hydrateRoot(container, app)
+if (container.hasChildNodes()) hydrateRoot(container, app)
+else createRoot(container).render(app)
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js'))
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((error) => {
+      console.warn('Offline support could not be started.', error)
+    })
+  })
 }

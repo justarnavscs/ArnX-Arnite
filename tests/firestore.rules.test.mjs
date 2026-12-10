@@ -1,10 +1,3 @@
-// Firestore rules tests. Not part of the app bundle and not in package.json so
-// the lockfile stays small. Run with the emulator:
-//
-//   npm i --no-save @firebase/rules-unit-testing firebase-tools
-//   npx firebase emulators:exec --only firestore "node --test tests/"
-//
-// The owner UID in firestore.rules is swapped for 'owner1' in memory only.
 import { readFileSync } from 'node:fs'
 import test, { after, before, beforeEach } from 'node:test'
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing'
@@ -21,7 +14,7 @@ const profile = (uid, extra = {}) => ({ email: `${uid}@example.com`, displayName
 const grant = (by) => ({ role: 'admin', grantedBy: by, grantedAt: serverTimestamp() })
 
 before(async () => {
-  env = await initializeTestEnvironment({ projectId: 'khh-rules-test', firestore: { rules } })
+  env = await initializeTestEnvironment({ projectId: 'demo-arnite', firestore: { rules } })
 })
 after(() => env.cleanup())
 beforeEach(async () => {
@@ -52,8 +45,18 @@ test('profile creation: verified + own uid + exact shape only', async () => {
   await assertSucceeds(setDoc(doc(as('user1'), 'users', 'user1'), profile('user1')))
 })
 
-test('profiles are immutable and private', async () => {
-  await assertFails(updateDoc(doc(as('user1'), 'users', 'user1'), { displayName: 'new' }))
+test('only verified users can edit their own display name', async () => {
+  await assertSucceeds(updateDoc(doc(as('user1'), 'users', 'user1'), { displayName: 'New name' }))
+  await assertFails(updateDoc(doc(as('user1', false), 'users', 'user1'), { displayName: 'New name' }))
+  await assertFails(updateDoc(doc(as('admin1'), 'users', 'user1'), { displayName: 'New name' }))
+  await assertFails(updateDoc(doc(as('user1'), 'users', 'user1'), { displayName: '' }))
+  await assertFails(updateDoc(doc(as('user1'), 'users', 'user1'), { displayName: 'x'.repeat(61) }))
+  await assertFails(updateDoc(doc(as('user1'), 'users', 'user1'), { email: 'other@example.com' }))
+  await assertFails(updateDoc(doc(as('user1'), 'users', 'user1'), { createdAt: serverTimestamp() }))
+  await assertFails(updateDoc(doc(as('user1'), 'users', 'user1'), { role: 'admin' }))
+})
+
+test('profiles are private and cannot be deleted from the app', async () => {
   await assertFails(deleteDoc(doc(as('user1'), 'users', 'user1')))
   await assertSucceeds(getDoc(doc(as('user1'), 'users', 'user1')))
   await assertFails(getDoc(doc(as('user1'), 'users', 'user2')))

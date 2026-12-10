@@ -1,8 +1,27 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { isAuthPath } from './src/lib/route.js'
 
-// https://vite.dev/config/
+function serveAuthPage(server) {
+  server.middlewares.use((request, _response, next) => {
+    const pathname = new URL(request.url, 'http://localhost').pathname.replace(/\/+$/, '')
+    if (isAuthPath(pathname)) request.url = '/auth.html'
+    next()
+  })
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: 'serve-auth-page',
+      configureServer: serveAuthPage,
+      configurePreviewServer: serveAuthPage,
+    },
+  ],
+  build: {
+    rolldownOptions: { input: ['index.html', 'auth.html'] },
+  },
 })
