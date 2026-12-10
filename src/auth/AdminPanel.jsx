@@ -93,7 +93,7 @@ export default function AdminPanel() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        {[['Registered users', data.users.length], ['Admins', adminCount], ['Your role', LABEL[role]]].map(([label, value]) => (
+        {[['Recent profiles', data.users.length], ['Admins', adminCount], ['Your role', LABEL[role]]].map(([label, value]) => (
           <div key={label} className="rounded-2xl border border-black/10 bg-white/60 p-5">
             <p className="text-xs font-bold uppercase tracking-[.15em] text-[#806342]">{label}</p>
             <p className="mt-2 text-2xl font-black">{value}</p>
@@ -119,8 +119,8 @@ export default function AdminPanel() {
               <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Joined</th><th className="px-4 py-3">Role</th>{isOwner && <th className="px-4 py-3 text-right">Actions</th>}</tr>
             </thead>
             <tbody>
-              {data.status === 'loading' && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={5}>Loading…</td></tr>}
-              {data.status === 'ready' && rows.length === 0 && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={5}>No users found.</td></tr>}
+              {data.status === 'loading' && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={isOwner ? 5 : 4}>Loading…</td></tr>}
+              {data.status === 'ready' && rows.length === 0 && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={isOwner ? 5 : 4}>No users found.</td></tr>}
               {rows.map((u) => (
                 <tr key={u.uid} className="border-b border-black/5 last:border-0">
                   <td className="px-4 py-3 font-semibold">{u.displayName}</td>
@@ -131,11 +131,11 @@ export default function AdminPanel() {
                     <td className="px-4 py-3 text-right">
                       {u.role === 'owner' ? <span className="text-xs text-[#a49b8e]">—</span> : confirming === u.uid ? (
                         <span className="inline-flex gap-2">
-                          <button type="button" disabled={busyUid === u.uid} onClick={() => setAdmin(u.uid, u.role !== 'admin')} className="rounded-full bg-[#252421] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#98764e] disabled:opacity-60">Confirm</button>
+                          <button type="button" disabled={busyUid !== null} onClick={() => setAdmin(u.uid, u.role !== 'admin')} className="rounded-full bg-[#252421] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#98764e] disabled:opacity-60">Confirm</button>
                           <button type="button" onClick={() => setConfirming(null)} className="rounded-full border border-black/20 px-3 py-1.5 text-xs font-bold">Cancel</button>
                         </span>
                       ) : (
-                        <button type="button" onClick={() => setConfirming(u.uid)} className="rounded-full border border-black/20 px-3 py-1.5 text-xs font-bold hover:border-[#98764e] hover:text-[#806342]">
+                        <button type="button" disabled={busyUid !== null} onClick={() => setConfirming(u.uid)} className="rounded-full border border-black/20 px-3 py-1.5 text-xs font-bold hover:border-[#98764e] hover:text-[#806342]">
                           {u.role === 'admin' ? 'Remove admin' : 'Make admin'}
                         </button>
                       )}

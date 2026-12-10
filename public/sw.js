@@ -1,48 +1,40 @@
-const CACHE = 'studio-arnx-v6'
-const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icons/icon-192.png']
+const CACHE_PREFIX = 'studio-arnx-'
+const CACHE = `${CACHE_PREFIX}v7`
+const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png']
 
-self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()))
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()))
 })
 
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
+      .then((keys) => Promise.all(keys
+        .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE)
+        .map((key) => caches.delete(key))))
+      .then(() => self.clients.claim()),
   )
 })
 
-self.addEventListener('fetch', (e) => {
-  const { request } = e
+self.addEventListener('fetch', (event) => {
+  const { request } = event
   const url = new URL(request.url)
-  if (request.method !== 'GET' || url.origin !== location.origin) return
+  if (request.method !== 'GET' || url.origin !== self.location.origin) return
 
   if (request.mode === 'navigate') {
-    e.respondWith(fetch(request).catch(() => caches.match('/index.html')))
+    if (url.pathname === '/' && !url.search) {
+      event.respondWith(fetch(request).catch(() => caches.match('/')))
+    }
     return
   }
 
-  // Logo and icon files use network-first so replaced brand assets are not stuck in an old cache.
-  if (/\/(logo\.(png|jpg)|favicon[^/]*|apple-touch-icon\.png)$/i.test(url.pathname)) {
-    e.respondWith(
-      fetch(request).then((res) => {
-        if (res.ok) caches.open(CACHE).then((c) => c.put(request, res.clone()))
-        return res
-      }).catch(() => caches.match(request))
-    )
-    return
-  }
-
-  e.respondWith(
-    caches.match(request).then((hit) => {
-      const fresh = fetch(request)
-        .then((res) => {
-          if (res.ok) caches.open(CACHE).then((c) => c.put(request, res.clone()))
-          return res
-        })
-        .catch(() => hit)
-      return hit || fresh
-    })
-  )
+  if (!url.pathname.startsWith('/assets/') && !SHELL.includes(url.pathname)) return
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE)
+    const cached = await cache.match(request)
+    if (cached) return cached
+    const response = await fetch(request)
+    if (response.ok) await cache.put(request, response.clone())
+    return response
+  })())
 })

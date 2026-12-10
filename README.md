@@ -9,6 +9,21 @@ npm install
 npm run dev
 ```
 
+## Test
+
+Use Node 24 and Java 21 or later. The tests use the `demo-arnite` project and start local emulators.
+
+```bash
+npm run lint
+npm run test:rules
+npx playwright install chromium
+npm run test:browser
+```
+
+To open the app with the local Firebase services, run
+`npx firebase emulators:start --project demo-arnite --only auth,firestore` in one terminal
+and `npm run dev -- --mode emulator` in another.
+
 ## Build
 ```bash
 npm run build     # client build + SSR prerender of the portfolio

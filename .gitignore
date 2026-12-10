@@ -45,3 +45,7 @@ whatsapp-bridge/auth_session/
 serviceAccount*.json
 .firebase/
 firebase-debug.log
+
+# Browser test output
+playwright-report/
+test-results/
