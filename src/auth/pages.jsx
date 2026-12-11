@@ -128,7 +128,10 @@ export function Forgot() {
   return (
     <Shell title="Reset password" subtitle="We’ll email you a link to choose a new one.">
       {sent ? (
-        <Alert kind="info">If an account exists for that address, a reset link is on its way. Check your spam folder too.</Alert>
+        <div className="space-y-4">
+          <Alert kind="info">If an account exists for that address, a reset link is on its way. Check your spam folder too.</Alert>
+          <Link href="/reset" className="font-semibold underline">Enter your reset code or link</Link>
+        </div>
       ) : (
         <form onSubmit={submit} className="space-y-5" noValidate>
           <Alert>{error}</Alert>
@@ -174,12 +177,11 @@ export function ResetPassword() {
     }
   }
 
+  if (status === 'invalid') return <VerifyEmail purpose="recovery" onVerified={() => setStatus('ready')} />
+
   return (
     <Shell title="Choose a new password">
       {status === 'loading' && <p>Checking your reset link…</p>}
-      {status === 'invalid' && (
-        <Alert>Open the reset link in the browser where you requested it, or <Link href="/forgot" className="underline">request a new link</Link>.</Alert>
-      )}
       {status === 'ready' && (
         <form onSubmit={submit} className="space-y-5">
           <Alert>{error}</Alert>
@@ -241,8 +243,8 @@ export function Account() {
       await saveName(displayName)
       setName(displayName)
       setSaved(true)
-    } catch {
-      setError('We couldn’t save your name. Please try again.')
+    } catch (error) {
+      setError(error?.code === 'PT429' ? 'Too many profile changes. Wait a minute and try again.' : 'We couldn’t save your name. Please try again.')
     } finally {
       setBusy(false)
     }
