@@ -1,14 +1,31 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from '../components/Link'
-import { authResult, authUrl, confirmEmail, supabase } from '../lib/supabase'
+import { authResult, authUrl, supabase, verifyEmailCredential } from '../lib/supabase'
 import { Alert, Button, Field, Shell } from './ui'
+import { authMessage, isAuthRateLimited } from './errors'
 
-export default function VerifyEmail({ initialEmail = '' }) {
+export default function VerifyEmail({ initialEmail = '', purpose = 'signup', onVerified }) {
   const [email, setEmail] = useState(initialEmail)
   const [value, setValue] = useState('')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [retryAt, setRetryAt] = useState(() => initialEmail ? Date.now() + 60_000 : 0)
+  const [now, setNow] = useState(Date.now)
+  const cooldown = Math.max(0, Math.ceil((retryAt - now) / 1000))
+  const recovery = purpose === 'recovery'
+
+  useEffect(() => {
+    if (retryAt <= now) return undefined
+    const timer = setTimeout(() => setNow(Date.now()), 1000)
+    return () => clearTimeout(timer)
+  }, [retryAt, now])
+
+  function startCooldown() {
+    const requestedAt = Date.now()
+    setNow(requestedAt)
+    setRetryAt(requestedAt + 60_000)
+  }
 
   async function verify(event) {
     event.preventDefault()
@@ -16,17 +33,25 @@ export default function VerifyEmail({ initialEmail = '' }) {
     setError('')
     setNotice('')
     try {
-      await confirmEmail(email.trim(), value.trim())
+      const data = await verifyEmailCredential(email.trim(), value.trim(), purpose)
+      if (data?.session) onVerified?.()
     } catch (error) {
-      setError(error.code === 'invalid_confirmation_input'
-        ? 'Enter the email and code, or paste the original confirmation link.'
-        : 'This code or link couldn’t be verified. Try signing in if you already opened the link, or request a fresh email.')
+      if (error.code === 'invalid_confirmation_input') {
+        setError('Enter the email and code, or paste the original confirmation link.')
+      } else if (isAuthRateLimited(error)) {
+        setError(authMessage(error))
+      } else {
+        setError(recovery
+          ? 'This reset code or link couldn’t be verified. Request a fresh email and use the newest message.'
+          : 'This code or link couldn’t be verified. If you already opened it, try signing in. Otherwise, request a fresh email.')
+      }
     } finally {
       setBusy('')
     }
   }
 
   async function resend() {
+    if (busy || cooldown) return
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setError('Enter the email address you signed up with.')
       return
@@ -35,19 +60,25 @@ export default function VerifyEmail({ initialEmail = '' }) {
     setError('')
     setNotice('')
     try {
-      authResult(await supabase.auth.resend({
-        type: 'signup', email: email.trim(), options: { emailRedirectTo: authUrl('/signin') },
-      }))
-      setNotice('If this account needs confirmation, a new email is on its way.')
+      const response = recovery
+        ? await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: authUrl('/reset') })
+        : await supabase.auth.resend({
+          type: 'signup', email: email.trim(), options: { emailRedirectTo: authUrl('/signin') },
+        })
+      authResult(response)
+      startCooldown()
+      setNotice(recovery ? 'If an account uses this address, a new reset email is on its way.'
+        : 'If this account needs confirmation, a new email is on its way.')
     } catch (error) {
-      setError(error.status === 429 ? 'Please wait before requesting another email.' : 'Couldn’t send a new confirmation email. Try again later.')
+      if (isAuthRateLimited(error)) startCooldown()
+      setError(authMessage(error))
     } finally {
       setBusy('')
     }
   }
 
   return (
-    <Shell title="Verify your email" subtitle="Enter the code from your email, or copy the original confirmation link from the email and paste it here.">
+    <Shell title={recovery ? "Verify password reset" : "Verify your email"} subtitle="Enter the code from your email, or paste the original link from the email here.">
       <form className="space-y-4" onSubmit={verify} noValidate>
         {initialEmail && !notice && <Alert kind="info">Check your inbox and spam folder for the verification email.</Alert>}
         <Alert>{error}</Alert>
@@ -55,8 +86,10 @@ export default function VerifyEmail({ initialEmail = '' }) {
         <Field id="verify-email" label="Email address" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         <Field id="verification" label="Verification code or link" autoComplete="one-time-code"
           spellCheck={false} autoCapitalize="none" maxLength={4096} required value={value} onChange={(e) => setValue(e.target.value)} />
-        <Button type="submit" busy={busy === 'verify'} disabled={Boolean(busy) || !value.trim()}>Verify email</Button>
-        <Button variant="secondary" busy={busy === 'resend'} disabled={Boolean(busy)} onClick={resend}>Resend verification email</Button>
+        <Button type="submit" busy={busy === 'verify'} disabled={Boolean(busy) || !value.trim()}>{recovery ? 'Verify reset' : 'Verify email'}</Button>
+        <Button variant="secondary" busy={busy === 'resend'} disabled={Boolean(busy) || cooldown > 0} onClick={resend}>
+          {cooldown ? `Resend in ${cooldown}s` : recovery ? 'Resend reset email' : 'Resend verification email'}
+        </Button>
       </form>
       <p className="mt-6 text-sm"><Link href="/signin" className="font-semibold underline">Back to sign in</Link></p>
     </Shell>

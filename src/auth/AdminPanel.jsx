@@ -65,8 +65,8 @@ export default function AdminPanel() {
     try {
       authResult(await supabase.rpc('arnite_set_role', { target: uid, new_role: newRole }))
       setReload((value) => value + 1)
-    } catch {
-      setMessage('That role change was rejected. Refresh and check your permissions.')
+    } catch (error) {
+      setMessage(error?.code === 'PT429' ? 'Too many role changes. Wait a minute and try again.' : 'That role change was rejected. Refresh and check your permissions.')
     } finally {
       setBusyUid(null)
     }

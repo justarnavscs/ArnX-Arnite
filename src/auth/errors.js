@@ -1,4 +1,9 @@
+export function isAuthRateLimited(error) {
+  return error?.status === 429 || ['over_email_send_rate_limit', 'over_request_rate_limit'].includes(error?.code)
+}
+
 export function authMessage(error) {
+  if (isAuthRateLimited(error)) return 'Too many attempts. Please wait a few minutes and try again.'
   switch (error?.code) {
     case 'invalid_credentials':
     case 'user_not_found':
@@ -9,9 +14,6 @@ export function authMessage(error) {
       return 'Enter a valid email address.'
     case 'weak_password':
       return 'That password is too weak. Use 12 or more characters with uppercase, lowercase, a number and a symbol.'
-    case 'over_email_send_rate_limit':
-    case 'over_request_rate_limit':
-      return 'Too many attempts. Please wait a few minutes and try again.'
     case 'email_address_not_authorized':
       return 'Confirmation email is unavailable for this address. Please try again later.'
     case 'same_password':

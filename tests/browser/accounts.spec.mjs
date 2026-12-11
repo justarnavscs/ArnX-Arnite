@@ -18,7 +18,7 @@ async function mockSupabase(page) {
 
     if (pathname.endsWith('/signup') || pathname.endsWith('/user')) return route.fulfill({ json: { user } })
     if (pathname.endsWith('/verify')) { confirmed = true; return route.fulfill({ json: session }) }
-    if (pathname.endsWith('/recover') || pathname.endsWith('/logout')) return route.fulfill({ json: {} })
+    if (pathname.endsWith('/recover') || pathname.endsWith('/logout') || pathname.endsWith('/resend')) return route.fulfill({ json: {} })
     if (pathname.endsWith('/token')) {
       if (body.password === 'incorrect') {
         return route.fulfill({ status: 400, json: { error_code: 'invalid_credentials', msg: 'Invalid login credentials' } })
@@ -114,6 +114,8 @@ test('verifies a signup using the emailed code on the site', async ({ page }) =>
   const calls = await mockSupabase(page)
   await page.goto('/verify')
   await page.getByLabel('Email address').fill(email)
+  await page.getByRole('button', { name: 'Resend verification email' }).click()
+  await expect(page.getByRole('button', { name: /Resend in \d+s/ })).toBeDisabled()
   await page.getByLabel('Verification code or link').fill('123456')
   await page.getByRole('button', { name: 'Verify email', exact: true }).click()
   await expect(page).toHaveURL(/\/account$/)
@@ -135,4 +137,20 @@ test('verifies the original confirmation link without following localhost redire
   const request = calls.find((call) => call.pathname.endsWith('/verify'))
   expect(request.body).toMatchObject({ token_hash: 'test-token', type: 'signup' })
   expect(request.redirect).toBeNull()
+})
+
+test('uses the original recovery link directly on Arnite', async ({ page }) => {
+  const calls = await mockSupabase(page)
+  await page.goto('/reset')
+  await page.getByLabel('Verification code or link').fill(
+    'https://arnite-test.example/auth/v1/verify?token=test-recovery&type=recovery&redirect_to=http%3A%2F%2Flocalhost%3A3000',
+  )
+  await page.getByRole('button', { name: 'Verify reset', exact: true }).click()
+  await page.getByLabel('New password').fill('Replacement-password-123!')
+  await page.getByLabel('Confirm password').fill('Replacement-password-123!')
+  await page.getByRole('button', { name: 'Update password' }).click()
+  await expect(page).toHaveURL(/\/account$/)
+  expect(calls.find((call) => call.pathname.endsWith('/verify')).body).toMatchObject({
+    token_hash: 'test-recovery', type: 'recovery',
+  })
 })

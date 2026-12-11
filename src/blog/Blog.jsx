@@ -56,8 +56,8 @@ export default function Blog({ id }) {
       authResult(await operation)
       onSuccess?.()
       setRevision((n) => n + 1)
-    } catch {
-      setError('Couldn’t save that change. Refresh and try again.')
+    } catch (error) {
+      setError(error?.code === 'PT429' ? 'Too many changes. Wait a minute and try again.' : 'Couldn’t save that change. Refresh and try again.')
     } finally {
       setBusy(false)
     }
