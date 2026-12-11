@@ -23,6 +23,46 @@ export function authResult({ data, error }) {
   return data
 }
 
+function invalidConfirmation() {
+  return Object.assign(new Error('Invalid confirmation input'), { code: 'invalid_confirmation_input' })
+}
+
+export async function confirmEmail(email, value) {
+  if (/^\d{6,10}$/.test(value)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw invalidConfirmation()
+    return authResult(await supabase.auth.verifyOtp({ email, token: value, type: 'signup' }))
+  }
+
+  let link
+  try {
+    link = new URL(value)
+  } catch {
+    throw invalidConfirmation()
+  }
+  const params = link.searchParams
+  const type = params.get('type')
+  if (link.username || link.password || (type && type !== 'signup' && type !== 'email')) throw invalidConfirmation()
+
+  // The URL is parsed locally. Tokens are sent only to the configured Auth API.
+  if (link.origin === new URL(url).origin && link.pathname === '/auth/v1/verify' && type) {
+    const tokenHash = params.get('token')
+    if (!tokenHash) throw invalidConfirmation()
+    return authResult(await supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'signup' }))
+  }
+  const arniteCallback = link.origin === window.location.origin && ['/signin', '/verify'].includes(link.pathname)
+  if (arniteCallback) {
+    const tokenHash = params.get('token_hash')
+    if (tokenHash) return authResult(await supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'signup' }))
+  }
+  if (link.origin === 'http://localhost:3000' || arniteCallback) {
+    const code = params.get('code')
+    if (!code) throw invalidConfirmation()
+    const flowId = params.get('sb_flow_id')
+    return authResult(await supabase.auth.exchangeCodeForSession(code, flowId ? { flowId } : undefined))
+  }
+  throw invalidConfirmation()
+}
+
 let callback
 export function exchangeCallback() {
   if (callback) return callback
@@ -31,7 +71,8 @@ export function exchangeCallback() {
   const flowId = url.searchParams.get('sb_flow_id')
   const tokenHash = url.searchParams.get('token_hash')
   const type = url.pathname === '/reset' ? 'recovery' : 'signup'
-  const failed = url.searchParams.has('error') || url.searchParams.has('error_code')
+  const fragment = new URLSearchParams(url.hash.slice(1))
+  const failed = [url.searchParams, fragment].some((params) => params.has('error') || params.has('error_code'))
   if (!code && !tokenHash && !failed) return Promise.resolve(null)
   const next = url.pathname
   window.history.replaceState(window.history.state, '', next)

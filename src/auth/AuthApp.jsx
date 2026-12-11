@@ -3,6 +3,7 @@ import { isBlogPath, navigate, usePath } from '../lib/route'
 import { supabase } from '../lib/supabase'
 import AdminPanel from './AdminPanel'
 import AuthProvider from './AuthProvider'
+import VerifyEmail from './VerifyEmail'
 import { useAuth } from './authContext'
 import { Account, Forgot, LoadError, ResetPassword, SignIn, SignUp } from './pages'
 import { Shell } from './ui'
@@ -10,7 +11,7 @@ import { Shell } from './ui'
 const Blog = lazy(() => import('../blog/Blog'))
 const BlogEditor = lazy(() => import('../blog/BlogEditor'))
 
-const PUBLIC_PATHS = ['/signin', '/signup', '/forgot']
+const PUBLIC_PATHS = ['/signin', '/signup', '/forgot', '/verify']
 
 function Redirect({ to }) {
   useEffect(() => { navigate(to, { replace: true }) }, [to])
@@ -26,6 +27,7 @@ function Routes({ path }) {
   )
   if (status === 'loading') return <Shell><p className="text-sm text-[#68645e]">Loading…</p></Shell>
   if (status === 'out') {
+    if (path === '/verify') return <VerifyEmail />
     if (path === '/signup') return <SignUp />
     if (path === '/forgot') return <Forgot />
     if (path === '/signin') return <SignIn />
