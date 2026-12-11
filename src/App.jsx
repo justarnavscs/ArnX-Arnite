@@ -9,7 +9,7 @@ import { JARVIS_PROJECT_URL, PUBLISHED_BOOKS, SOCIAL_LINKS } from './config/site
 import Link from './components/Link';
 import { isAuthPath, usePath } from './lib/route';
 
-// Loaded only on /signin, /signup, /account, /admin so portfolio visitors never download the Firebase SDK.
+// Loaded only on account routes so portfolio visitors never download the Supabase SDK.
 const AuthApp = lazy(() => import('./auth/AuthApp'));
 
 const skills = [

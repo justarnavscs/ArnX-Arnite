@@ -20,14 +20,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
-        with:
-          distribution: temurin
-          java-version: 25
       - run: npm ci
       - run: npm run lint
       - run: npm run build
       - run: npm audit --omit=dev --audit-level=high
-      - run: npm run test:rules
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
