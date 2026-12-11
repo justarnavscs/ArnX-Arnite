@@ -1,8 +1,12 @@
 {
   "rewrites": [
     {
-      "source": "/(signin|signup|forgot|reset|account|admin)",
+      "source": "/(signin|signup|forgot|reset|account|admin|editor)",
       "destination": "/auth.html"
+    },
+    {
+      "source": "/blog/:id?",
+      "destination": "/blog.html"
     }
   ],
   "headers": [
@@ -44,7 +48,7 @@
       ]
     },
     {
-      "source": "/(signin|signup|forgot|reset|account|admin|auth.html)",
+      "source": "/(signin|signup|forgot|reset|account|admin|editor|auth.html)",
       "headers": [
         {
           "key": "X-Robots-Tag",

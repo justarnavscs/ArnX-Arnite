@@ -24,7 +24,8 @@ const PILL = {
   admin: 'bg-[#e7dac8] text-[#806342]',
   user: 'bg-black/5 text-[#68645e]',
 }
-const LABEL = { owner: 'Owner', admin: 'Admin', user: 'Member' }
+const LABEL = { owner: 'Owner', admin: 'Admin', moderator: 'Moderator', commenter: 'Commenter', viewer: 'Viewer' }
+const ASSIGNABLE = ['admin', 'moderator', 'commenter', 'viewer']
 
 export default function AdminPanel() {
   const { user, role } = useAuth()
@@ -34,7 +35,6 @@ export default function AdminPanel() {
   const [data, setData] = useState({ status: 'loading', users: [] })
   const [reload, setReload] = useState(0)
   const [search, setSearch] = useState('')
-  const [confirming, setConfirming] = useState(null)
   const [busyUid, setBusyUid] = useState(null)
   const [message, setMessage] = useState('')
 
@@ -59,17 +59,16 @@ export default function AdminPanel() {
     )
   }
 
-  async function setAdmin(uid, makeAdmin) {
+  async function setRole(uid, newRole) {
     setBusyUid(uid)
     setMessage('')
     try {
-      authResult(await supabase.rpc('arnite_set_admin', { target: uid, make_admin: makeAdmin }))
+      authResult(await supabase.rpc('arnite_set_role', { target: uid, new_role: newRole }))
       setReload((value) => value + 1)
     } catch {
-      setMessage('That change was rejected. Only the owner can manage admins.')
+      setMessage('That role change was rejected. Refresh and check your permissions.')
     } finally {
       setBusyUid(null)
-      setConfirming(null)
     }
   }
 
@@ -79,7 +78,7 @@ export default function AdminPanel() {
     <Shell wide title="Admin panel" subtitle={`Signed in as ${LABEL[role].toLowerCase()} · ${user.email}`}>
       <div className="mb-6 flex flex-wrap items-center gap-3 text-sm">
         <Link href="/account" className="font-semibold text-[#806342] underline">Your account</Link>
-        <span className="text-black/20">|</span>
+        <Link href="/editor" className="font-semibold text-[#806342] underline">Blog editor</Link>
         <button type="button" onClick={() => setReload((n) => n + 1)} className="font-semibold text-[#806342] underline">Refresh</button>
       </div>
 
@@ -107,31 +106,29 @@ export default function AdminPanel() {
         <div className="overflow-x-auto rounded-2xl border border-black/10 bg-white/60">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="border-b border-black/10 text-xs uppercase tracking-[.12em] text-[#806342]">
-              <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Joined</th><th className="px-4 py-3">Role</th>{isOwner && <th className="px-4 py-3 text-right">Actions</th>}</tr>
+              <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Joined</th><th className="px-4 py-3">Role</th><th className="px-4 py-3 text-right">Change role</th></tr>
             </thead>
             <tbody>
-              {data.status === 'loading' && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={isOwner ? 5 : 4}>Loading…</td></tr>}
-              {data.status === 'ready' && rows.length === 0 && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={isOwner ? 5 : 4}>No users found.</td></tr>}
+              {data.status === 'loading' && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={5}>Loading…</td></tr>}
+              {data.status === 'ready' && rows.length === 0 && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={5}>No users found.</td></tr>}
               {rows.map((u) => (
                 <tr key={u.uid} className="border-b border-black/5 last:border-0">
                   <td className="px-4 py-3 font-semibold">{u.displayName}</td>
                   <td className="px-4 py-3 text-[#68645e]">{u.email}</td>
                   <td className="px-4 py-3 text-[#68645e]">{new Date(u.createdAt).toLocaleDateString('en-IN')}</td>
-                  <td className="px-4 py-3"><span className={`rounded-full px-3 py-1 text-xs font-bold ${PILL[u.role]}`}>{LABEL[u.role]}</span></td>
-                  {isOwner && (
-                    <td className="px-4 py-3 text-right">
-                      {u.role === 'owner' ? <span className="text-xs text-[#a49b8e]">—</span> : confirming === u.uid ? (
-                        <span className="inline-flex gap-2">
-                          <button type="button" disabled={busyUid !== null} onClick={() => setAdmin(u.uid, u.role !== 'admin')} className="rounded-full bg-[#252421] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#98764e] disabled:opacity-60">Confirm</button>
-                          <button type="button" onClick={() => setConfirming(null)} className="rounded-full border border-black/20 px-3 py-1.5 text-xs font-bold">Cancel</button>
-                        </span>
-                      ) : (
-                        <button type="button" disabled={busyUid !== null} onClick={() => setConfirming(u.uid)} className="rounded-full border border-black/20 px-3 py-1.5 text-xs font-bold hover:border-[#98764e] hover:text-[#806342]">
-                          {u.role === 'admin' ? 'Remove admin' : 'Make admin'}
-                        </button>
-                      )}
-                    </td>
-                  )}
+                  <td className="px-4 py-3"><span className={`rounded-full px-3 py-1 text-xs font-bold ${PILL[u.role] ?? PILL.user}`}>{LABEL[u.role]}</span></td>
+                  <td className="px-4 py-3 text-right">
+                    {u.uid !== user.id && u.role !== 'owner' && (isOwner || u.role !== 'admin') && (
+                      <select aria-label={`Role for ${u.displayName}`} value={u.role} disabled={busyUid !== null}
+                        className="rounded-lg border border-black/20 bg-white px-2 py-1"
+                        onChange={(event) => {
+                          const next = event.target.value
+                          if (window.confirm(`Change ${u.displayName} to ${LABEL[next]}?`)) void setRole(u.uid, next)
+                        }}>
+                        {ASSIGNABLE.map((value) => <option key={value} value={value}>{LABEL[value]}</option>)}
+                      </select>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

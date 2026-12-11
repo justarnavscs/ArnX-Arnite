@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 
 // Minimal History-API router. The server snapshot is always '/', so the
 // prerendered portfolio HTML hydrates cleanly and auth pages swap in after.
-export const AUTH_PATHS = ['/signin', '/signup', '/forgot', '/reset', '/account', '/admin']
+export const AUTH_PATHS = ['/signin', '/signup', '/forgot', '/reset', '/account', '/admin', '/editor']
 
 const listeners = new Set()
 
@@ -30,4 +30,5 @@ export function usePath() {
   return normalize(useSyncExternalStore(subscribe, () => window.location.pathname, () => '/'))
 }
 
-export const isAuthPath = (path) => AUTH_PATHS.includes(path)
+export const isBlogPath = (path) => path === '/blog' || /^\/blog\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(path)
+export const isAuthPath = (path) => AUTH_PATHS.includes(path) || isBlogPath(path)

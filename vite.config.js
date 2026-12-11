@@ -1,12 +1,13 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { isAuthPath } from './src/lib/route.js'
+import { isAuthPath, isBlogPath } from './src/lib/route.js'
 
 function serveAuthPage(server) {
   server.middlewares.use((request, _response, next) => {
     const pathname = new URL(request.url, 'http://localhost').pathname.replace(/\/+$/, '')
-    if (isAuthPath(pathname)) request.url = '/auth.html'
+    if (isBlogPath(pathname)) request.url = '/blog.html'
+    else if (isAuthPath(pathname)) request.url = '/auth.html'
     next()
   })
 }
@@ -22,6 +23,6 @@ export default defineConfig({
     },
   ],
   build: {
-    rolldownOptions: { input: ['index.html', 'auth.html'] },
+    rolldownOptions: { input: ['index.html', 'auth.html', 'blog.html'] },
   },
 })
