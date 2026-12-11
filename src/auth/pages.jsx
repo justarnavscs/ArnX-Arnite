@@ -7,14 +7,13 @@ import { authMessage } from './errors'
 import { Alert, Button, Field, Shell } from './ui'
 import { AddPasskey, SignInMethods } from './AuthMethods'
 import PasswordHelp from './PasswordHelp'
+import VerifyEmail from './VerifyEmail'
 import { passwordProblem } from './passwords'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export function SignIn() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [resent, setResent] = useState(false)
-  const [canResend, setCanResend] = useState(false)
   const { callbackFailed } = useAuth()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -22,29 +21,9 @@ export function SignIn() {
   async function submit(event) {
     event.preventDefault()
     setError('')
-    setCanResend(false)
-    setResent(false)
     setBusy(true)
     try {
       authResult(await supabase.auth.signInWithPassword({ email: email.trim(), password }))
-    } catch (err) {
-      setCanResend(err?.code === 'email_not_confirmed')
-      setError(authMessage(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function resend() {
-    if (!EMAIL_RE.test(email.trim())) return setError('Enter a valid email address.')
-    setBusy(true)
-    setError('')
-    try {
-      authResult(await supabase.auth.resend({
-        type: 'signup', email: email.trim(), options: { emailRedirectTo: authUrl('/signin') },
-      }))
-      setResent(true)
-      setCanResend(false)
     } catch (err) {
       setError(authMessage(err))
     } finally {
@@ -55,13 +34,12 @@ export function SignIn() {
   return (
     <Shell title="Sign in" subtitle="Welcome back.">
       <form onSubmit={submit} className="space-y-5" noValidate>
-        <Alert>{error || (callbackFailed && 'This link is invalid or expired. Request a new link and open it in the same browser.')}</Alert>
+        <Alert>{error || (callbackFailed && 'This link couldn’t be opened. Verify your email below or try signing in.')}</Alert>
         <Field label="Email" id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         <Field label="Password" id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         <Button type="submit" busy={busy}>Sign in</Button>
       </form>
-      {resent && <div className="mt-3"><Alert kind="info">Check your inbox and spam folder for the confirmation email.</Alert></div>}
-      {(canResend || callbackFailed) && !resent && <div className="mt-3"><Button variant="secondary" disabled={busy} onClick={resend}>Resend confirmation email</Button></div>}
+      <p className="mt-4 text-sm"><Link href="/verify" className="font-semibold text-[#806342] underline">Verify your email</Link></p>
       <SignInMethods />
       <p className="mt-4 text-sm"><Link href="/forgot" className="font-semibold text-[#806342] underline">Forgot your password?</Link></p>
       <p className="mt-8 text-sm text-[#68645e]">New here? <Link href="/signup" className="font-semibold text-[#806342] underline">Create an account</Link></p>
@@ -104,6 +82,8 @@ export function SignUp() {
       setBusy(false)
     }
   }
+
+  if (sent) return <VerifyEmail initialEmail={form.email.trim()} />
 
   return (
     <Shell title="Create account" subtitle="You’ll confirm your email address before your account is activated.">

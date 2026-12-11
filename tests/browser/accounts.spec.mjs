@@ -6,6 +6,7 @@ const id = '58309e3f-58ea-49b0-9df5-cc7ff75c6211'
 
 async function mockSupabase(page) {
   let name = 'Test Member'
+  let confirmed = false
   const user = { id, email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} }
   const session = { user, access_token: 'test-access-token', refresh_token: 'test-refresh-token', expires_in: 3600 }
   const calls = []
@@ -16,6 +17,7 @@ async function mockSupabase(page) {
     calls.push({ pathname, method: request.method(), body, redirect: searchParams.get('redirect_to') })
 
     if (pathname.endsWith('/signup') || pathname.endsWith('/user')) return route.fulfill({ json: { user } })
+    if (pathname.endsWith('/verify')) { confirmed = true; return route.fulfill({ json: session }) }
     if (pathname.endsWith('/recover') || pathname.endsWith('/logout')) return route.fulfill({ json: {} })
     if (pathname.endsWith('/token')) {
       if (body.password === 'incorrect') {
@@ -29,7 +31,7 @@ async function mockSupabase(page) {
     }
     return route.abort()
   })
-  return calls
+  return Object.assign(calls, { isConfirmed: () => confirmed })
 }
 
 test('sign in, edit a profile, preserve the session and restrict the admin UI', async ({ page }) => {
@@ -62,7 +64,7 @@ test('signup and password recovery send PKCE requests and process the callback',
   await page.getByLabel('Password (12+ characters)', { exact: true }).fill(password)
   await page.getByLabel('Confirm password').fill(password)
   await page.getByRole('button', { name: 'Create account' }).click()
-  await expect(page.getByText(/Check your email for a confirmation link/)).toBeVisible()
+  await expect(page.getByText(/Check your inbox and spam folder for the verification email/)).toBeVisible()
   const signup = calls.find((call) => call.pathname.endsWith('/signup'))
   expect(signup.redirect).toMatch(/\/signin$/)
   expect(signup.body.code_challenge).toBeTruthy()
@@ -106,4 +108,31 @@ test('suggest a password that satisfies each new rule', async ({ page }) => {
   expect(suggested).toMatch(/[0-9]/)
   expect(suggested).toMatch(/[^A-Za-z0-9]/)
   await expect(page.getByLabel('Confirm password')).toHaveValue(suggested)
+})
+
+test('verifies a signup using the emailed code on the site', async ({ page }) => {
+  const calls = await mockSupabase(page)
+  await page.goto('/verify')
+  await page.getByLabel('Email address').fill(email)
+  await page.getByLabel('Verification code or link').fill('123456')
+  await page.getByRole('button', { name: 'Verify email', exact: true }).click()
+  await expect(page).toHaveURL(/\/account$/)
+  const request = calls.find((call) => call.pathname.endsWith('/verify'))
+  expect(request.body).toMatchObject({ email, token: '123456', type: 'signup' })
+})
+
+test('verifies the original confirmation link without following localhost redirects', async ({ page }) => {
+  const calls = await mockSupabase(page)
+  await page.goto('/verify')
+  const field = page.getByLabel('Verification code or link')
+  await field.fill('https://unrelated.example/auth/v1/verify?token=test-token&type=signup')
+  await page.getByRole('button', { name: 'Verify email', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('paste the original confirmation link')
+  expect(calls.isConfirmed()).toBe(false)
+  await field.fill('https://arnite-test.example/auth/v1/verify?token=test-token&type=signup&redirect_to=http%3A%2F%2Flocalhost%3A3000')
+  await page.getByRole('button', { name: 'Verify email', exact: true }).click()
+  await expect(page).toHaveURL(/\/account$/)
+  const request = calls.find((call) => call.pathname.endsWith('/verify'))
+  expect(request.body).toMatchObject({ token_hash: 'test-token', type: 'signup' })
+  expect(request.redirect).toBeNull()
 })
