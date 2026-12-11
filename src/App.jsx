@@ -46,6 +46,7 @@ function Portfolio() {
             <a className="hover:text-[#98764e]" href="#projects">Projects</a>
             <a className="hover:text-[#98764e]" href="#writing">Writing</a>
             <a className="hover:text-[#98764e]" href="#faq">FAQ</a>
+            <Link href="/blog" className="hover:text-[#98764e]">Blog</Link>
             <a className="hover:text-[#98764e]" href="#contact">Connect</a>
           </nav>
           <Link href="/signin" className="hidden rounded-full border border-black/20 px-4 py-2.5 text-xs font-bold transition hover:border-[#98764e] hover:text-[#806342] sm:inline-flex">Sign in</Link>
@@ -71,6 +72,7 @@ function Portfolio() {
               ].map(([label, href]) => (
                 <a key={href} href={href} className="py-1" onClick={() => setMenuOpen(false)}>{label}</a>
               ))}
+              <Link href="/blog" className="py-1" onClick={() => setMenuOpen(false)}>Blog</Link>
               <Link href="/signin" className="py-1" onClick={() => setMenuOpen(false)}>Sign in</Link>
               <a href="https://github.com/justarnavscs" target="_blank" rel="noreferrer" className="inline-flex w-fit items-center gap-2 text-[#98764e]">
                 GitHub <ArrowUpRight size={14} />

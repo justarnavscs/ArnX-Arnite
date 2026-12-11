@@ -6,3 +6,16 @@
 - Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` on the Vercel production project and redeploy. Keep secret or service-role keys out of client builds.
 - After the intended owner signs up and confirms their email, verify their UID in Supabase Authentication. With a database admin session, assign `role = 'owner'` on their row in `public.arnite_profiles` using that exact UID. There can only be one owner.
 - Verify signup, email delivery, sign-in, recovery, profile editing, and role boundaries on production. Keep the previous Vercel deployment available for rollback.
+
+## Arnite blogs and roles
+
+The existing verified owner is assigned once by a database administrator. The owner row is protected from deletion and role changes. The owner can assign any other role. Admins can assign roles through Admin, and only the owner can change an existing admin. Moderators can remove blog comments. Commenters can like and comment. Viewers can read public posts.
+
+Owner and admin accounts can compose, save, publish and unpublish posts in the Blog editor. Cover images use HTTPS URLs. The database restricts draft access to editors and the app sanitizes article markup before displaying it.
+
+## Hosted auth settings
+
+- Configure production SMTP and keep email confirmation required. Set the hosted password requirement to 12 characters, with uppercase and lowercase letters, digits, and symbols. The signup and reset forms already enforce these requirements.
+- Google and GitHub buttons appear when the corresponding Supabase providers are enabled. Create the OAuth applications, register the Supabase callback URL with each provider, and enter their client credentials in the Supabase dashboard.
+- Configure passkeys in the Supabase dashboard for the production origin, then set VITE_SUPABASE_PASSKEYS=true in Vercel and redeploy. Supabase passkey support is experimental.
+- To allow users to open email links on another device, set the confirmation template link to https://www.arnite.me/signin?token_hash={{ .TokenHash }} and the recovery template link to https://www.arnite.me/reset?token_hash={{ .TokenHash }}. The existing code-based PKCE links also work in the requesting browser when the redirect URLs are configured. Keep email provider click tracking disabled for these links.

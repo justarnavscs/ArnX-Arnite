@@ -5,11 +5,16 @@ import { navigate } from '../lib/route'
 import { useAuth } from './authContext'
 import { authMessage } from './errors'
 import { Alert, Button, Field, Shell } from './ui'
+import { AddPasskey, SignInMethods } from './AuthMethods'
+import PasswordHelp from './PasswordHelp'
+import { passwordProblem } from './passwords'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export function SignIn() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [resent, setResent] = useState(false)
+  const [canResend, setCanResend] = useState(false)
   const { callbackFailed } = useAuth()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -17,9 +22,29 @@ export function SignIn() {
   async function submit(event) {
     event.preventDefault()
     setError('')
+    setCanResend(false)
+    setResent(false)
     setBusy(true)
     try {
       authResult(await supabase.auth.signInWithPassword({ email: email.trim(), password }))
+    } catch (err) {
+      setCanResend(err?.code === 'email_not_confirmed')
+      setError(authMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function resend() {
+    if (!EMAIL_RE.test(email.trim())) return setError('Enter a valid email address.')
+    setBusy(true)
+    setError('')
+    try {
+      authResult(await supabase.auth.resend({
+        type: 'signup', email: email.trim(), options: { emailRedirectTo: authUrl('/signin') },
+      }))
+      setResent(true)
+      setCanResend(false)
     } catch (err) {
       setError(authMessage(err))
     } finally {
@@ -35,6 +60,9 @@ export function SignIn() {
         <Field label="Password" id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         <Button type="submit" busy={busy}>Sign in</Button>
       </form>
+      {resent && <div className="mt-3"><Alert kind="info">Check your inbox and spam folder for the confirmation email.</Alert></div>}
+      {(canResend || callbackFailed) && !resent && <div className="mt-3"><Button variant="secondary" disabled={busy} onClick={resend}>Resend confirmation email</Button></div>}
+      <SignInMethods />
       <p className="mt-4 text-sm"><Link href="/forgot" className="font-semibold text-[#806342] underline">Forgot your password?</Link></p>
       <p className="mt-8 text-sm text-[#68645e]">New here? <Link href="/signup" className="font-semibold text-[#806342] underline">Create an account</Link></p>
     </Shell>
@@ -44,8 +72,8 @@ export function SignIn() {
 function validateSignUp({ name, email, password, confirm }) {
   if (name.trim().length < 2 || name.trim().length > 60) return 'Enter your name (2–60 characters).'
   if (!EMAIL_RE.test(email.trim())) return 'Enter a valid email address.'
-  if (password.length < 10) return 'Password must be at least 10 characters.'
-  if (password.length > 128) return 'Password is too long (128 characters maximum).'
+  const problem = passwordProblem(password)
+  if (problem) return problem
   if (password !== confirm) return 'Passwords don’t match.'
   return ''
 }
@@ -84,8 +112,9 @@ export function SignUp() {
         <Alert>{error}</Alert>
         <Field label="Name" id="name" autoComplete="name" maxLength={60} required value={form.name} onChange={set('name')} />
         <Field label="Email" id="email" type="email" autoComplete="email" required value={form.email} onChange={set('email')} />
-        <Field label="Password (10+ characters)" id="password" type="password" autoComplete="new-password" minLength={10} maxLength={128} required value={form.password} onChange={set('password')} />
+        <Field label="Password (12+ characters)" id="password" type="password" autoComplete="new-password" minLength={12} maxLength={72} required value={form.password} onChange={set('password')} />
         <Field label="Confirm password" id="confirm" type="password" autoComplete="new-password" required value={form.confirm} onChange={set('confirm')} />
+        <PasswordHelp password={form.password} onSuggest={(password) => setForm((current) => ({ ...current, password, confirm: password }))} />
         <Button type="submit" busy={busy}>Create account</Button>
       </form>
       )}
@@ -151,7 +180,8 @@ export function ResetPassword() {
   async function submit(event) {
     event.preventDefault()
     setError('')
-    if (password.length < 10 || password.length > 128) return setError('Use 10–128 characters.')
+    const problem = passwordProblem(password)
+    if (problem) return setError(problem)
     if (password !== confirm) return setError('Passwords don’t match.')
     setBusy(true)
     try {
@@ -175,6 +205,7 @@ export function ResetPassword() {
           <Alert>{error}</Alert>
           <Field label="New password" id="password" type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
           <Field label="Confirm password" id="confirm" type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          <PasswordHelp password={password} onSuggest={(value) => { setPassword(value); setConfirm(value) }} />
           <Button type="submit" busy={busy}>Update password</Button>
         </form>
       )}
@@ -210,7 +241,7 @@ export function LoadError() {
   )
 }
 
-const ROLE_LABEL = { owner: 'Owner', admin: 'Admin', user: 'Member' }
+const ROLE_LABEL = { owner: 'Owner', admin: 'Admin', moderator: 'Moderator', commenter: 'Commenter', viewer: 'Viewer', user: 'Member' }
 
 export function Account() {
   const { user, role, profile, saveName, logout } = useAuth()
@@ -253,6 +284,7 @@ export function Account() {
       </dl>
       <div className="mt-6 space-y-4">
         {staff && <Link href="/admin" className="inline-flex w-full items-center justify-center rounded-full bg-[#252421] px-6 py-3.5 text-sm font-bold text-white transition hover:bg-[#98764e]">Open admin panel</Link>}
+        <AddPasskey />
         <Button variant="secondary" onClick={logout}>Sign out</Button>
       </div>
     </Shell>

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 const email = 'test-member@example.com'
-const password = 'test-password-123'
+const password = 'Test-password-123!'
 const id = '58309e3f-58ea-49b0-9df5-cc7ff75c6211'
 
 async function mockSupabase(page) {
@@ -59,7 +59,7 @@ test('signup and password recovery send PKCE requests and process the callback',
   await page.goto('/signup')
   await page.getByLabel('Name', { exact: true }).fill('Test Member')
   await page.getByLabel('Email', { exact: true }).fill(email)
-  await page.getByLabel('Password (10+ characters)', { exact: true }).fill(password)
+  await page.getByLabel('Password (12+ characters)', { exact: true }).fill(password)
   await page.getByLabel('Confirm password').fill(password)
   await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page.getByText(/Check your email for a confirmation link/)).toBeVisible()
@@ -77,11 +77,11 @@ test('signup and password recovery send PKCE requests and process the callback',
   expect(recover.body.code_challenge).toBeTruthy()
 
   await page.goto('/reset?code=some-test-code')
-  await page.getByLabel('New password').fill('replacement-password')
-  await page.getByLabel('Confirm password').fill('replacement-password')
+  await page.getByLabel('New password').fill('Replacement-password-123!')
+  await page.getByLabel('Confirm password').fill('Replacement-password-123!')
   await page.getByRole('button', { name: 'Update password' }).click()
   await expect(page).toHaveURL(/\/account$/)
-  expect(calls.some((call) => call.method === 'PUT' && call.body?.password === 'replacement-password')).toBe(true)
+  expect(calls.some((call) => call.method === 'PUT' && call.body?.password === 'Replacement-password-123!')).toBe(true)
 })
 
 test('mobile visitors can reach sign-in from the portfolio', async ({ page }) => {
@@ -93,4 +93,17 @@ test('mobile visitors can reach sign-in from the portfolio', async ({ page }) =>
   await page.getByRole('link', { name: 'Sign in' }).click()
   await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow')
+})
+
+test('suggest a password that satisfies each new rule', async ({ page }) => {
+  await mockSupabase(page)
+  await page.goto('/signup')
+  await page.getByRole('button', { name: 'Suggest a strong password' }).click()
+  const suggested = await page.getByLabel('Password (12+ characters)', { exact: true }).inputValue()
+  expect(suggested).toHaveLength(20)
+  expect(suggested).toMatch(/[A-Z]/)
+  expect(suggested).toMatch(/[a-z]/)
+  expect(suggested).toMatch(/[0-9]/)
+  expect(suggested).toMatch(/[^A-Za-z0-9]/)
+  await expect(page.getByLabel('Confirm password')).toHaveValue(suggested)
 })

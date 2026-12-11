@@ -1,11 +1,14 @@
-import { useEffect } from 'react'
-import { navigate, usePath } from '../lib/route'
+import { lazy, Suspense, useEffect } from 'react'
+import { isBlogPath, navigate, usePath } from '../lib/route'
 import { supabase } from '../lib/supabase'
 import AdminPanel from './AdminPanel'
 import AuthProvider from './AuthProvider'
 import { useAuth } from './authContext'
 import { Account, Forgot, LoadError, ResetPassword, SignIn, SignUp } from './pages'
 import { Shell } from './ui'
+
+const Blog = lazy(() => import('../blog/Blog'))
+const BlogEditor = lazy(() => import('../blog/BlogEditor'))
 
 const PUBLIC_PATHS = ['/signin', '/signup', '/forgot']
 
@@ -16,6 +19,11 @@ function Redirect({ to }) {
 
 function Routes({ path }) {
   const { status, user, role } = useAuth()
+  if (isBlogPath(path)) return (
+    <Suspense fallback={<Shell title="Blog">Loading…</Shell>}>
+      <Blog key={path} id={path.split('/')[2]} />
+    </Suspense>
+  )
   if (status === 'loading') return <Shell><p className="text-sm text-[#68645e]">Loading…</p></Shell>
   if (status === 'out') {
     if (path === '/signup') return <SignUp />
@@ -25,7 +33,11 @@ function Routes({ path }) {
   }
   if (status === 'error') return <LoadError />
   if (PUBLIC_PATHS.includes(path)) return <Redirect to="/account" />
-  return path === '/admin' ? <AdminPanel key={`${user.uid}:${role}`} /> : <Account key={user.uid} />
+  if (path === '/editor') {
+    if (!['owner', 'admin'].includes(role)) return <Shell title="Not authorised" subtitle="Only the owner and admins can edit the blog." />
+    return <Suspense fallback={<Shell title="Blog editor">Loading…</Shell>}><BlogEditor /></Suspense>
+  }
+  return path === '/admin' ? <AdminPanel key={`${user.id}:${role}`} /> : <Account key={user.id} />
 }
 
 export default function AuthApp() {

@@ -429,3 +429,15 @@ section[id] { scroll-margin-top: 6rem; }
   .brand-coin__spin,
   .brand-watermark { animation: none; }
 }
+
+.arnite-article { line-height: 1.7; overflow-wrap: anywhere; }
+.arnite-article p { margin: 0 0 1em; }
+.arnite-article h2, .arnite-article h3 { margin: 1em 0 .4em; font-weight: 750; }
+.arnite-article h2 { font-size: 1.55rem; }
+.arnite-article h3 { font-size: 1.25rem; }
+.arnite-article ul, .arnite-article ol { padding-inline-start: 1.6rem; margin-block: .75em; }
+.arnite-article ul { list-style: disc; }
+.arnite-article ol { list-style: decimal; }
+.arnite-article blockquote { border-inline-start: 3px solid #b89b72; padding-inline-start: 1rem; }
+.arnite-article a { text-decoration: underline; }
+.arnite-article pre { overflow: auto; background: #eeeae4; padding: .6rem; }
