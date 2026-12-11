@@ -1,96 +1,76 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { onAuthStateChanged, signOut } from 'firebase/auth'
-import { doc, onSnapshot, runTransaction, serverTimestamp, updateDoc } from 'firebase/firestore'
-import { auth, db, OWNER_UID } from '../lib/firebase'
+import { authResult, exchangeCallback, supabase } from '../lib/supabase'
 import { AuthContext } from './authContext'
 
-const cleanName = (name, email) =>
-  String(name || '').trim().slice(0, 60) || String(email || '').split('@')[0].slice(0, 60) || 'User'
-
-function ensureProfile(user) {
-  const ref = doc(db, 'users', user.uid)
-  return runTransaction(db, async (transaction) => {
-    const existing = await transaction.get(ref)
-    if (existing.exists()) return existing.data()
-    const profile = {
-      email: user.email,
-      displayName: cleanName(user.displayName, user.email),
-      createdAt: serverTimestamp(),
-    }
-    transaction.set(ref, profile)
-    return profile
-  })
-}
-
 export default function AuthProvider({ children }) {
-  const [session, setSession] = useState({ status: 'loading' })
+  const [state, setState] = useState({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  const [callbackFailed, setCallbackFailed] = useState(false)
 
   useEffect(() => {
-    let currentRequest = 0
-    let stopRole = () => {}
+    let active = true
+    let request = 0
+    let currentId
+    let timer
 
-    async function load(user) {
-      const request = ++currentRequest
-      stopRole()
-      const apply = (next) => {
-        if (request !== currentRequest) return
-        setSession((previous) => ({
-          ...next,
-          user,
-          profile: next.status === 'ready' && previous.user === user && previous.status === 'ready'
-            ? previous.profile
-            : next.profile,
-        }))
-      }
-
+    async function load(user, quiet = false) {
+      const id = ++request
+      const apply = (next) => { if (active && request === id) setState(next) }
       if (!user) return apply({ status: 'out' })
-      if (!user.emailVerified) return apply({ status: 'unverified' })
-      apply({ status: 'loading' })
+      if (quiet === false) apply({ status: 'loading' })
       try {
-        const profile = await ensureProfile(user)
-        if (request !== currentRequest) return
-        const status = 'ready'
-        if (user.uid === OWNER_UID) return apply({ status, profile, role: 'owner' })
-        stopRole = onSnapshot(doc(db, 'roles', user.uid), { includeMetadataChanges: true }, (snapshot) => {
-          if (snapshot.metadata.fromCache) return
-          apply({ status, profile, role: snapshot.data()?.role === 'admin' ? 'admin' : 'user' })
-        }, () => apply({ status: 'error' }))
+        const row = authResult(await supabase.from('arnite_profiles')
+          .select('display_name, role').eq('id', user.id).single())
+        apply({ status: 'ready', user, role: row.role, profile: { displayName: row.display_name } })
       } catch {
         apply({ status: 'error' })
       }
     }
 
-    const stopAuth = onAuthStateChanged(auth, load, () => setSession({ status: 'error' }))
+    function schedule(user) {
+      if (user?.id && currentId === user.id) return
+      currentId = user?.id
+      clearTimeout(timer)
+      timer = setTimeout(() => { if (active) void load(user) }, 0)
+    }
+
+    const pending = exchangeCallback()
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      schedule(session?.user)
+    })
+    pending.catch(() => {
+      if (active) setCallbackFailed(true)
+    })
+    // Access checks are enforced in Postgres on each database request.
+    const recheck = () => {
+      void supabase.auth.getSession().then(({ data }) => {
+        if (active && data?.session?.user) void load(data.session.user, true)
+      })
+    }
+    window.addEventListener('focus', recheck)
+    const interval = setInterval(() => { if (!document.hidden) recheck() }, 30000)
     return () => {
-      currentRequest++
-      stopAuth()
-      stopRole()
+      active = false
+      clearTimeout(timer)
+      clearInterval(interval)
+      window.removeEventListener('focus', recheck)
+      subscription.unsubscribe()
     }
   }, [attempt])
 
-  const refresh = useCallback(async () => {
-    const user = auth.currentUser
-    if (!user) return false
-    await user.reload()
-    if (auth.currentUser !== user || !user.emailVerified) return false
-    await user.getIdToken(true)
-    setAttempt((value) => value + 1)
-    return true
-  }, [])
-
+  const refresh = useCallback(() => setAttempt((value) => value + 1), [])
   const saveName = useCallback(async (displayName) => {
-    const { user } = session
-    if (session.status !== 'ready' || auth.currentUser !== user) throw new Error('Session ended')
-    await updateDoc(doc(db, 'users', user.uid), { displayName })
-    setSession((previous) => previous.status === 'ready' && previous.user === user
-      ? { ...previous, profile: { ...previous.profile, displayName } }
+    const id = state.user?.id
+    if (state.status !== 'ready') throw new Error('Session ended')
+    const row = authResult(await supabase.from('arnite_profiles')
+      .update({ display_name: displayName }).eq('id', id).select('display_name').single())
+    setState((previous) => previous.status === 'ready' && previous.user.id === id
+      ? { ...previous, profile: { displayName: row.display_name } }
       : previous)
-  }, [session])
+  }, [state.status, state.user])
 
-  const value = useMemo(
-    () => ({ ...session, refresh, saveName, logout: () => signOut(auth) }),
-    [session, refresh, saveName],
-  )
+  const value = useMemo(() => ({
+    ...state, callbackFailed, refresh, saveName, logout: () => supabase.auth.signOut({ scope: 'local' }).then(authResult),
+  }), [state, callbackFailed, refresh, saveName])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

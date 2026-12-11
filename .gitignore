@@ -49,3 +49,6 @@ firebase-debug.log
 # Browser test output
 playwright-report/
 test-results/
+
+# Supabase CLI state
+supabase/.temp/

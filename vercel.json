@@ -1,7 +1,7 @@
 {
   "rewrites": [
     {
-      "source": "/(signin|signup|forgot|account|admin)",
+      "source": "/(signin|signup|forgot|reset|account|admin)",
       "destination": "/auth.html"
     }
   ],
@@ -39,12 +39,12 @@
         },
         {
           "key": "Content-Security-Policy-Report-Only",
-          "value": "default-src 'self'; script-src 'self' https://apis.google.com https://www.google.com https://www.gstatic.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.adtrafficquality.google https://www.googletagservices.com https://partner.googleadservices.com; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.google.com https://*.googlesyndication.com https://*.doubleclick.net https://*.adtrafficquality.google; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://www.google.com https://*.googlesyndication.com https://*.doubleclick.net; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+          "value": "default-src 'self'; script-src 'self' https://apis.google.com https://www.google.com https://www.gstatic.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.adtrafficquality.google https://www.googletagservices.com https://partner.googleadservices.com; connect-src 'self' https://*.googleapis.com https://*.supabase.co https://www.google.com https://*.googlesyndication.com https://*.doubleclick.net https://*.adtrafficquality.google; frame-src 'self' https://www.google.com https://*.googlesyndication.com https://*.doubleclick.net; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         }
       ]
     },
     {
-      "source": "/(signin|signup|forgot|account|admin|auth.html)",
+      "source": "/(signin|signup|forgot|reset|account|admin|auth.html)",
       "headers": [
         {
           "key": "X-Robots-Tag",

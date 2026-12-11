@@ -1,23 +1,21 @@
 import { useEffect, useMemo, useState } from 'react'
-import { collection, deleteDoc, doc, getDocs, limit, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore'
 import Link from '../components/Link'
-import { db, OWNER_UID } from '../lib/firebase'
+import { authResult, supabase } from '../lib/supabase'
 import { useAuth } from './authContext'
 import { Alert, Shell } from './ui'
 
 async function fetchDirectory() {
   try {
-    const [users, roles] = await Promise.all([
-      getDocs(query(collection(db, 'users'), orderBy('createdAt', 'desc'), limit(200))),
-      getDocs(collection(db, 'roles')),
-    ])
+    const rows = authResult(await supabase.from('arnite_profiles')
+      .select('id, email, display_name, created_at, role').order('created_at', { ascending: false }).limit(200))
     return {
       status: 'ready',
-      users: users.docs.map((d) => ({ uid: d.id, ...d.data() })),
-      admins: Object.fromEntries(roles.docs.filter((d) => d.data().role === 'admin').map((d) => [d.id, true])),
+      users: rows.map((row) => ({
+        uid: row.id, email: row.email, displayName: row.display_name, createdAt: row.created_at, role: row.role,
+      })),
     }
   } catch {
-    return { status: 'error', users: [], admins: {} }
+    return { status: 'error', users: [] }
   }
 }
 
@@ -33,7 +31,7 @@ export default function AdminPanel() {
   const isOwner = role === 'owner'
   const isStaff = isOwner || role === 'admin'
 
-  const [data, setData] = useState({ status: 'loading', users: [], admins: {} })
+  const [data, setData] = useState({ status: 'loading', users: [] })
   const [reload, setReload] = useState(0)
   const [search, setSearch] = useState('')
   const [confirming, setConfirming] = useState(null)
@@ -50,7 +48,6 @@ export default function AdminPanel() {
   const rows = useMemo(() => {
     const needle = search.trim().toLowerCase()
     return data.users
-      .map((u) => ({ ...u, role: u.uid === OWNER_UID ? 'owner' : data.admins[u.uid] ? 'admin' : 'user' }))
       .filter((u) => !needle || `${u.displayName} ${u.email}`.toLowerCase().includes(needle))
   }, [data, search])
 
@@ -66,14 +63,8 @@ export default function AdminPanel() {
     setBusyUid(uid)
     setMessage('')
     try {
-      if (makeAdmin) await setDoc(doc(db, 'roles', uid), { role: 'admin', grantedBy: user.uid, grantedAt: serverTimestamp() })
-      else await deleteDoc(doc(db, 'roles', uid))
-      setData((current) => {
-        const admins = { ...current.admins }
-        if (makeAdmin) admins[uid] = true
-        else delete admins[uid]
-        return { ...current, admins }
-      })
+      authResult(await supabase.rpc('arnite_set_admin', { target: uid, make_admin: makeAdmin }))
+      setReload((value) => value + 1)
     } catch {
       setMessage('That change was rejected. Only the owner can manage admins.')
     } finally {
@@ -82,7 +73,7 @@ export default function AdminPanel() {
     }
   }
 
-  const adminCount = Object.keys(data.admins).length
+  const adminCount = data.users.filter((item) => item.role === 'admin').length
 
   return (
     <Shell wide title="Admin panel" subtitle={`Signed in as ${LABEL[role].toLowerCase()} · ${user.email}`}>
@@ -93,7 +84,7 @@ export default function AdminPanel() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        {[['Recent profiles', data.users.length], ['Admins', adminCount], ['Your role', LABEL[role]]].map(([label, value]) => (
+        {[['Recent profiles', data.users.length], ['Recent admins', adminCount], ['Your role', LABEL[role]]].map(([label, value]) => (
           <div key={label} className="rounded-2xl border border-black/10 bg-white/60 p-5">
             <p className="text-xs font-bold uppercase tracking-[.15em] text-[#806342]">{label}</p>
             <p className="mt-2 text-2xl font-black">{value}</p>
@@ -104,7 +95,7 @@ export default function AdminPanel() {
       <h2 className="mt-12 text-xl font-black">Users</h2>
       <div className="mt-4 space-y-4">
         <Alert>{message}</Alert>
-        {data.status === 'error' && <Alert>Couldn’t load users. Check that the Firestore rules are published.</Alert>}
+        {data.status === 'error' && <Alert>Couldn’t load users. Refresh to try again.</Alert>}
         <input
           type="search"
           aria-label="Search users"
@@ -125,7 +116,7 @@ export default function AdminPanel() {
                 <tr key={u.uid} className="border-b border-black/5 last:border-0">
                   <td className="px-4 py-3 font-semibold">{u.displayName}</td>
                   <td className="px-4 py-3 text-[#68645e]">{u.email}</td>
-                  <td className="px-4 py-3 text-[#68645e]">{u.createdAt?.toDate?.().toLocaleDateString('en-IN') ?? '—'}</td>
+                  <td className="px-4 py-3 text-[#68645e]">{new Date(u.createdAt).toLocaleDateString('en-IN')}</td>
                   <td className="px-4 py-3"><span className={`rounded-full px-3 py-1 text-xs font-bold ${PILL[u.role]}`}>{LABEL[u.role]}</span></td>
                   {isOwner && (
                     <td className="px-4 py-3 text-right">
