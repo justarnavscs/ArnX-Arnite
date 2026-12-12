@@ -91,12 +91,32 @@ function Portfolio() {
                 <span className="h-2 w-2 rounded-full bg-[#9b805e]" /> Student • Entrepreneur • Programmer • Writer
               </p>
               <h1 className="max-w-4xl text-5xl font-black leading-[1.04] tracking-[-.055em] sm:text-6xl lg:text-7xl">
-                I’m Arnav Agarwal<span className="text-[#a88a65]">.</span><br />
-                <span className="font-serif font-medium italic tracking-[-.04em] text-[#8d7659]">Curious by nature.</span>
-                <br />Builder by choice.
+                Arnav Agarwal
               </h1>
+              <div className="mt-7 grid gap-5" aria-label="Arnav Agarwal’s public links">
+                <section aria-labelledby="profile-socials-heading">
+                  <h2 id="profile-socials-heading" className="text-xs font-bold uppercase tracking-[.2em] text-[#686059]">Find me online</h2>
+                  <ul className="mt-2 flex flex-wrap gap-2">
+                    {SOCIAL_LINKS.map((social) => (
+                      <li key={social.name}>
+                        <a href={social.href} aria-label={social.name} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-full border border-[#d9cbb9] bg-[#faf7f2] px-3.5 text-sm font-semibold text-[#302821] transition hover:border-[#98764e] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#806342]">{social.shortLabel ?? social.name}</a>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+                <section aria-labelledby="profile-books-heading">
+                  <h2 id="profile-books-heading" className="text-xs font-bold uppercase tracking-[.2em] text-[#686059]">Books on Google Play</h2>
+                  <ul className="mt-2 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
+                    {PUBLISHED_BOOKS.map((book) => (
+                      <li key={book.url} className="min-w-0">
+                        <a href={book.url} target="_blank" rel="noopener noreferrer" className="flex h-full min-h-11 items-center rounded-xl border border-[#e1d6c9] bg-[#faf7f2] px-3 py-2 text-sm font-semibold leading-snug text-[#302821] transition hover:border-[#98764e] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#806342]">{book.title}</a>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </div>
               <p className="mt-8 max-w-2xl text-lg leading-8 text-[#68645e]">
-                I’m a programmer and writer from Ranchi, India, and the creator of The Studio ArnX. This is where I share my work on Project JARVIS, a humanoid robot that responds to voice, alongside my code and books.
+                I’m an author and programmer from Ranchi, India, and the creator of The Studio ArnX. This is where I share my work on Project JARVIS, a humanoid robot that responds to voice, alongside my code and books.
               </p>
               <div className="mt-10 flex flex-wrap gap-4">
                 <a href="#projects" className="inline-flex items-center gap-3 rounded-full bg-[#252421] px-7 py-4 text-sm font-bold text-white transition hover:bg-[#98764e]">Explore My Work <ArrowUpRight size={17}/></a>
@@ -207,9 +227,9 @@ function Portfolio() {
             <div className="rounded-[2rem] border border-black/10 bg-[#f8f6f2] p-8 sm:p-10">
               <BookOpen size={32} className="text-[#98764e]" />
               <h3 className="mt-6 text-2xl font-black">Published books by Arnav Agarwal</h3>
-              <p className="mt-3 max-w-2xl text-sm leading-7 text-[#68645e]">The following titles are listed in my Google Play Books catalogue. Publication links and detailed descriptions will be added when their public listing URLs are available.</p>
+              <p className="mt-3 max-w-2xl text-sm leading-7 text-[#68645e]">The following titles are listed in my Google Play Books catalogue. Open any title for its description and edition details.</p>
               <ol className="mt-6 grid gap-3 sm:grid-cols-2">
-                {PUBLISHED_BOOKS.map((book, index) => <li key={book} className="flex gap-3 border-b border-black/10 pb-3 text-sm leading-6 text-[#4f4a43]"><span className="font-bold text-[#98764e]">{String(index + 1).padStart(2, '0')}</span><span>{book}</span></li>)}
+                {PUBLISHED_BOOKS.map((book, index) => <li key={book.url} className="flex gap-3 border-b border-black/10 pb-3 text-sm leading-6 text-[#4f4a43]"><span className="font-bold text-[#98764e]">{String(index + 1).padStart(2, '0')}</span><a href={book.url} target="_blank" rel="noopener noreferrer" className="underline decoration-[#b89b72] underline-offset-4 hover:text-[#806342]">{book.title}</a></li>)}
               </ol>
             </div>
           </div>
