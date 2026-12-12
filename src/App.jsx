@@ -91,12 +91,32 @@ function Portfolio() {
                 <span className="h-2 w-2 rounded-full bg-[#9b805e]" /> Student • Entrepreneur • Programmer • Writer
               </p>
               <h1 className="max-w-4xl text-5xl font-black leading-[1.04] tracking-[-.055em] sm:text-6xl lg:text-7xl">
-                I’m Arnav Agarwal<span className="text-[#a88a65]">.</span><br />
-                <span className="font-serif font-medium italic tracking-[-.04em] text-[#8d7659]">Curious by nature.</span>
-                <br />Builder by choice.
+                Arnav Agarwal
               </h1>
+              <div className="mt-7 grid gap-5" aria-label="Arnav Agarwal’s public links">
+                <section aria-labelledby="profile-socials-heading">
+                  <h2 id="profile-socials-heading" className="text-xs font-bold uppercase tracking-[.2em] text-[#686059]">Find me online</h2>
+                  <ul className="mt-2 flex flex-wrap gap-2">
+                    {SOCIAL_LINKS.map((social) => (
+                      <li key={social.name}>
+                        <a href={social.href} aria-label={social.name} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-full border border-[#d9cbb9] bg-[#faf7f2] px-3.5 text-sm font-semibold text-[#302821] transition hover:border-[#98764e] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#806342]">{social.shortLabel ?? social.name}</a>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+                <section aria-labelledby="profile-books-heading">
+                  <h2 id="profile-books-heading" className="text-xs font-bold uppercase tracking-[.2em] text-[#686059]">Books on Google Play</h2>
+                  <ul className="mt-2 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
+                    {PUBLISHED_BOOKS.map((book) => (
+                      <li key={book.url} className="min-w-0">
+                        <a href={book.url} target="_blank" rel="noopener noreferrer" className="flex h-full min-h-11 items-center rounded-xl border border-[#e1d6c9] bg-[#faf7f2] px-3 py-2 text-sm font-semibold leading-snug text-[#302821] transition hover:border-[#98764e] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#806342]">{book.title}</a>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </div>
               <p className="mt-8 max-w-2xl text-lg leading-8 text-[#68645e]">
-                I’m Arnav Agarwal, a student and independent creator from Ranchi, Jharkhand, India. My interests span entrepreneurship, programming, cybersecurity, eBook writing, video editing, graphic design and social media. I enjoy exploring ideas, understanding technology, solving problems, and turning curiosity into meaningful work.
+                I’m an author and programmer from Ranchi, India, and the creator of The Studio ArnX. This is where I share my work on Project JARVIS, a humanoid robot that responds to voice, alongside my code and books.
               </p>
               <div className="mt-10 flex flex-wrap gap-4">
                 <a href="#projects" className="inline-flex items-center gap-3 rounded-full bg-[#252421] px-7 py-4 text-sm font-bold text-white transition hover:bg-[#98764e]">Explore My Work <ArrowUpRight size={17}/></a>
@@ -191,9 +211,9 @@ function Portfolio() {
               <div className="max-w-2xl">
                 <p className="text-xs font-bold uppercase tracking-[.2em] text-[#98764e]">Featured project</p>
                 <h3 className="mt-4 text-2xl font-black">JARVIS I Robot</h3>
-                <p className="mt-3 text-sm leading-7 text-[#68645e]">A larger technology project associated with ArnX.me. Visit its dedicated website for the project’s own information and developments.</p>
+                <p className="mt-3 text-sm leading-7 text-[#68645e]">A humanoid robotics project I worked on with the Project JARVIS team. It combines spoken questions and replies with visual feedback on the robot.</p>
               </div>
-              <a href={JARVIS_PROJECT_URL} target="_blank" rel="noopener noreferrer" className="inline-flex w-fit shrink-0 items-center gap-3 rounded-full bg-[#252421] px-7 py-4 text-sm font-bold text-white transition hover:bg-[#98764e]">Explore ArnX.me <ArrowUpRight size={16}/></a>
+              <a href="/projects/jarvis.html" className="inline-flex w-fit shrink-0 items-center gap-3 rounded-full bg-[#252421] px-7 py-4 text-sm font-bold text-white transition hover:bg-[#98764e]">Read the JARVIS project notes <ArrowUpRight size={16}/></a>
             </div>
           </div>
         </section>
@@ -207,9 +227,9 @@ function Portfolio() {
             <div className="rounded-[2rem] border border-black/10 bg-[#f8f6f2] p-8 sm:p-10">
               <BookOpen size={32} className="text-[#98764e]" />
               <h3 className="mt-6 text-2xl font-black">Published books by Arnav Agarwal</h3>
-              <p className="mt-3 max-w-2xl text-sm leading-7 text-[#68645e]">The following titles are listed in my Google Play Books catalogue. Publication links and detailed descriptions will be added when their public listing URLs are available.</p>
+              <p className="mt-3 max-w-2xl text-sm leading-7 text-[#68645e]">The following titles are listed in my Google Play Books catalogue. Open any title for its description and edition details.</p>
               <ol className="mt-6 grid gap-3 sm:grid-cols-2">
-                {PUBLISHED_BOOKS.map((book, index) => <li key={book} className="flex gap-3 border-b border-black/10 pb-3 text-sm leading-6 text-[#4f4a43]"><span className="font-bold text-[#98764e]">{String(index + 1).padStart(2, '0')}</span><span>{book}</span></li>)}
+                {PUBLISHED_BOOKS.map((book, index) => <li key={book.url} className="flex gap-3 border-b border-black/10 pb-3 text-sm leading-6 text-[#4f4a43]"><span className="font-bold text-[#98764e]">{String(index + 1).padStart(2, '0')}</span><a href={book.url} target="_blank" rel="noopener noreferrer" className="underline decoration-[#b89b72] underline-offset-4 hover:text-[#806342]">{book.title}</a></li>)}
               </ol>
             </div>
           </div>
@@ -226,8 +246,8 @@ function Portfolio() {
               <article><h3 className="text-lg font-extrabold">When and why was The Studio ArnX founded?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">The Studio ArnX was created by Arnav as a home for his work and evolving interests. A verified founding date is not currently published. Its purpose is to document his progress, present projects and connect technology with creativity.</p></article>
               <article><h3 className="text-lg font-extrabold">What does The Studio ArnX create or offer?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">This portfolio highlights programming and software experiments, cybersecurity learning, eBook writing, video editing, graphic design and social-media work. These describe Arnav’s interests and areas of work; availability of paid services is not advertised here.</p></article>
               <article><h3 className="text-lg font-extrabold">Who is The Studio ArnX for?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">The site is for people interested in Arnav’s work, technology and creative projects, including fellow learners, developers, readers and potential collaborators.</p></article>
-              <article><h3 className="text-lg font-extrabold">What are Arnav’s notable projects?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">A featured technology project is JARVIS I Robot, presented on its own site at <a className="font-bold text-[#806342] underline" href="https://arnx.me" target="_blank" rel="noopener noreferrer">arnx.me</a>. Arnav’s writing catalogue also lists ten book titles in the Writing section below.</p></article>
-              <article><h3 className="text-lg font-extrabold">Where can I find Arnav and The Studio ArnX online?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">The portfolio is at <a className="font-bold text-[#806342] underline" href="https://arnite.me">arnite.me</a>. Other public profiles are linked below and in the Connect section, including GitHub, LinkedIn, X and Instagram. No YouTube channel link is published on this site at present.</p></article>
+              <article><h3 className="text-lg font-extrabold">What are Arnav’s notable projects?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">Project JARVIS is a humanoid robotics project with voice interaction. Read the <a className="font-bold text-[#806342] underline" href="/projects/jarvis.html">project notes</a> or visit <a className="font-bold text-[#806342] underline" href="https://arnx.me" target="_blank" rel="noopener noreferrer">arnx.me</a>. Arnav’s writing catalogue also lists ten book titles in the Writing section below.</p></article>
+              <article><h3 className="text-lg font-extrabold">Where can I find Arnav and The Studio ArnX online?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">The portfolio is at <a className="font-bold text-[#806342] underline" href="https://www.arnite.me">arnite.me</a>. Other public profiles are linked below and in the Connect section, including GitHub, LinkedIn, X and Instagram. No YouTube channel link is published on this site at present.</p></article>
               <article><h3 className="text-lg font-extrabold">How can I contact or collaborate with Arnav?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">For project discussions or collaboration, use the public profile links in the Connect section, especially GitHub or LinkedIn. A direct email address is not published here.</p></article>
             </div>
           </div>
