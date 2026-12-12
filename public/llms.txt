@@ -3,7 +3,7 @@
 > The Studio ArnX is the personal digital portfolio and creative-technology identity of Arnav Agarwal, a student and independent creator from Ranchi, Jharkhand, India.
 
 ## Canonical website
-- https://arnite.me/
+- https://www.arnite.me/
 
 ## About Arnav Agarwal
 Arnav Agarwal is interested in entrepreneurship, programming, software development, cybersecurity, eBook writing, video editing, graphic design and social media management. This website documents his learning, interests, writing and projects.
@@ -12,7 +12,9 @@ Arnav Agarwal is interested in entrepreneurship, programming, software developme
 The Studio ArnX is Arnav Agarwal's personal portfolio and creative-technology identity. It is a place to present his work, projects and writing. It is not presented as a registered agency.
 
 ## Featured project
-- JARVIS I Robot: https://arnx.me/
+- Project JARVIS by Arnav Agarwal: https://www.arnite.me/projects/jarvis.html
+- Project JARVIS site: https://arnx.me/
+- Astra-Ai, a separate browser voice assistant project: https://github.com/justarnavscs1/Astra-Ai
 
 ## Writing
 The portfolio lists these book titles by Arnav Agarwal:
@@ -29,13 +31,13 @@ The portfolio lists these book titles by Arnav Agarwal:
 
 ## Public profiles
 - GitHub: https://github.com/justarnavscs
-- LinkedIn: https://www.linkedin.com/qr/AQCc0MruHHwvhSNoL3GQhpeSKdwWlDvM_B7Ldc6Bi4Nnj_xKA9K_dOYoxnNvWeXl7ySp0KDFjTWwXvzpiw0YPqjtPrYQ_KTyPnA
+- LinkedIn: https://in.linkedin.com/in/arnav-agarwal-a19611400
 - X: https://x.com/the_studio_arnx
 - Instagram (Studio): https://www.instagram.com/studio.arnet/
 - Instagram (personal): https://www.instagram.com/just_arnav_19/
 
 ## Crawlable public resources
-- Sitemap: https://arnite.me/sitemap.xml
-- Robots policy: https://arnite.me/robots.txt
+- Sitemap: https://www.arnite.me/sitemap.xml
+- Robots policy: https://www.arnite.me/robots.txt
 
 Public portfolio pages are intended to be crawlable. Sign-in, account and admin areas are private application routes and should not be indexed.

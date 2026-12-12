@@ -39,4 +39,4 @@ Allow: /
 User-agent: Bytespider
 Allow: /
 
-Sitemap: https://arnite.me/sitemap.xml
+Sitemap: https://www.arnite.me/sitemap.xml

@@ -96,7 +96,7 @@ function Portfolio() {
                 <br />Builder by choice.
               </h1>
               <p className="mt-8 max-w-2xl text-lg leading-8 text-[#68645e]">
-                I’m Arnav Agarwal, a student and independent creator from Ranchi, Jharkhand, India. My interests span entrepreneurship, programming, cybersecurity, eBook writing, video editing, graphic design and social media. I enjoy exploring ideas, understanding technology, solving problems, and turning curiosity into meaningful work.
+                I’m a programmer and writer from Ranchi, India, and the creator of The Studio ArnX. This is where I share my work on Project JARVIS, a humanoid robot that responds to voice, alongside my code and books.
               </p>
               <div className="mt-10 flex flex-wrap gap-4">
                 <a href="#projects" className="inline-flex items-center gap-3 rounded-full bg-[#252421] px-7 py-4 text-sm font-bold text-white transition hover:bg-[#98764e]">Explore My Work <ArrowUpRight size={17}/></a>
@@ -191,9 +191,9 @@ function Portfolio() {
               <div className="max-w-2xl">
                 <p className="text-xs font-bold uppercase tracking-[.2em] text-[#98764e]">Featured project</p>
                 <h3 className="mt-4 text-2xl font-black">JARVIS I Robot</h3>
-                <p className="mt-3 text-sm leading-7 text-[#68645e]">A larger technology project associated with ArnX.me. Visit its dedicated website for the project’s own information and developments.</p>
+                <p className="mt-3 text-sm leading-7 text-[#68645e]">A humanoid robotics project I worked on with the Project JARVIS team. It combines spoken questions and replies with visual feedback on the robot.</p>
               </div>
-              <a href={JARVIS_PROJECT_URL} target="_blank" rel="noopener noreferrer" className="inline-flex w-fit shrink-0 items-center gap-3 rounded-full bg-[#252421] px-7 py-4 text-sm font-bold text-white transition hover:bg-[#98764e]">Explore ArnX.me <ArrowUpRight size={16}/></a>
+              <a href="/projects/jarvis.html" className="inline-flex w-fit shrink-0 items-center gap-3 rounded-full bg-[#252421] px-7 py-4 text-sm font-bold text-white transition hover:bg-[#98764e]">Read the JARVIS project notes <ArrowUpRight size={16}/></a>
             </div>
           </div>
         </section>
@@ -226,8 +226,8 @@ function Portfolio() {
               <article><h3 className="text-lg font-extrabold">When and why was The Studio ArnX founded?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">The Studio ArnX was created by Arnav as a home for his work and evolving interests. A verified founding date is not currently published. Its purpose is to document his progress, present projects and connect technology with creativity.</p></article>
               <article><h3 className="text-lg font-extrabold">What does The Studio ArnX create or offer?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">This portfolio highlights programming and software experiments, cybersecurity learning, eBook writing, video editing, graphic design and social-media work. These describe Arnav’s interests and areas of work; availability of paid services is not advertised here.</p></article>
               <article><h3 className="text-lg font-extrabold">Who is The Studio ArnX for?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">The site is for people interested in Arnav’s work, technology and creative projects, including fellow learners, developers, readers and potential collaborators.</p></article>
-              <article><h3 className="text-lg font-extrabold">What are Arnav’s notable projects?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">A featured technology project is JARVIS I Robot, presented on its own site at <a className="font-bold text-[#806342] underline" href="https://arnx.me" target="_blank" rel="noopener noreferrer">arnx.me</a>. Arnav’s writing catalogue also lists ten book titles in the Writing section below.</p></article>
-              <article><h3 className="text-lg font-extrabold">Where can I find Arnav and The Studio ArnX online?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">The portfolio is at <a className="font-bold text-[#806342] underline" href="https://arnite.me">arnite.me</a>. Other public profiles are linked below and in the Connect section, including GitHub, LinkedIn, X and Instagram. No YouTube channel link is published on this site at present.</p></article>
+              <article><h3 className="text-lg font-extrabold">What are Arnav’s notable projects?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">Project JARVIS is a humanoid robotics project with voice interaction. Read the <a className="font-bold text-[#806342] underline" href="/projects/jarvis.html">project notes</a> or visit <a className="font-bold text-[#806342] underline" href="https://arnx.me" target="_blank" rel="noopener noreferrer">arnx.me</a>. Arnav’s writing catalogue also lists ten book titles in the Writing section below.</p></article>
+              <article><h3 className="text-lg font-extrabold">Where can I find Arnav and The Studio ArnX online?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">The portfolio is at <a className="font-bold text-[#806342] underline" href="https://www.arnite.me">arnite.me</a>. Other public profiles are linked below and in the Connect section, including GitHub, LinkedIn, X and Instagram. No YouTube channel link is published on this site at present.</p></article>
               <article><h3 className="text-lg font-extrabold">How can I contact or collaborate with Arnav?</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">For project discussions or collaboration, use the public profile links in the Connect section, especially GitHub or LinkedIn. A direct email address is not published here.</p></article>
             </div>
           </div>
