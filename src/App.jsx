@@ -202,20 +202,24 @@ function Portfolio() {
 
         <section id="projects" className="mx-auto max-w-7xl scroll-mt-24 px-6 py-24">
           <p className="text-xs font-bold uppercase tracking-[.25em] text-[#98764e]">04 / Projects</p>
-          <div className="mt-5 grid items-end gap-8 md:grid-cols-[1fr_auto]">
-            <h2 className="max-w-3xl text-4xl font-black tracking-tight sm:text-5xl">Ideas becoming<br/><span className="font-serif font-medium italic text-[#98764e]">real things.</span></h2>
-            <span className="mb-2 text-xs font-bold uppercase tracking-[.2em] text-[#98764e]">Work in progress</span>
-          </div>
-          <div className="mt-12 rounded-[2rem] border border-black/10 bg-white/50 p-8 sm:p-10">
-            <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
-              <div className="max-w-2xl">
-                <p className="text-xs font-bold uppercase tracking-[.2em] text-[#98764e]">Featured project</p>
-                <h3 className="mt-4 text-2xl font-black">JARVIS I Robot</h3>
-                <p className="mt-3 text-sm leading-7 text-[#68645e]">A humanoid robotics project I worked on with the Project JARVIS team. It combines spoken questions and replies with visual feedback on the robot.</p>
+          <h2 className="mt-5 text-4xl font-black tracking-tight sm:text-5xl">Selected <span className="font-serif font-medium italic text-[#98764e]">work</span></h2>
+          <article id="shopx-trp" aria-labelledby="shopx-title" className="mt-8 scroll-mt-24 rounded-[2rem] border border-black/10 bg-white/50 p-5 sm:mt-10 sm:p-10">
+            <div className="flex flex-col items-start justify-between gap-5 md:flex-row md:items-center md:gap-8">
+              <div className="max-w-xl">
+                <p className="text-xs font-bold uppercase tracking-[.18em] text-[#806342]">Featured repository</p>
+                <h3 id="shopx-title" className="mt-3 text-2xl font-black sm:text-3xl">ShopX TRP</h3>
+                <p className="mt-3 text-sm leading-7 text-[#68645e]">Open-source software for retail billing, inventory, and bookkeeping. Use Solo on one device without an account, or self-host Team so staff can share one company.</p>
               </div>
-              <a href="/projects/jarvis.html" className="inline-flex w-fit shrink-0 items-center gap-3 rounded-full bg-[#252421] px-7 py-4 text-sm font-bold text-white transition hover:bg-[#98764e]">Read the JARVIS project notes <ArrowUpRight size={16}/></a>
+              <a href="https://github.com/justarnavscs/ShopX-TRP#choose-your-edition" className="inline-flex min-h-11 max-w-full shrink-0 items-center justify-center gap-2 rounded-full bg-[#252421] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#6d5438] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#806342] sm:px-6">View ShopX TRP on GitHub <ArrowUpRight aria-hidden="true" size={16} className="shrink-0" /></a>
             </div>
-          </div>
+          </article>
+          <article className="mt-6 flex flex-col items-start justify-between gap-2 px-2 sm:flex-row sm:items-center sm:gap-6 sm:px-5">
+            <div>
+              <h3 className="text-lg font-extrabold">JARVIS I Robot</h3>
+              <p className="mt-1 text-sm leading-6 text-[#68645e]">A humanoid robotics collaboration with voice interaction.</p>
+            </div>
+            <a href="/projects/jarvis.html" className="inline-flex min-h-11 shrink-0 items-center gap-2 text-sm font-bold text-[#806342] underline decoration-[#b89b72] underline-offset-4 hover:text-[#252421] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#806342]">Read the JARVIS project notes <ArrowUpRight aria-hidden="true" size={14} className="shrink-0" /></a>
+          </article>
         </section>
 
         <section id="writing" className="scroll-mt-24 border-y border-black/10 bg-[#ece7df] py-24">
