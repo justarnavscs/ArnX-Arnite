@@ -38,7 +38,7 @@ function Portfolio() {
             <img src="/logo.png" alt="The Studio ArnX monogram" className="h-11 w-11 rounded-full object-cover" />
             <span className="text-sm font-black uppercase tracking-[0.2em]">The Studio ArnX</span>
           </a>
-          <nav className="hidden items-center gap-8 text-sm font-semibold md:flex">
+          <nav className="hidden items-center gap-4 text-sm font-semibold lg:flex xl:gap-8">
             <a className="hover:text-[#98764e]" href="#home">Home</a>
             <a className="hover:text-[#98764e]" href="#about">About Me</a>
             <a className="hover:text-[#98764e]" href="#expertise">Expertise</a>
@@ -55,7 +55,7 @@ function Portfolio() {
           </a>
           <button
             type="button"
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-black/10 md:hidden"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-black/10 lg:hidden"
             aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
@@ -64,7 +64,7 @@ function Portfolio() {
           </button>
         </div>
         {menuOpen && (
-          <nav className="border-t border-black/10 bg-[#f5f3ef] px-6 py-5 md:hidden">
+          <nav className="border-t border-black/10 bg-[#f5f3ef] px-6 py-5 lg:hidden">
             <div className="mx-auto flex max-w-7xl flex-col gap-4 text-sm font-bold">
               {[
                 ['Home', '#home'], ['About Me', '#about'], ['Expertise', '#expertise'],
@@ -208,9 +208,12 @@ function Portfolio() {
               <div className="max-w-xl">
                 <p className="text-xs font-bold uppercase tracking-[.18em] text-[#806342]">Featured repository</p>
                 <h3 id="shopx-title" className="mt-3 text-2xl font-black sm:text-3xl">ShopX TRP</h3>
-                <p className="mt-3 text-sm leading-7 text-[#68645e]">Open-source software for retail billing, inventory, and bookkeeping. Use Solo on one device without an account, or self-host Team so staff can share one company.</p>
+                <p className="mt-3 text-sm leading-7 text-[#68645e]">Open-source retail billing, inventory, and bookkeeping. Solo runs in your browser without an account and keeps books on that device. Team is self-hosted so staff can share one company.</p>
               </div>
-              <a href="https://github.com/justarnavscs/ShopX-TRP#choose-your-edition" className="inline-flex min-h-11 max-w-full shrink-0 items-center justify-center gap-2 rounded-full bg-[#252421] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#6d5438] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#806342] sm:px-6">View ShopX TRP on GitHub <ArrowUpRight aria-hidden="true" size={16} className="shrink-0" /></a>
+              <div className="flex w-full flex-wrap gap-2 md:w-auto md:shrink-0 md:flex-col">
+                <a href="https://shopx-trp.vercel.app/" className="inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-full bg-[#252421] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#6d5438] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#806342] sm:px-6">Open Solo web app <ArrowUpRight aria-hidden="true" size={16} className="shrink-0" /></a>
+                <a href="https://github.com/justarnavscs/ShopX-TRP#choose-your-edition" className="inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-full border border-black/20 px-4 py-3 text-sm font-bold text-[#252421] transition hover:border-[#806342] hover:text-[#6d5438] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#806342] sm:px-6">View ShopX TRP on GitHub <ArrowUpRight aria-hidden="true" size={16} className="shrink-0" /></a>
+              </div>
             </div>
           </article>
           <article className="mt-6 flex flex-col items-start justify-between gap-2 px-2 sm:flex-row sm:items-center sm:gap-6 sm:px-5">
