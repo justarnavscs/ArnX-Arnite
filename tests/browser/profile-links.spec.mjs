@@ -24,3 +24,30 @@ test('book and social links sit directly after the name on mobile', async ({ pag
   const noOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)
   expect(noOverflow).toBe(true)
 })
+
+test('selected work features one GitHub repository and keeps the robotics notes', async ({ page }) => {
+  const destination = 'https://github.com/justarnavscs/ShopX-TRP#choose-your-edition'
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/#projects')
+
+  const work = page.locator('#projects')
+  const featured = work.getByRole('article', { name: 'ShopX TRP' })
+  const repo = featured.getByRole('link', { name: 'View ShopX TRP on GitHub' })
+  await expect(repo).toHaveAttribute('href', destination)
+  await expect(work.locator('a[href^="https://github.com/"]')).toHaveCount(1)
+  await expect(work.getByRole('link', { name: 'Read the JARVIS project notes' })).toHaveAttribute('href', '/projects/jarvis.html')
+
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(repo).toBeVisible()
+    const card = await featured.boundingBox()
+    const link = await repo.boundingBox()
+    expect(link.height).toBeGreaterThanOrEqual(44)
+    expect(link.x + link.width).toBeLessThanOrEqual(card.x + card.width)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true)
+  }
+
+  await page.route('https://github.com/**', route => route.fulfill({ body: 'Public GitHub repository' }))
+  await Promise.all([page.waitForURL(destination), repo.click()])
+})
