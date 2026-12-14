@@ -5,6 +5,7 @@ import Link from '../components/Link'
 import { authResult, supabase } from '../lib/supabase'
 import { Alert, Field, Shell } from '../auth/ui'
 import { cleanArticle, postFields, safeCover } from './content'
+import { validateField } from '../editor/fields'
 
 const button = 'rounded-lg border border-black/20 bg-white px-3 py-2 text-sm font-semibold disabled:opacity-50 aria-pressed:bg-[#e7dac8]'
 
@@ -13,6 +14,7 @@ function PostForm({ post, onSave }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
+  const [preview, setPreview] = useState(false)
   const editor = useEditor({
     extensions: [StarterKit.configure({ heading: { levels: [2, 3] }, link: { openOnClick: false } })],
     content: cleanArticle(post.body_html || ''),
@@ -48,6 +50,23 @@ function PostForm({ post, onSave }) {
     }
   }
 
+  function editLink() {
+    const existing = editor.getAttributes('link').href
+    if (!existing && editor.state.selection.empty) {
+      setError('Select the text you want to link first.')
+      return
+    }
+    const input = window.prompt('Link destination (HTTPS URL or a path on Arnite)', existing || '')
+    if (input === null) return
+    const href = validateField('url', input)
+    if (!href) {
+      setError('Use an HTTPS URL or a path on this site, such as /blog.')
+      return
+    }
+    setError('')
+    editor.chain().focus().extendMarkRange('link').setLink({ href }).run()
+  }
+
   const commands = [
     ['Bold', 'bold', (chain) => chain.toggleBold()],
     ['Italic', 'italic', (chain) => chain.toggleItalic()],
@@ -66,13 +85,32 @@ function PostForm({ post, onSave }) {
       <textarea id="summary" required maxLength={500} rows={3} className="w-full rounded-xl border border-black/15 bg-white p-3" {...field('summary')} />
       <Field id="cover" label="Cover image URL" type="url" maxLength={2048} {...field('cover_url')} />
       <Field id="cover-alt" label="Cover image description" maxLength={200} {...field('cover_alt')} />
-      {safeCover(form.cover_url) && <img className="max-h-48 rounded-xl object-cover" src={safeCover(form.cover_url)} alt={form.cover_alt || ''} />}
-      <div className="overflow-hidden rounded-xl border border-black/15 bg-white">
+      <div className="flex gap-2">
+        <button className={button} type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>Compose</button>
+        <button className={button} type="button" aria-pressed={preview} onClick={() => setPreview(true)} disabled={!editor}>Article preview</button>
+      </div>
+      {preview && (
+        <article aria-label="Unpublished article preview" className="rounded-xl border border-black/15 bg-[#f5f3ef] p-5 sm:p-7">
+          <h2 className="text-3xl font-black tracking-tight">{form.title || 'Untitled article'}</h2>
+          {form.summary && <p className="mb-8 mt-2 text-sm leading-6 text-[#68645e]">{form.summary}</p>}
+          {safeCover(form.cover_url) && <img src={safeCover(form.cover_url)} referrerPolicy="no-referrer" alt={form.cover_alt} className="mb-5 aspect-video w-full rounded-xl object-cover" />}
+          <div className="arnite-article" onClickCapture={(event) => {
+            if (event.target.closest('a')) event.preventDefault()
+          }} dangerouslySetInnerHTML={{ __html: cleanArticle(editor?.getHTML() || '') }} />
+        </article>
+      )}
+      {!preview && safeCover(form.cover_url) && <img className="max-h-48 rounded-xl object-cover" src={safeCover(form.cover_url)} referrerPolicy="no-referrer" alt={form.cover_alt || ''} />}
+      <div hidden={preview} className="overflow-hidden rounded-xl border border-black/15 bg-white">
         <div role="toolbar" aria-label="Article formatting" className="flex flex-wrap gap-2 border-b border-black/10 p-2">
           {commands.map(([label, type, run]) => (
             <button type="button" key={type} className={button} disabled={!editor} aria-pressed={editor?.isActive(type) || false}
               onClick={() => run(editor.chain().focus()).run()}>{label}</button>
           ))}
+          <button type="button" className={button} disabled={!editor} onClick={editLink}>Add or edit link</button>
+          <button type="button" className={button} disabled={!editor} onClick={() => {
+            setError('')
+            editor.chain().focus().extendMarkRange('link').unsetLink().run()
+          }}>Remove link</button>
         </div>
         <EditorContent editor={editor} />
       </div>

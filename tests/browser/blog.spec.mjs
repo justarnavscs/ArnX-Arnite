@@ -4,9 +4,12 @@ const post = {
   id: '58309e3f-58ea-49b0-9df5-cc7ff75c6211',
   title: 'Studio Notes',
   summary: 'A test article',
-  body_html: '<h2>First note</h2><p>This is the preview.</p>',
-  cover_url: null,
-  cover_alt: '',
+  body_html: '<h2>First note</h2><p>This is the preview.</p>' +
+    '<p><a href="https://example.com/source">HTTPS source</a> <a href="/blog">Blog index</a></p>' +
+    '<p><a href="http://example.com">Insecure source</a> <a href="//example.com">Unqualified URL</a>' +
+    ' <a href="https://editor:token@example.com">Credentials URL</a> <a href="mailto:editor@example.com">Email URL</a></p>',
+  cover_url: 'https://example.com/cover.png',
+  cover_alt: 'Article cover',
   published: true,
   like_count: 0,
 }
@@ -26,6 +29,13 @@ test('read a published post, and keep the editor behind sign-in', async ({ page 
   await page.goto('/blog')
   await page.getByRole('link', { name: post.title }).click()
   await expect(page.getByRole('heading', { name: 'First note' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'HTTPS source' })).toHaveAttribute('href', 'https://example.com/source')
+  await expect(page.getByRole('link', { name: 'Blog index' })).toHaveAttribute('href', '/blog')
+  for (const label of ['Insecure source', 'Unqualified URL', 'Credentials URL', 'Email URL']) {
+    await expect(page.getByText(label, { exact: true })).toBeVisible()
+    expect(await page.getByText(label, { exact: true }).getAttribute('href')).toBeNull()
+  }
+  await expect(page.getByAltText('Article cover')).toHaveAttribute('referrerpolicy', 'no-referrer')
   await expect(page.getByText('A public comment')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Sign in to like or comment' })).toBeVisible()
   await page.goto('/editor')
@@ -59,10 +69,21 @@ test('an admin can write and publish from the visual editor', async ({ page }) =
   await page.getByLabel('Title', { exact: true }).fill('Our first post')
   await page.getByLabel('Short description').fill('A short description')
   await page.getByRole('button', { name: 'Bold', exact: true }).click()
-  await page.getByRole('textbox', { name: 'Article body' }).pressSequentially('A bold line')
+  const body = page.getByRole('textbox', { name: 'Article body' })
+  await body.pressSequentially('A bold line')
+  await body.press('Control+a')
+  page.once('dialog', (dialog) => dialog.accept('https://example.com/source'))
+  await page.getByRole('button', { name: 'Add or edit link' }).click()
+  await expect(body.getByRole('link', { name: 'A bold line' })).toHaveAttribute('href', 'https://example.com/source')
+  await page.getByRole('button', { name: 'Article preview' }).click()
+  const preview = page.getByRole('article', { name: 'Unpublished article preview' })
+  await expect(preview.getByRole('heading', { name: 'Our first post' })).toBeVisible()
+  await expect(preview.locator('strong')).toHaveText('A bold line')
+  await expect(preview.getByRole('link', { name: 'A bold line' })).toHaveAttribute('href', 'https://example.com/source')
   await page.getByLabel('Publish on the blog').check()
   await page.getByRole('button', { name: 'Publish changes' }).click()
   await expect(page.getByText('Post published.')).toBeVisible()
-  expect(written.body_html).toContain('<strong>A bold line</strong>')
+  expect(written.body_html).toContain('<strong>')
+  expect(written.body_html).toContain('https://example.com/source')
   expect(written.published).toBe(true)
 })
