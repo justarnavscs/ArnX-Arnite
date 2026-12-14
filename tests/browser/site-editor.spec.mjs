@@ -13,6 +13,7 @@ async function fixture(context, role = 'owner') {
     if (url.pathname.endsWith('/token')) return route.fulfill({ json: {
       user: owner, access_token: 'test-access-token', refresh_token: 'test-refresh-token', expires_in: 3600,
     } })
+    if (url.pathname.endsWith('/arnite_account_acknowledgments')) return route.fulfill({ json: [{ policy_version: '2026-12-14' }] })
     if (url.pathname.endsWith('/arnite_profiles')) return route.fulfill({ json: { role, display_name: 'Test account' } })
     if (url.pathname.endsWith('/arnite_site_versions')) {
       if (request.method() === 'PATCH') {

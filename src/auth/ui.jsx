@@ -1,4 +1,5 @@
 import Link from '../components/Link'
+import { PolicyLinks } from './PolicyLinks'
 
 export function Shell({ title, subtitle, wide = false, children }) {
   return (
@@ -16,6 +17,7 @@ export function Shell({ title, subtitle, wide = false, children }) {
         {subtitle && <p className="mt-2 text-sm leading-6 text-[#68645e]">{subtitle}</p>}
         <div className="mt-8">{children}</div>
       </main>
+      <footer className="mx-auto max-w-5xl px-6 pb-8 text-sm"><PolicyLinks /></footer>
     </div>
   )
 }

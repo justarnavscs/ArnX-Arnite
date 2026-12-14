@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from 'react'
 import { isBlogPath, navigate, usePath } from '../lib/route'
 import { supabase } from '../lib/supabase'
 import AdminPanel from './AdminPanel'
+import AccountAgreement from './AccountAgreement'
 import AuthProvider from './AuthProvider'
 import VerifyEmail from './VerifyEmail'
 import { useAuth } from './authContext'
@@ -20,7 +21,7 @@ function Redirect({ to }) {
 }
 
 function Routes({ path }) {
-  const { status, user, role } = useAuth()
+  const { status, user, role, acknowledged } = useAuth()
   if (isBlogPath(path)) return (
     <Suspense fallback={<Shell title="Blog">Loading…</Shell>}>
       <Blog key={path} id={path.split('/')[2]} />
@@ -36,6 +37,7 @@ function Routes({ path }) {
   }
   if (status === 'error') return <LoadError />
   if (PUBLIC_PATHS.includes(path)) return <Redirect to="/account" />
+  if (!acknowledged) return <AccountAgreement key={user.id} />
   if (path === '/site-editor') {
     if (role !== 'owner') return <Shell title="Not authorised" subtitle="Only the site owner can edit the homepage." />
     return <Suspense fallback={<Shell title="Visual site editor">Loading…</Shell>}><SiteEditor key={user.id} /></Suspense>

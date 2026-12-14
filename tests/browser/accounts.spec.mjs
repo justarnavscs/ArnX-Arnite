@@ -4,7 +4,7 @@ const email = 'test-member@example.com'
 const password = 'Test-password-123!'
 const id = '58309e3f-58ea-49b0-9df5-cc7ff75c6211'
 
-async function mockSupabase(page) {
+async function mockSupabase(page, { accepted = true } = {}) {
   let name = 'Test Member'
   let confirmed = false
   const user = { id, email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} }
@@ -24,6 +24,17 @@ async function mockSupabase(page) {
         return route.fulfill({ status: 400, json: { error_code: 'invalid_credentials', msg: 'Invalid login credentials' } })
       }
       return route.fulfill({ json: session })
+    }
+    if (pathname.endsWith('/arnite_account_acknowledgments')) {
+      if (request.method() === 'POST') {
+        expect(body).toEqual({ user_id: id, policy_version: '2026-12-14' })
+        expect(request.headers().authorization).toBe('Bearer test-access-token')
+        accepted = true
+        return route.fulfill({ status: 201, body: '' })
+      }
+      expect(searchParams.get('user_id')).toBe('eq.' + id)
+      expect(searchParams.get('policy_version')).toBe('eq.2026-12-14')
+      return route.fulfill({ json: accepted ? [{ policy_version: '2026-12-14' }] : [] })
     }
     if (pathname.endsWith('/arnite_profiles')) {
       if (request.method() === 'PATCH') name = body.display_name
@@ -63,6 +74,9 @@ test('signup and password recovery send PKCE requests and process the callback',
   await page.getByLabel('Email', { exact: true }).fill(email)
   await page.getByLabel('Password (12+ characters)', { exact: true }).fill(password)
   await page.getByLabel('Confirm password').fill(password)
+  await expect(page.getByRole('button', { name: 'Create account' })).toBeDisabled()
+  expect(calls.some((call) => call.pathname.endsWith('/signup'))).toBe(false)
+  await page.getByRole('checkbox', { name: /I agree to the Terms of Use/ }).check()
   await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page.getByText(/Check your inbox and spam folder for the verification email/)).toBeVisible()
   const signup = calls.find((call) => call.pathname.endsWith('/signup'))
@@ -153,4 +167,61 @@ test('uses the original recovery link directly on Arnite', async ({ page }) => {
   expect(calls.find((call) => call.pathname.endsWith('/verify')).body).toMatchObject({
     token_hash: 'test-recovery', type: 'recovery',
   })
+})
+
+
+test('existing users review account policies on mobile, with a scoped persistent receipt', async ({ page }) => {
+  const calls = await mockSupabase(page, { accepted: false })
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.goto('/signin')
+  const notice = page.getByText(/We use your sign-in details/)
+  await expect(notice.getByRole('link', { name: 'Terms of Use' })).toHaveAttribute('href', '/terms')
+  await expect(notice.getByRole('link', { name: 'Privacy & Data Collection' })).toHaveAttribute('href', '/privacy')
+  await page.getByLabel('Email', { exact: true }).fill(email)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Review the account policies' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Agree and continue' })).toBeDisabled()
+  await expect(page.getByLabel('Display name')).toHaveCount(0)
+  await page.goto('/site-editor')
+  await expect(page.getByRole('heading', { name: 'Review the account policies' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Read the public blog' })).toHaveAttribute('href', '/blog')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.goto('/account')
+  await page.getByRole('checkbox', { name: /I agree to the Terms of Use/ }).check()
+  await page.getByRole('button', { name: 'Agree and continue' }).click()
+  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible()
+  const writes = calls.filter((call) => call.pathname.endsWith('/arnite_account_acknowledgments') && call.method === 'POST')
+  expect(writes).toHaveLength(1)
+  expect(writes[0].body).toEqual({ user_id: id, policy_version: '2026-12-14' })
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible()
+})
+
+test('a recovery code can reset the password before the account-policy gate', async ({ page }) => {
+  const calls = await mockSupabase(page, { accepted: false })
+  await page.goto('/reset')
+  await page.getByLabel('Verification code or link').fill(
+    'https://arnite-test.example/auth/v1/verify?token=test-recovery&type=recovery',
+  )
+  await page.getByRole('button', { name: 'Verify reset', exact: true }).click()
+  await page.getByLabel('New password').fill('New-test-password-123!')
+  await page.getByLabel('Confirm password').fill('New-test-password-123!')
+  await page.getByRole('button', { name: 'Update password' }).click()
+  await expect(page.getByRole('heading', { name: 'Review the account policies' })).toBeVisible()
+  expect(calls.some((call) => call.method === 'PUT' && call.body?.password === 'New-test-password-123!')).toBe(true)
+  expect(calls.some((call) => call.pathname.endsWith('/arnite_account_acknowledgments') && call.method === 'POST')).toBe(false)
+})
+
+test('privacy and terms are readable as public documents without a session or JavaScript', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 320, height: 740 } })
+  await page.goto(baseURL + '/privacy')
+  await expect(page.getByRole('heading', { name: 'Privacy & Data Collection' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Your choices and privacy requests' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.getByRole('link', { name: 'Terms of Use' }).click()
+  await expect(page.getByRole('heading', { name: 'Terms of Use' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await expect(page.locator('script')).toHaveCount(0)
+  await page.close()
 })

@@ -14,14 +14,14 @@ function Cover({ post }) {
 }
 
 export default function Blog({ id }) {
-  const { user, role, status } = useAuth()
+  const { user, role, status, acknowledged } = useAuth()
   const [state, setState] = useState({ loading: true })
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
-  const canContribute = contributors.includes(role)
-  const userId = status === 'ready' ? user.id : null
+  const canContribute = acknowledged && contributors.includes(role)
+  const userId = status === 'ready' && acknowledged ? user.id : null
 
   useEffect(() => {
     let active = true
@@ -68,7 +68,7 @@ export default function Blog({ id }) {
 
   if (!id) return (
     <Shell title="Blog" wide>
-      {editors.includes(role) && <Link className="mb-5 inline-block font-semibold underline" href="/editor">Open blog editor</Link>}
+      {acknowledged && editors.includes(role) && <Link className="mb-5 inline-block font-semibold underline" href="/editor">Open blog editor</Link>}
       {!state.posts?.length && <p>No posts have been published yet.</p>}
       <div className="grid gap-5 sm:grid-cols-2">
         {state.posts?.map((post) => (
@@ -101,7 +101,9 @@ export default function Blog({ id }) {
           </button>
         )}
         <h2 className="text-xl font-bold">Comments</h2>
-        {!userId && <Link href="/signin" className="underline">Sign in to like or comment</Link>}
+        {!userId && (status === 'ready'
+          ? <Link href="/account" className="underline">Review the account policies to like or comment</Link>
+          : <Link href="/signin" className="underline">Sign in to like or comment</Link>)}
         {canContribute && (
           <form className="space-y-2" onSubmit={(event) => {
             event.preventDefault()
@@ -116,7 +118,7 @@ export default function Blog({ id }) {
           <article key={comment.id} className="rounded-xl bg-white p-4">
             <p className="font-semibold">{comment.author_name}</p>
             <p className="mt-1 whitespace-pre-wrap break-words">{comment.body}</p>
-            {moderators.includes(role) && (
+            {acknowledged && moderators.includes(role) && (
               <button className="mt-2 text-sm underline" disabled={busy} onClick={() => {
                 if (window.confirm('Remove this comment?')) void change(supabase.from('arnite_comments').delete().eq('id', comment.id))
               }}>Remove comment</button>
