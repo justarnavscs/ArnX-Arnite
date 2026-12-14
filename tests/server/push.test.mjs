@@ -5,7 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { generateVAPIDKeys } from 'web-push'
 import { composePayload, loadSettings, safeEndpoint, safeSubscription, sendBatch, sendPush } from '../../server/browser-push.mjs'
-import { pushHandler } from '../../api/push.mjs'
+import { createConfiguredPushHandler, pushHandler } from '../../api/push.mjs'
 
 const origin = 'https://www.arnite.me'
 const keys = generateVAPIDKeys()
@@ -115,4 +115,40 @@ test('shared service worker shows valid alerts and cannot open external links', 
   await click
   listeners.notificationclick({ notification: { data: { path: 'https://unrelated.test/' }, close() {} }, waitUntil: () => assert.fail() })
   assert.deepEqual(opened, [origin + path])
+})
+
+test('the actual push API starts disabled and refuses sends with no credentials', async () => {
+  const handler = createConfiguredPushHandler({})
+  const call = async (method) => {
+    let code, value
+    const headers = {}
+    await handler({ method, headers: { origin, 'content-type': 'application/json' },
+      body: { action: 'broadcast', requestId: who, kind: 'update', title: note.title, body: note.body } }, {
+      setHeader(name, value) { headers[name] = value },
+      status(status) { code = status; return this },
+      json(body) { value = body },
+    })
+    assert.match(headers['Cache-Control'], /no-store/)
+    return { code, value }
+  }
+  assert.deepEqual(await call('GET'), { code: 200, value: { enabled: false, manageable: false, publicKey: null } })
+  assert.equal((await call('POST')).code, 503)
+})
+
+test('push can reuse the shared server key while keeping VAPID disabled until configured', async () => {
+  const shared = { VITE_SUPABASE_URL: 'https://fixtureproject.supabase.co',
+    SUPABASE_SECRET_KEY: 'fixture-not-a-real-server-key', ARNITE_PUSH_ORIGIN: origin }
+  const settingsOnly = async (env) => {
+    let result
+    await createConfiguredPushHandler(env)({ method: 'GET', headers: {} }, {
+      setHeader() {}, status() { return this }, json(body) { result = body },
+    })
+    return result
+  }
+  assert.deepEqual(await settingsOnly(shared), { enabled: false, manageable: true, publicKey: null })
+  const configured = { ...shared, ARNITE_PUSH_PUBLIC_KEY: keys.publicKey, ARNITE_PUSH_PRIVATE_KEY: keys.privateKey }
+  assert.deepEqual(await settingsOnly(configured), { enabled: true, manageable: true, publicKey: keys.publicKey })
+  const overridden = { ...configured, ARNITE_PUSH_SUPABASE_URL: 'https://stagingproject.supabase.co',
+    ARNITE_PUSH_SUPABASE_SERVICE_KEY: 'fixture-staging-override' }
+  assert.equal((await settingsOnly(overridden)).enabled, true)
 })

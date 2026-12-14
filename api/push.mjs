@@ -3,10 +3,11 @@ import { composePayload, loadSettings, safeEndpoint, safeSubscription, sendBatch
 
 function makeBackend(env) {
   try {
-    const url = new URL(env.ARNITE_PUSH_SUPABASE_URL)
+    const url = new URL(env.ARNITE_PUSH_SUPABASE_URL || env.VITE_SUPABASE_URL)
+    const serviceKey = env.ARNITE_PUSH_SUPABASE_SERVICE_KEY || env.SUPABASE_SECRET_KEY
     if (url.protocol !== 'https:' || !/^[a-z0-9]+\.supabase\.co$/u.test(url.hostname) || url.href !== url.origin + '/' ||
-        !env.ARNITE_PUSH_SUPABASE_SERVICE_KEY) return null
-    return createClient(url.href, env.ARNITE_PUSH_SUPABASE_SERVICE_KEY, {
+        !serviceKey) return null
+    return createClient(url.href, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       global: { fetch: (resource, init) => fetch(resource, { ...init, redirect: 'error',
         signal: init?.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000) }) },
@@ -102,4 +103,8 @@ export function pushHandler({ backend, settings, delivery } = {}) {
   }
 }
 
-export default pushHandler({ backend: makeBackend(process.env), settings: loadSettings() })
+export function createConfiguredPushHandler(env = process.env) {
+  return pushHandler({ backend: makeBackend(env), settings: loadSettings(env) })
+}
+
+export default createConfiguredPushHandler()
