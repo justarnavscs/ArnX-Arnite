@@ -93,13 +93,13 @@ function PostForm({ post, onSave }) {
         <article aria-label="Unpublished article preview" className="rounded-xl border border-black/15 bg-[#f5f3ef] p-5 sm:p-7">
           <h2 className="text-3xl font-black tracking-tight">{form.title || 'Untitled article'}</h2>
           {form.summary && <p className="mb-8 mt-2 text-sm leading-6 text-[#68645e]">{form.summary}</p>}
-          {safeCover(form.cover_url) && <img src={safeCover(form.cover_url)} alt={form.cover_alt} className="mb-5 aspect-video w-full rounded-xl object-cover" />}
+          {safeCover(form.cover_url) && <img src={safeCover(form.cover_url)} referrerPolicy="no-referrer" alt={form.cover_alt} className="mb-5 aspect-video w-full rounded-xl object-cover" />}
           <div className="arnite-article" onClickCapture={(event) => {
             if (event.target.closest('a')) event.preventDefault()
           }} dangerouslySetInnerHTML={{ __html: cleanArticle(editor?.getHTML() || '') }} />
         </article>
       )}
-      {!preview && safeCover(form.cover_url) && <img className="max-h-48 rounded-xl object-cover" src={safeCover(form.cover_url)} alt={form.cover_alt || ''} />}
+      {!preview && safeCover(form.cover_url) && <img className="max-h-48 rounded-xl object-cover" src={safeCover(form.cover_url)} referrerPolicy="no-referrer" alt={form.cover_alt || ''} />}
       <div hidden={preview} className="overflow-hidden rounded-xl border border-black/15 bg-white">
         <div role="toolbar" aria-label="Article formatting" className="flex flex-wrap gap-2 border-b border-black/10 p-2">
           {commands.map(([label, type, run]) => (

@@ -10,7 +10,7 @@ const action = 'rounded-lg border border-black/15 px-4 py-2 text-sm font-semibol
 
 function Cover({ post }) {
   const url = safeCover(post.cover_url)
-  return url && <img src={url} alt={post.cover_alt} className="mb-5 aspect-video w-full rounded-xl object-cover" />
+  return url && <img src={url} referrerPolicy="no-referrer" alt={post.cover_alt} className="mb-5 aspect-video w-full rounded-xl object-cover" />
 }
 
 export default function Blog({ id }) {

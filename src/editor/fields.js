@@ -1,4 +1,5 @@
 import { homeFields } from './default-fields'
+import { safePublicUrl } from '../lib/public-url'
 export { homeFields }
 
 export const limits = { text: 1000, url: 2048, image: 2048 }
@@ -8,14 +9,7 @@ export function validateField(kind, input) {
   const value = input.trim()
   if (!value || value.length > limits[kind] || Array.from(value).some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) return null
   if (kind === 'text') return value
-  if (/^\/(?!\/)/u.test(value) && !value.includes('\\')) return value
-  try {
-    const url = new URL(value)
-    if (url.protocol === 'https:' && !url.username && !url.password) return url.href
-  } catch {
-    return null
-  }
-  return null
+  return safePublicUrl(value) || null
 }
 
 export function resolveField(content, key) {
