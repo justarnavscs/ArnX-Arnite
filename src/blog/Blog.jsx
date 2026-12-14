@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import Link from '../components/Link'
 import { authResult, supabase } from '../lib/supabase'
 import { useAuth } from '../auth/authContext'
+import { NewsletterSignup } from '../newsletter/Newsletter'
 import { Alert, Shell } from '../auth/ui'
 import { cleanArticle, commentFields, contributors, editors, moderators, postFields, safeCover } from './content'
 
@@ -69,6 +70,8 @@ export default function Blog({ id }) {
   if (!id) return (
     <Shell title="Blog" wide>
       {acknowledged && editors.includes(role) && <Link className="mb-5 inline-block font-semibold underline" href="/editor">Open blog editor</Link>}
+      {acknowledged && role === 'owner' && <Link className="mb-5 ml-4 inline-block font-semibold underline" href="/newsletter-admin">Email campaigns</Link>}
+      <NewsletterSignup />
       {!state.posts?.length && <p>No posts have been published yet.</p>}
       <div className="grid gap-5 sm:grid-cols-2">
         {state.posts?.map((post) => (

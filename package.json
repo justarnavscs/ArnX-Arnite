@@ -8,7 +8,8 @@
     "build": "vite build && vite build --ssr src/entry-server.jsx --outDir dist-server && node scripts/prerender.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "test:newsletter": "node --test tests/newsletter/*.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.0",
@@ -23,6 +24,7 @@
     "react-hot-toast": "^2.6.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "1.65.2",
     "@types/react": "^19.2.14",

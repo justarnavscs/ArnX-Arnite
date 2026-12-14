@@ -7,10 +7,12 @@ import AuthProvider from './AuthProvider'
 import VerifyEmail from './VerifyEmail'
 import { useAuth } from './authContext'
 import { Account, Forgot, LoadError, ResetPassword, SignIn, SignUp } from './pages'
+import { NewsletterPreferences } from '../newsletter/Newsletter'
 import { Shell } from './ui'
 
 const Blog = lazy(() => import('../blog/Blog'))
 const BlogEditor = lazy(() => import('../blog/BlogEditor'))
+const NewsletterAdmin = lazy(() => import('../newsletter/NewsletterAdmin'))
 const SiteEditor = lazy(() => import('../editor/SiteEditor'))
 
 const PUBLIC_PATHS = ['/signin', '/signup', '/forgot', '/verify']
@@ -38,6 +40,10 @@ function Routes({ path }) {
   if (status === 'error') return <LoadError />
   if (PUBLIC_PATHS.includes(path)) return <Redirect to="/account" />
   if (!acknowledged) return <AccountAgreement key={user.id} />
+  if (path === '/newsletter-admin') {
+    if (role !== 'owner') return <Shell title="Not authorised" subtitle="Only the site owner can send email updates." />
+    return <Suspense fallback={<Shell title="Email campaigns">Loading…</Shell>}><NewsletterAdmin key={user.id} /></Suspense>
+  }
   if (path === '/site-editor') {
     if (role !== 'owner') return <Shell title="Not authorised" subtitle="Only the site owner can edit the homepage." />
     return <Suspense fallback={<Shell title="Visual site editor">Loading…</Shell>}><SiteEditor key={user.id} /></Suspense>
@@ -52,6 +58,7 @@ function Routes({ path }) {
 export default function AuthApp() {
   const path = usePath()
 
+  if (path === '/notifications') return <NewsletterPreferences />
   if (!supabase) {
     return (
       <Shell title="Sign-in is unavailable" subtitle="Please try again later." />
