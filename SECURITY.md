@@ -31,3 +31,17 @@ Both signup and reset accept an original Supabase email link or a code from thei
 Apply the owner-site-editor migration before deploying the frontend. Then sign in as the database-assigned owner, go to **Admin panel → Visual site editor**, and open **Edit a field** or click outlined text in the actual homepage preview. **Save private draft** makes the draft available in another tab; **Publish draft** is a separate confirmed action. The publish operation compares both saved revision numbers so a stale tab can't overwrite another tab's draft or live version.
 
 Posts still use the separate **Blog editor**. The homepage editor changes the site's visible copy, links and logo, not page layouts, code, permissions, the static JARVIS project notes, or machine-readable SEO metadata. The homepage keeps checked-in defaults if the public configuration can't be fetched (including in a JavaScript-free prerender). Use trusted image URLs and test published links on mobile. No additional keys or provider are needed.
+
+## Account policy rollout
+
+Apply the account-acknowledgments migration before deploying the frontend. It starts with database enforcement off so the currently live frontend keeps working during rollout. The new frontend requires acknowledgement on signup and records it once the confirmed account explicitly agrees. It does not use untrusted sign-up metadata as a consent record. Guest reading, password recovery and sign-out remain available.
+
+After checking `/privacy`, `/terms`, sign-in, one confirmed account's agreement and public blog access in production, a database administrator can enable the matching version's data-layer guard:
+
+```sql
+update arnite_private.account_policy_config
+set enforce_account_access = true
+where singleton and current_version = '2026-12-14';
+```
+
+If the frontend is rolled back or a recorded agreement cannot be reached, turn that flag off before rollback; the ledger can remain. Future policy changes need coordinated page, frontend and private version updates. Never update existing acceptance rows to stand in for a user's new agreement. This is separate from optional marketing and advertising. The existing Google AdSense loader is unchanged by this release.

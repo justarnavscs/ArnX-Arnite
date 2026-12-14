@@ -6,7 +6,8 @@ import { isAuthPath, isBlogPath } from './src/lib/route.js'
 function serveAuthPage(server) {
   server.middlewares.use((request, _response, next) => {
     const pathname = new URL(request.url, 'http://localhost').pathname.replace(/\/+$/, '')
-    if (isBlogPath(pathname)) request.url = '/blog.html'
+    if (['/privacy', '/terms'].includes(pathname)) request.url = pathname + '.html'
+    else if (isBlogPath(pathname)) request.url = '/blog.html'
     else if (isAuthPath(pathname)) request.url = '/auth.html'
     next()
   })

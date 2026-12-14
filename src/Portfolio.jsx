@@ -285,7 +285,13 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
       <footer className="relative z-10 border-t border-black/10 bg-[#252421] px-6 py-10 text-white">
         <div className="mx-auto flex max-w-7xl flex-col justify-between gap-5 sm:flex-row sm:items-center">
           <div><p className="text-sm font-black uppercase tracking-[.2em]">{text("the-studio-arnx")}</p><p className="mt-2 text-xs text-white/55">{text("logic-in-every-layer-2")}</p><div className="mt-4 flex flex-wrap gap-4">{socialFields.map((social) => <a key={social.name} href={value(social.href)} target="_blank" rel="noopener noreferrer" className="text-xs text-white/70 transition hover:text-white">{text(social.name)}</a>)}<a href={value("jarvis-project-website")} target="_blank" rel="noopener noreferrer" className="text-xs text-white/70 transition hover:text-white">{text("jarvis-i-robot")}</a></div></div>
-          <p className="text-xs text-white/55">{text("built-and-run-by-arnav-agarwal")}</p>
+          <div className="space-y-1 text-xs text-white/70">
+            <nav aria-label="Site policies" className="flex flex-wrap gap-3">
+              <a href="/privacy" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-white">Privacy &amp; Data Collection</a>
+              <a href="/terms" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-white">Terms of Use</a>
+            </nav>
+            <p>{text("built-and-run-by-arnav-agarwal")}</p>
+          </div>
         </div>
       </footer>
     </div>

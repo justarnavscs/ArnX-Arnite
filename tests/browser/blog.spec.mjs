@@ -50,6 +50,7 @@ test('an admin can write and publish from the visual editor', async ({ page }) =
     if (request.url().includes('/token')) {
       return route.fulfill({ json: { user, access_token: 'test-access-token', refresh_token: 'test-refresh-token', expires_in: 3600 } })
     }
+    if (request.url().includes('/arnite_account_acknowledgments')) return route.fulfill({ json: [{ policy_version: '2026-12-14' }] })
     if (request.url().includes('/arnite_profiles')) {
       return route.fulfill({ json: { role: 'admin', display_name: 'Test admin' } })
     }

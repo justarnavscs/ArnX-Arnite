@@ -7,6 +7,7 @@ import { authMessage } from './errors'
 import { Alert, Button, Field, Shell } from './ui'
 import { AddPasskey, SignInMethods } from './AuthMethods'
 import PasswordHelp from './PasswordHelp'
+import { PolicyCheck, PolicyLinks } from './PolicyLinks'
 import VerifyEmail from './VerifyEmail'
 import { passwordProblem } from './passwords'
 
@@ -33,6 +34,7 @@ export function SignIn() {
 
   return (
     <Shell title="Sign in" subtitle="Welcome back.">
+      <p className="mb-5 text-sm leading-6">We use your sign-in details to verify identity, keep you signed in and protect your account. Read the <PolicyLinks separate /> notices before continuing.</p>
       <form onSubmit={submit} className="space-y-5" noValidate>
         <Alert>{error || (callbackFailed && 'This link couldn’t be opened. Verify your email below or try signing in.')}</Alert>
         <Field label="Email" id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -58,6 +60,7 @@ function validateSignUp({ name, email, password, confirm }) {
 
 export function SignUp() {
   const [sent, setSent] = useState(false)
+  const [checked, setChecked] = useState(false)
   const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -65,6 +68,7 @@ export function SignUp() {
 
   async function submit(event) {
     event.preventDefault()
+    if (!checked) return setError('Review and accept the account policies before creating an account.')
     const problem = validateSignUp(form)
     if (problem) return setError(problem)
     setError('')
@@ -95,7 +99,9 @@ export function SignUp() {
         <Field label="Password (12+ characters)" id="password" type="password" autoComplete="new-password" minLength={12} maxLength={72} required value={form.password} onChange={set('password')} />
         <Field label="Confirm password" id="confirm" type="password" autoComplete="new-password" required value={form.confirm} onChange={set('confirm')} />
         <PasswordHelp password={form.password} onSuggest={(password) => setForm((current) => ({ ...current, password, confirm: password }))} />
-        <Button type="submit" busy={busy}>Create account</Button>
+        <PolicyCheck checked={checked} onChange={setChecked} id="signup-policy-check" />
+        <p className="text-sm text-[#68645e]">After verifying your email, you’ll confirm your agreement to record it on your account.</p>
+        <Button type="submit" busy={busy} disabled={!checked}>Create account</Button>
       </form>
       )}
       <p className="mt-8 text-sm text-[#68645e]">Already have an account? <Link href="/signin" className="font-semibold text-[#806342] underline">Sign in</Link></p>
