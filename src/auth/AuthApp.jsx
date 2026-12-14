@@ -10,6 +10,7 @@ import { Shell } from './ui'
 
 const Blog = lazy(() => import('../blog/Blog'))
 const BlogEditor = lazy(() => import('../blog/BlogEditor'))
+const SiteEditor = lazy(() => import('../editor/SiteEditor'))
 
 const PUBLIC_PATHS = ['/signin', '/signup', '/forgot', '/verify']
 
@@ -35,6 +36,10 @@ function Routes({ path }) {
   }
   if (status === 'error') return <LoadError />
   if (PUBLIC_PATHS.includes(path)) return <Redirect to="/account" />
+  if (path === '/site-editor') {
+    if (role !== 'owner') return <Shell title="Not authorised" subtitle="Only the site owner can edit the homepage." />
+    return <Suspense fallback={<Shell title="Visual site editor">Loading…</Shell>}><SiteEditor key={user.id} /></Suspense>
+  }
   if (path === '/editor') {
     if (!['owner', 'admin'].includes(role)) return <Shell title="Not authorised" subtitle="Only the owner and admins can edit the blog." />
     return <Suspense fallback={<Shell title="Blog editor">Loading…</Shell>}><BlogEditor /></Suspense>

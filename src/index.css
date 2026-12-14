@@ -441,3 +441,12 @@ section[id] { scroll-margin-top: 6rem; }
 .arnite-article blockquote { border-inline-start: 3px solid #b89b72; padding-inline-start: 1rem; }
 .arnite-article a { text-decoration: underline; }
 .arnite-article pre { overflow: auto; background: #eeeae4; padding: .6rem; }
+
+.arnite-preview-outlines [data-arnite-field] {
+  outline: 1px dashed currentColor;
+  outline-offset: 3px;
+  cursor: pointer;
+}
+.arnite-preview-outlines [data-arnite-field]:hover {
+  outline-style: solid;
+}
