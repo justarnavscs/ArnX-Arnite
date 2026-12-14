@@ -288,6 +288,7 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
           <div className="space-y-1 text-xs text-white/70">
             <nav aria-label="Site policies" className="flex flex-wrap gap-3">
               <a href="/privacy" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-white">Privacy &amp; Data Collection</a>
+              <a href="/browser-notifications" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-white">Browser notifications</a>
               <a href="/terms" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-white">Terms of Use</a>
             </nav>
             <p>{text("built-and-run-by-arnav-agarwal")}</p>

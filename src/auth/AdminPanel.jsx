@@ -79,6 +79,7 @@ export default function AdminPanel() {
       <div className="mb-6 flex flex-wrap items-center gap-3 text-sm">
         <Link href="/account" className="font-semibold text-[#806342] underline">Your account</Link>
         {isOwner && <Link href="/site-editor" className="font-semibold text-[#806342] underline">Visual site editor</Link>}
+        {isOwner && <Link href="/push-editor" className="font-semibold text-[#806342] underline">Browser notification sender</Link>}
         <Link href="/editor" className="font-semibold text-[#806342] underline">Blog editor</Link>
         <button type="button" onClick={() => setReload((n) => n + 1)} className="font-semibold text-[#806342] underline">Refresh</button>
       </div>
