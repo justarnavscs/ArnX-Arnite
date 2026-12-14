@@ -270,6 +270,7 @@ export function Account() {
         <div><dt className="text-xs font-bold uppercase tracking-[.15em] text-[#806342]">Email</dt><dd className="mt-1">{user.email}</dd></div>
         <div><dt className="text-xs font-bold uppercase tracking-[.15em] text-[#806342]">Role</dt><dd className="mt-1">{ROLE_LABEL[role]}</dd></div>
       </dl>
+      <p className="mb-4 text-sm"><Link href="/browser-notifications" className="font-semibold underline">Browser notifications</Link></p>
       <div className="mt-6 space-y-4">
         {staff && <Link href="/admin" className="inline-flex w-full items-center justify-center rounded-full bg-[#252421] px-6 py-3.5 text-sm font-bold text-white transition hover:bg-[#98764e]">Open admin panel</Link>}
         <AddPasskey />

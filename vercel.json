@@ -1,6 +1,7 @@
 {
   "functions": {
-    "api/newsletter.js": { "maxDuration": 45 }
+    "api/newsletter.js": { "maxDuration": 45 },
+    "api/push.mjs": { "maxDuration": 45 }
   },
   "rewrites": [
     {
@@ -12,7 +13,7 @@
       "destination": "/terms.html"
     },
     {
-      "source": "/(signin|signup|verify|forgot|reset|account|admin|editor|site-editor|notifications|newsletter-admin)",
+      "source": "/(signin|signup|verify|forgot|reset|account|admin|editor|site-editor|notifications|newsletter-admin|browser-notifications|push-editor)",
       "destination": "/auth.html"
     },
     {
@@ -68,7 +69,7 @@
       ]
     },
     {
-      "source": "/(signin|signup|verify|forgot|reset|account|admin|editor|site-editor|notifications|newsletter-admin|auth.html)",
+      "source": "/(signin|signup|verify|forgot|reset|account|admin|editor|site-editor|notifications|newsletter-admin|browser-notifications|push-editor|auth.html)",
       "headers": [
         {
           "key": "X-Robots-Tag",

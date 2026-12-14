@@ -14,6 +14,8 @@ const Blog = lazy(() => import('../blog/Blog'))
 const BlogEditor = lazy(() => import('../blog/BlogEditor'))
 const NewsletterAdmin = lazy(() => import('../newsletter/NewsletterAdmin'))
 const SiteEditor = lazy(() => import('../editor/SiteEditor'))
+const PushPreferences = lazy(() => import('../push/PushPreferences'))
+const PushEditor = lazy(() => import('../push/PushEditor'))
 
 const PUBLIC_PATHS = ['/signin', '/signup', '/forgot', '/verify']
 
@@ -31,6 +33,12 @@ function Routes({ path }) {
   )
   if (status === 'loading') return <Shell><p className="text-sm text-[#68645e]">Loading…</p></Shell>
   if (status === 'out') {
+    if (path === '/browser-notifications') return (
+      <Shell title="Browser notifications" subtitle="Optional alerts for published articles and studio updates.">
+        <p className="mb-4">Sign in to opt in on this browser. You can read the public blog without enabling alerts.</p>
+        <a className="font-semibold underline" href="/signin">Sign in</a>
+      </Shell>
+    )
     if (path === '/verify') return <VerifyEmail />
     if (path === '/signup') return <SignUp />
     if (path === '/forgot') return <Forgot />
@@ -39,10 +47,15 @@ function Routes({ path }) {
   }
   if (status === 'error') return <LoadError />
   if (PUBLIC_PATHS.includes(path)) return <Redirect to="/account" />
+  if (path === '/browser-notifications') return <Suspense fallback={<Shell title="Browser notifications">Loading…</Shell>}><PushPreferences key={user.id} canEnable={acknowledged} /></Suspense>
   if (!acknowledged) return <AccountAgreement key={user.id} />
   if (path === '/newsletter-admin') {
     if (role !== 'owner') return <Shell title="Not authorised" subtitle="Only the site owner can send email updates." />
     return <Suspense fallback={<Shell title="Email campaigns">Loading…</Shell>}><NewsletterAdmin key={user.id} /></Suspense>
+  }
+  if (path === '/push-editor') {
+    if (role !== 'owner') return <Shell title="Not authorised" subtitle="Only the site owner can send browser notifications." />
+    return <Suspense fallback={<Shell title="Browser notification sender">Loading…</Shell>}><PushEditor key={user.id} /></Suspense>
   }
   if (path === '/site-editor') {
     if (role !== 'owner') return <Shell title="Not authorised" subtitle="Only the site owner can edit the homepage." />

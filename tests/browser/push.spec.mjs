@@ -1,0 +1,122 @@
+import { expect, test } from '@playwright/test'
+
+const user = { id: '58309e3f-58ea-49b0-9df5-cc7ff75c6211', email: 'browser-test@example.test', aud: 'authenticated' }
+const title = 'Published fixture article'
+const endpoint = 'https://fcm.googleapis.com/fcm/send/FixtureToken-123456789'
+
+async function openFixture(page, { role = 'commenter', enabled = true, acknowledged = true, subscribed = false } = {}) {
+  const actions = []
+  let active = subscribed
+  await page.addInitScript(({ endpoint, subscribed }) => {
+    let permission = 'default'
+    let subscription = null
+    function makeSubscription() {
+      return { endpoint, toJSON: () => ({ endpoint, keys: { p256dh: 'fixture', auth: 'fixture' } }),
+        unsubscribe: async () => { subscription = null; return true } }
+    }
+    if (subscribed) { subscription = makeSubscription(); permission = 'granted' }
+    window.permissionRequests = 0
+    Object.defineProperty(window, 'Notification', { configurable: true, value: {
+      get permission() { return permission },
+      async requestPermission() { window.permissionRequests++; permission = 'granted'; return 'granted' },
+    } })
+    if (!window.PushManager) window.PushManager = function PushManager() {}
+    Object.defineProperty(navigator.serviceWorker, 'ready', { configurable: true, value: Promise.resolve({
+      pushManager: {
+        async getSubscription() { return subscription },
+        async subscribe() {
+          subscription = makeSubscription()
+          return subscription
+        },
+      },
+    }) })
+  }, { endpoint, subscribed })
+  await page.route('https://arnite-test.example/**', (route) => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname
+    if (path.endsWith('/token')) return route.fulfill({ json: { user, access_token: 'test-access-token', refresh_token: 'test-refresh-token', expires_in: 3600 } })
+    if (path.endsWith('/arnite_profiles')) return route.fulfill({ json: { display_name: 'Fixture', role } })
+    if (path.endsWith('/arnite_account_acknowledgments')) return route.fulfill({ json: acknowledged ? [{ policy_version: '2026-12-14' }] : [] })
+    if (path.endsWith('/arnite_posts')) return route.fulfill({ json: [{ id: user.id, title, summary: 'Preview text' }] })
+    return route.abort()
+  })
+  await page.route('**/api/push', (route) => {
+    const req = route.request()
+    if (req.method() === 'GET') return route.fulfill({ json: { enabled, manageable: enabled, publicKey: 'AQID' } })
+    expect(req.headers().authorization).toBe('Bearer test-access-token')
+    const message = req.postDataJSON()
+    actions.push(message)
+    if (message.action === 'add') { expect(message.subscription.endpoint).toBe(endpoint); active = true }
+    if (message.action === 'remove') { expect(message.endpoint).toBe(endpoint); active = false }
+    if (message.action === 'broadcast') return route.fulfill({ json: { attempted: 3, accepted: 1, expired: 1, failed: 1, cleanupFailures: 0 } })
+    return route.fulfill({ json: { active } })
+  })
+  return actions
+}
+
+async function signIn(page) {
+  await page.goto('/signin')
+  await page.getByLabel('Email', { exact: true }).fill(user.email)
+  await page.getByLabel('Password', { exact: true }).fill('Test-password-123!')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page).toHaveURL(/\/account$/)
+}
+
+test('at phone width opt-in is explicit, per browser, and reversible', async ({ page }) => {
+  const actions = await openFixture(page)
+  await page.setViewportSize({ width: 360, height: 780 })
+  await page.goto('/browser-notifications')
+  await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible()
+  expect(await page.evaluate(() => window.permissionRequests)).toBe(0)
+  await signIn(page)
+  await page.getByRole('link', { name: 'Browser notifications', exact: true }).click()
+  const enable = page.getByRole('button', { name: 'Turn on browser notifications' })
+  await expect(enable).toBeEnabled()
+  expect(await page.evaluate(() => window.permissionRequests)).toBe(0)
+  await enable.click()
+  await expect(page.getByText('Browser notifications are on for this device.').first()).toBeVisible()
+  expect(await page.evaluate(() => window.permissionRequests)).toBe(1)
+  await page.getByRole('button', { name: 'Turn off browser notifications' }).click()
+  await expect(page.getByText('Browser notifications are off for this device.')).toBeVisible()
+  expect(actions.map((x) => x.action)).toEqual(['add', 'remove'])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('disabled configuration and unacknowledged roles never prompt', async ({ page }) => {
+  await openFixture(page, { enabled: false })
+  await signIn(page)
+  await page.getByRole('link', { name: 'Browser notifications', exact: true }).click()
+  await expect(page.getByText('Browser notifications aren’t available to enable yet.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Turn on browser notifications' })).toHaveCount(0)
+  expect(await page.evaluate(() => window.permissionRequests)).toBe(0)
+  await page.goto('/push-editor')
+  await expect(page.getByRole('heading', { name: 'Not authorised' })).toBeVisible()
+})
+
+test('owner selects a published article and confirms a push; counts are not device delivery', async ({ page }) => {
+  const actions = await openFixture(page, { role: 'owner' })
+  await signIn(page)
+  await page.goto('/push-editor')
+  await page.getByLabel('Published article').selectOption(user.id)
+  await expect(page.getByRole('region', { name: 'Notification preview' }).getByText(title)).toBeVisible()
+  const send = page.getByRole('button', { name: 'Send browser notification' })
+  page.once('dialog', (dialog) => dialog.dismiss())
+  await send.click()
+  expect(actions.length).toBe(0)
+  page.once('dialog', (dialog) => dialog.accept())
+  await send.click()
+  await expect(page.getByText(/Attempted 3: 1 accepted by push services/)).toBeVisible()
+  expect(actions[0]).toMatchObject({ action: 'broadcast', kind: 'post', postId: user.id })
+})
+
+test('withdrawing alerts does not require agreeing to newer account policies', async ({ page }) => {
+  const actions = await openFixture(page, { acknowledged: false, subscribed: true })
+  await signIn(page)
+  await page.goto('/browser-notifications')
+  await expect(page.getByRole('link', { name: 'Review account policies to turn on alerts' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Turn on browser notifications' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Turn off browser notifications' }).click()
+  await expect(page.getByText('Browser notifications are off for this device.')).toBeVisible()
+  expect(actions.map((x) => x.action)).toEqual(['status', 'remove'])
+  expect(await page.evaluate(() => window.permissionRequests)).toBe(0)
+})
