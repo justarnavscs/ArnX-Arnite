@@ -255,14 +255,15 @@ function AccountSettings() {
         <section key={heading} aria-label={heading} className="rounded-2xl border border-black/10 bg-white/65 p-4 sm:p-5">
           <h2 className="font-bold">{heading}</h2>
           <ul className="mt-1 divide-y divide-black/10">
-            {links.map(([href, label, description]) => (
-              <li key={href}>
-                <Link href={href} className="block min-h-11 rounded py-2 text-sm">
-                  <span className="font-semibold text-[#806342] underline underline-offset-2">{label}</span>
-                  <span className="mt-1 block text-[#68645e]">{description}</span>
+            {links.map(([href, label, description]) => {
+              const id = 'account-setting-' + href.slice(1)
+              return <li key={href}>
+                <Link href={href} aria-labelledby={id} aria-describedby={id + '-detail'} className="block min-h-11 rounded py-2 text-sm">
+                  <span id={id} className="font-semibold text-[#806342] underline underline-offset-2">{label}</span>
+                  <span id={id + '-detail'} className="mt-1 block text-[#68645e]">{description}</span>
                 </Link>
               </li>
-            ))}
+            })}
           </ul>
         </section>
       ))}
