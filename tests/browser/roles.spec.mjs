@@ -1,0 +1,133 @@
+import { expect, test } from '@playwright/test'
+
+const user = { id: '10000000-0000-4000-8000-000000000001', email: 'staff@example.test', aud: 'authenticated' }
+const memberId = '10000000-0000-4000-8000-000000000002'
+const postId = '10000000-0000-4000-8000-000000000003'
+const commentId = '10000000-0000-4000-8000-000000000004'
+const post = { id: postId, title: 'Fixture article', summary: 'Summary', cover_url: null,
+  body_html: '<p>Body</p>', created_at: '2026-12-16T00:00:00.000Z', like_count: 0, published: true }
+
+async function login(page, role, rest) {
+  await page.route('**/api/push?view=health', route => route.fulfill({ json: { enabled: false } }))
+  await page.route('**/api/newsletter', route => route.fulfill({ json: { available: false } }))
+  await page.route('https://arnite-test.example/**', (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname.endsWith('/token')) return route.fulfill({ json: {
+      user, access_token: 'test-access-token', refresh_token: 'test-refresh-token', expires_in: 3600,
+    } })
+    if (url.pathname.endsWith('/arnite_account_acknowledgments')) return route.fulfill({ json: [{ policy_version: '2026-12-14' }] })
+    if (url.pathname.endsWith('/arnite_profiles') && url.searchParams.has('id')) {
+      return route.fulfill({ json: { role, display_name: 'Fixture staff' } })
+    }
+    if (url.pathname.endsWith('/rpc/arnite_owner_notification_activity')) {
+      expect(role).toBe('owner')
+      return route.fulfill({ json: [] })
+    }
+    if (url.pathname.endsWith('/arnite_likes')) return route.fulfill({ json: [] })
+    return rest(route, url)
+  })
+  await page.goto('/signin')
+  await page.getByLabel('Email', { exact: true }).fill(user.email)
+  await page.getByLabel('Password', { exact: true }).fill('Test-password-123!')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible()
+}
+
+test('writer enters My drafts on mobile, with no controls or payload to publish or set an image', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  let saved
+  await login(page, 'writer', (route, url) => {
+    if (!url.pathname.endsWith('/arnite_posts')) return route.abort()
+    if (route.request().method() === 'POST') {
+      saved = route.request().postDataJSON()
+      return route.fulfill({ json: { ...post, ...saved, published: false } })
+    }
+    expect(url.searchParams.get('published')).toBe('eq.false')
+    expect(url.searchParams.get('select')).not.toContain('draft_writer_id')
+    return route.fulfill({ json: [] })
+  })
+  await expect(page.getByRole('definition').filter({ hasText: /^Writer.*unpublished drafts/ })).toBeVisible()
+  await page.getByRole('link', { name: 'Open my drafts' }).click()
+  await expect(page.getByRole('heading', { name: 'My drafts' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Admin panel' })).toHaveCount(0)
+  await expect(page.getByLabel('Publish on the blog')).toHaveCount(0)
+  await expect(page.getByLabel('Cover image URL')).toHaveCount(0)
+  await page.getByLabel('Title', { exact: true }).fill('An original draft')
+  await page.getByLabel('Short description').fill('Draft summary')
+  await page.getByRole('textbox', { name: 'Article body' }).fill('Private first draft.')
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page.getByText('Draft saved.')).toBeVisible()
+  expect(saved).toEqual({ title: 'An original draft', summary: 'Draft summary', body_html: '<p>Private first draft.</p>' })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await page.goto('/admin')
+  await expect(page.getByRole('heading', { name: 'Not authorised' })).toBeVisible()
+})
+
+test('moderator removes a confirmed public comment but cannot enter either editor or admin', async ({ page }) => {
+  let deleted = false
+  await login(page, 'moderator', (route, url) => {
+    if (url.pathname.endsWith('/arnite_posts')) return route.fulfill({ json: url.searchParams.has('id') ? post : [post] })
+    if (url.pathname.endsWith('/arnite_comments')) {
+      if (route.request().method() === 'DELETE') {
+        expect(url.searchParams.get('id')).toBe(`eq.${commentId}`)
+        expect(url.searchParams.get('post_id')).toBe(`eq.${postId}`)
+        deleted = true
+        return route.fulfill({ json: { id: commentId } })
+      }
+      return route.fulfill({ json: deleted ? [] : [{ id: commentId, author_name: 'Reader', body: 'Fixture comment' }] })
+    }
+    return route.abort()
+  })
+  await page.getByRole('link', { name: 'Find comments to moderate' }).click()
+  await page.getByRole('link', { name: post.title }).click()
+  await expect(page.getByText('Fixture comment')).toBeVisible()
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByRole('button', { name: 'Remove comment' }).click()
+  await expect(page.getByText('Fixture comment')).toHaveCount(0)
+  expect(deleted).toBe(true)
+  for (const path of ['/editor','/site-editor','/admin']) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { name: 'Not authorised' })).toBeVisible()
+  }
+})
+
+for (const role of ['owner', 'admin']) {
+  test(`${role} sees the directory; only owner can confirm a Writer assignment`, async ({ page }) => {
+    let assigned = 'commenter'
+    const changes = []
+    await login(page, role, (route, url) => {
+      if (url.pathname.endsWith('/arnite_profiles')) return route.fulfill({ json: [
+        { ...user, role, display_name: 'Fixture staff', created_at: post.created_at },
+        { id: memberId, email: 'member@example.test', role: assigned, display_name: 'Fixture member', created_at: post.created_at },
+      ] })
+      if (url.pathname.endsWith('/rpc/arnite_set_role')) {
+        expect(role).toBe('owner')
+        const change = route.request().postDataJSON()
+        changes.push(change)
+        assigned = change.new_role
+        return route.fulfill({ json: null })
+      }
+      return route.abort()
+    })
+    await page.getByRole('link', { name: 'Open admin panel' }).click()
+    await expect(page.getByText('Fixture member')).toBeVisible()
+    await page.getByText('What each role can do').click()
+    await expect(page.getByText(/Creates and edits own unpublished drafts/)).toBeVisible()
+    await expect(page.getByLabel('Role for Fixture staff')).toHaveCount(0)
+    const select = page.getByLabel('Role for Fixture member')
+    if (role === 'admin') {
+      await expect(select).toHaveCount(0)
+      await expect(page.getByText('Only the site owner can change roles.')).toBeVisible()
+      return
+    }
+    page.once('dialog', dialog => dialog.dismiss())
+    await select.selectOption('writer')
+    await expect(select).toHaveValue('commenter')
+    expect(changes).toHaveLength(0)
+    page.once('dialog', dialog => dialog.accept())
+    await select.selectOption('writer')
+    await expect(page.getByText('Role updated to Writer.')).toBeVisible()
+    await expect(select).toHaveValue('writer')
+    expect(changes).toEqual([{ target: memberId, new_role: 'writer' }])
+  })
+}
