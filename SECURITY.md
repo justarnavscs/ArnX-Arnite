@@ -9,9 +9,11 @@
 
 ## Arnite blogs and roles
 
-The existing verified owner is assigned once by a database administrator. The owner row is protected from deletion and role changes. The owner can assign any other role. Admins can assign roles through Admin, and only the owner can change an existing admin. Moderators can remove blog comments. Commenters can like and comment. Viewers can read public posts.
+The existing verified owner is assigned once by a database administrator. The owner row is protected from deletion and role changes. Only the owner can assign other accounts a role, even through the legacy admin RPC. Admins retain the staff directory, blog editing, publishing and comment moderation; they cannot assign roles or see owner-only logs. Moderators can review and remove comments on published posts and retain ordinary commenting and liking. Commenters can like and comment. Viewers can read public posts.
 
-Owner and admin accounts can compose, save, publish and unpublish posts in the Blog editor. Cover images use HTTPS URLs. The database restricts draft access to editors and the app sanitizes article markup before displaying it.
+Writers can create and edit their own unpublished drafts, but cannot publish, set a cover image, edit staff or other writers' drafts, or change a previously published article. The owner and admins can review, edit, publish and unpublish posts in the Blog editor. Once first published, an article remains editorial staff's responsibility even if unpublished later. Public readers never get author account identifiers. Cover images use HTTPS URLs and the app sanitizes article markup before displaying it.
+
+Apply the least-privilege roles migration before deploying its UI. It does not backfill ownership or change any existing role assignments. Existing deployed readers and editor clients already use explicit post columns; API clients should request these article fields rather than wildcard-selecting the restricted table. Cached Admin pages may still display the old assignment control until refreshed, but the database will reject an Admin's role change. After rollout, check both role RPCs, ordinary sign-in, public blog, owner publication and moderation with synthetic accounts before considering real assignments.
 
 ## Hosted auth settings
 

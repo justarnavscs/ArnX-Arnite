@@ -3,9 +3,7 @@ import { safePublicUrl } from '../lib/public-url'
 
 export const postFields = 'id, title, summary, body_html, cover_url, cover_alt, published, created_at, like_count'
 export const commentFields = 'id, author_name, body, created_at'
-export const editors = ['owner', 'admin']
-export const moderators = [...editors, 'moderator']
-export const contributors = [...moderators, 'commenter']
+export const contributors = ['owner', 'admin', 'moderator', 'commenter']
 
 export function safeCover(value) {
   return safePublicUrl(value, { allowRelative: false })
