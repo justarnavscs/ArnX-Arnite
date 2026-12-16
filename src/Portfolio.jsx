@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowUpRight, Code2, ShieldCheck, BookOpen, Lightbulb,
@@ -7,6 +7,12 @@ import {
 import { BrandWatermark, SpinningCoin, StartupIntro } from './components/BrandAnimations';
 import Link from './components/Link';
 import { homeFields, resolveField } from './editor/fields';
+
+const sectionLinks = [
+  ['home', '#home'], ['about-me', '#about'], ['expertise', '#expertise'],
+  ['my-interests', '#interests'], ['projects', '#projects'], ['writing', '#writing'], ['faq', '#faq']
+];
+const sectionIds = [...sectionLinks.map(([, href]) => href.slice(1)), 'contact'];
 
 const socialFields = [{"name":"social-profile-label-linkedin","href":"social-profile-destination-linkedin","shortLabel":"social-profile-label-linkedin"},{"name":"social-profile-label-github","href":"social-profile-destination-github","shortLabel":"social-profile-label-github"},{"name":"social-profile-label-x","href":"social-profile-destination-x","shortLabel":"social-profile-label-x"},{"name":"social-profile-label-instagram-studio-arnet","href":"social-profile-destination-instagram-studio-arne","shortLabel":"compact-social-label-instagram-studio-arnet"},{"name":"social-profile-label-instagram-personal","href":"social-profile-destination-instagram-personal","shortLabel":"compact-social-label-instagram-personal"}];
 const bookFields = [{"title":"book-title-rewire-your-mind-brain-wash","url":"book-destination-rewire-your-mind-brain-wash"},{"title":"book-title-jarvis-ai-logic-in-every-layer","url":"book-destination-jarvis-ai-logic-in-every-layer"},{"title":"book-title-the-elite-output-matrix","url":"book-destination-the-elite-output-matrix"},{"title":"book-title-bound-to-ashes-sworn-to-crowns","url":"book-destination-bound-to-ashes-sworn-to-crowns"},{"title":"book-title-the-dopamine-of-seduction","url":"book-destination-the-dopamine-of-seduction"},{"title":"book-title-ai-the-silicon-generation","url":"book-destination-ai-the-silicon-generation"},{"title":"book-title-the-only-protocol","url":"book-destination-the-only-protocol"},{"title":"book-title-the-universal-ledger","url":"book-destination-the-universal-ledger"},{"title":"book-title-the-html-protocol","url":"book-destination-the-html-protocol"},{"title":"book-title-the-synch-protocol-the-echo-bureau","url":"book-destination-the-synch-protocol-the-echo-bur"}];
@@ -43,27 +49,84 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
     }
   }
   const [menuOpen, setMenuOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState('home');
+  const menuButton = useRef(null);
+  const progress = useRef(null);
+
+  useEffect(() => {
+    if (preview) return;
+    let frame = 0;
+    function update() {
+      frame = 0;
+      const bottom = Math.max(document.documentElement.scrollHeight - window.innerHeight, 0);
+      const position = bottom ? Math.min(1, Math.max(0, window.scrollY / bottom)) : 0;
+      if (progress.current) progress.current.style.transform = 'scaleX(' + position + ')';
+      const threshold = Math.min(window.innerHeight * 0.35, 180);
+      let current = 'home';
+      for (const id of sectionIds.slice(1)) {
+        if (document.getElementById(id)?.getBoundingClientRect().top <= threshold) current = id;
+      }
+      if (bottom && bottom - window.scrollY <= 2) current = 'contact';
+      setActiveSection(current);
+    }
+    function schedule() {
+      if (!frame) frame = window.requestAnimationFrame(update);
+    }
+    schedule();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    window.addEventListener('hashchange', schedule);
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null;
+    observer?.observe(document.documentElement);
+    return () => {
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('hashchange', schedule);
+      observer?.disconnect();
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [preview]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function closeOnEscape(event) {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+        menuButton.current?.focus();
+      }
+    }
+    function closeOnResize(event) {
+      if (event.matches) setMenuOpen(false);
+    }
+    const wide = window.matchMedia('(min-width: 80rem)');
+    window.addEventListener('keydown', closeOnEscape);
+    wide.addEventListener('change', closeOnResize);
+    return () => {
+      window.removeEventListener('keydown', closeOnEscape);
+      wide.removeEventListener('change', closeOnResize);
+    };
+  }, [menuOpen]);
+
+  const navLink = ([label, href]) => (
+    <a key={href} href={href} aria-current={!preview && activeSection === href.slice(1) ? 'location' : undefined}
+      className="arnx-nav-link" onClick={() => setMenuOpen(false)}>{text(label)}</a>
+  );
 
   return (
     <div className="min-h-screen bg-[#f5f3ef] text-[#20201f] [overflow-wrap:anywhere] selection:bg-[#b89b72]/30" onClickCapture={preview ? handleEditClick : undefined}>
+      {!preview && <a className="arnx-skip-link" href="#home">Skip to content</a>}
       {!preview && <StartupIntro />}
       <BrandWatermark />
-      <header className={(preview ? 'relative' : 'sticky top-0') + ' z-50 border-b border-black/10 bg-[#f5f3ef]/90 backdrop-blur-xl'}>
-        <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-6">
-          <a href="#home" className="flex items-center gap-3" onClick={() => setMenuOpen(false)}>
+      <header className={(preview ? 'relative' : 'sticky top-0') + ' arnx-glass-header z-50'}>
+        <div className="mx-auto flex min-h-20 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+          <a href="#home" className="flex min-w-0 items-center gap-3" onClick={() => setMenuOpen(false)}>
             <img src={value("logo-png")} data-arnite-field={editing ? "logo-png" : undefined} alt={value("brand-image-description")} referrerPolicy="no-referrer" className="h-11 w-11 rounded-full object-cover" />
             <span className="text-sm font-black uppercase tracking-[0.2em]">{text("the-studio-arnx")}</span>
           </a>
-          <nav className="hidden items-center gap-4 text-sm font-semibold lg:flex xl:gap-8">
-            <a className="hover:text-[#98764e]" href="#home">{text("home")}</a>
-            <a className="hover:text-[#98764e]" href="#about">{text("about-me")}</a>
-            <a className="hover:text-[#98764e]" href="#expertise">{text("expertise")}</a>
-            <a className="hover:text-[#98764e]" href="#interests">{text("my-interests")}</a>
-            <a className="hover:text-[#98764e]" href="#projects">{text("projects")}</a>
-            <a className="hover:text-[#98764e]" href="#writing">{text("writing")}</a>
-            <a className="hover:text-[#98764e]" href="#faq">{text("faq")}</a>
-            <Link href="/blog" className="hover:text-[#98764e]">{text("blog")}</Link>
-            <a className="hover:text-[#98764e]" href="#contact">{text("connect")}</a>
+          <nav aria-label="Primary navigation" className="hidden flex-1 items-center justify-center gap-1 text-sm font-semibold xl:flex">
+            {sectionLinks.map(navLink)}
+            <Link href="/blog" className="arnx-nav-link">{text("blog")}</Link>
+            {navLink(['connect', '#contact'])}
           </nav>
           <Link href="/signin" className="hidden rounded-full border border-black/20 px-4 py-2.5 text-xs font-bold transition hover:border-[#98764e] hover:text-[#806342] sm:inline-flex">{text("sign-in")}</Link>
           <a href={value("https-github-com-justarnavscs")} target="_blank" rel="noreferrer" className="hidden items-center gap-2 rounded-full bg-[#252421] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#98764e] sm:inline-flex">
@@ -71,7 +134,9 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
           </a>
           <button
             type="button"
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-black/10 lg:hidden"
+            ref={menuButton}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-black/10 xl:hidden"
+            aria-controls="arnx-mobile-nav"
             aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
@@ -80,24 +145,20 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
           </button>
         </div>
         {menuOpen && (
-          <nav className="border-t border-black/10 bg-[#f5f3ef] px-6 py-5 lg:hidden">
-            <div className="mx-auto flex max-w-7xl flex-col gap-4 text-sm font-bold">
-              {[
-                ['home', '#home'], ['about-me', '#about'], ['expertise', '#expertise'],
-                ['my-interests', '#interests'], ['projects', '#projects'], ['writing', '#writing'], ['faq', '#faq'], ['connect', '#contact']
-              ].map(([label, href]) => (
-                <a key={href} href={href} className="py-1" onClick={() => setMenuOpen(false)}>{text(label)}</a>
-              ))}
-              <Link href="/blog" className="py-1" onClick={() => setMenuOpen(false)}>{text("blog")}</Link>
-              <Link href="/signin" className="py-1" onClick={() => setMenuOpen(false)}>{text("sign-in")}</Link>
+          <nav id="arnx-mobile-nav" aria-label="Mobile navigation" className="arnx-mobile-nav border-t border-black/10 px-4 py-4 xl:hidden">
+            <div className="mx-auto flex max-w-7xl flex-col gap-1 text-sm font-bold">
+              {[...sectionLinks, ['connect', '#contact']].map(navLink)}
+              <Link href="/blog" className="arnx-nav-link" onClick={() => setMenuOpen(false)}>{text("blog")}</Link>
+              <Link href="/signin" className="arnx-nav-link" onClick={() => setMenuOpen(false)}>{text("sign-in")}</Link>
               <a href={value("https-github-com-justarnavscs")} target="_blank" rel="noreferrer" className="inline-flex w-fit items-center gap-2 text-[#98764e]">{text("github")}{" "}<ArrowUpRight size={14} />
               </a>
             </div>
           </nav>
         )}
+        {!preview && <div className="arnx-progress-track" aria-hidden="true"><div ref={progress} /></div>}
       </header>
 
-      <main id="home" className="relative z-10">
+      <main id="home" tabIndex={-1} className="relative z-10">
         <section className="relative overflow-hidden border-b border-black/10">
           <div className="pointer-events-none absolute -right-24 -top-24 h-[32rem] w-[32rem] rounded-full bg-[#c5a77f]/20 blur-3xl" />
           <div className="mx-auto grid min-h-[680px] max-w-7xl items-center gap-14 px-6 py-24 lg:grid-cols-[1.3fr_.7fr]">
