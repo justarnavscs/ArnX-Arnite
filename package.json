@@ -11,6 +11,7 @@
     "test:browser": "playwright test",
     "test:newsletter": "node --test tests/newsletter/*.test.mjs",
     "test:push": "node --test tests/server/push*.test.mjs",
+    "test:devices": "node --test tests/server/device-sessions.test.mjs",
     "typecheck": "tsc --noEmit",
     "test:production": "node tests/production.mjs",
     "prebuild": "node scripts/check-release.mjs"

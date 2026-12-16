@@ -24,7 +24,7 @@
       "destination": "/terms.html"
     },
     {
-      "source": "/(settings|install|signin|signup|verify|forgot|reset|account|admin|editor|site-editor|notifications|newsletter-admin|browser-notifications|push-editor)",
+      "source": "/(settings|install|signin|signup|verify|forgot|reset|account|active-devices|admin|editor|site-editor|notifications|newsletter-admin|browser-notifications|push-editor)",
       "destination": "/auth.html"
     },
     {
@@ -114,7 +114,7 @@
       ]
     },
     {
-      "source": "/(settings|install|signin|signup|verify|forgot|reset|account|admin|editor|site-editor|notifications|newsletter-admin|browser-notifications|push-editor|auth.html)",
+      "source": "/(settings|install|signin|signup|verify|forgot|reset|account|active-devices|admin|editor|site-editor|notifications|newsletter-admin|browser-notifications|push-editor|auth.html)",
       "headers": [
         {
           "key": "X-Robots-Tag",

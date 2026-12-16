@@ -1,3 +1,4 @@
+import { deviceAuthSchema } from '../helpers/device-auth-schema.mjs'
 import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
 import test from 'node:test'
@@ -27,6 +28,7 @@ test('owner activity has versioned authorization, safe aggregates, no fabricated
     create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb);
     create function auth.uid() returns uuid language sql stable as
       'select nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid';
+    ${deviceAuthSchema}
     grant usage on schema auth to anon, authenticated;
   `)
   const directory = 'supabase/migrations/'

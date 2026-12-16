@@ -1,3 +1,4 @@
+import { deviceAuthSchema } from '../helpers/device-auth-schema.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
@@ -32,6 +33,7 @@ test('deployed API contract, real PostgreSQL ACLs, opt-in, frozen campaigns, rev
     create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb);
     create function auth.uid() returns uuid language sql stable as
       'select nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid';
+    ${deviceAuthSchema}
     grant usage on schema public, auth to anon, authenticated, service_role;
   `)
   for(const f of (await readdir('supabase/migrations')).filter(f=>f.endsWith('.sql')).sort()) await db.exec(await readFile('supabase/migrations/'+f,'utf8'))

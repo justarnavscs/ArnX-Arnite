@@ -17,6 +17,7 @@ const NewsletterAdmin = lazy(() => import('../newsletter/NewsletterAdmin'))
 const SiteEditor = lazy(() => import('../editor/SiteEditor'))
 const PushPreferences = lazy(() => import('../push/PushPreferences'))
 const PushEditor = lazy(() => import('../push/PushEditor'))
+const ActiveDevices = lazy(() => import('./ActiveDevices'))
 
 const PUBLIC_PATHS = ['/signin', '/signup', '/forgot', '/verify']
 
@@ -48,9 +49,13 @@ function Routes({ path }) {
     return <Redirect to="/signin" />
   }
   if (status === 'error') return <LoadError />
+  if (path === '/forgot') return <Forgot key={user.id} initialEmail={user.email} fromAccount />
   if (PUBLIC_PATHS.includes(path)) return <Redirect to="/account" />
   if (path === '/browser-notifications') return <Suspense fallback={<Shell title="Browser notifications">Loading…</Shell>}><PushPreferences key={user.id} canEnable={acknowledged} /></Suspense>
   if (!acknowledged) return <AccountAgreement key={user.id} />
+  if (path === '/active-devices') return (
+    <Suspense fallback={<Shell title="Active devices">Loading…</Shell>}><ActiveDevices key={user.id} userId={user.id} /></Suspense>
+  )
   if (path === '/newsletter-admin') {
     if (role !== 'owner') return <Shell title="Not authorised" subtitle="Only the site owner can send email updates." />
     return <Suspense fallback={<Shell title="Email campaigns">Loading…</Shell>}><NewsletterAdmin key={user.id} /></Suspense>

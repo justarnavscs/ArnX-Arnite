@@ -65,3 +65,11 @@ The buttons read Supabase Auth's provider flags and stay disabled until the matc
 5. Verify both providers with an intended non-owner account, including the account-policy gate. Arnite doesn't add account-linking code or expose metadata-based roles. Supabase handles identity linking using its own verified-email rules. Do not enable manual linking just to turn on sign-in.
 
 See Supabase's [Google](https://supabase.com/docs/guides/auth/social-sign-in/auth-google), [GitHub](https://supabase.com/docs/guides/auth/social-sign-in/auth-github), [redirect URL](https://supabase.com/docs/guides/auth/redirect-urls), and [identity-linking](https://supabase.com/docs/guides/auth/auth-identity-linking) guides.
+
+## Active devices
+
+The private account page lists first-party Supabase Auth sessions. It shows coarse browser/platform estimates and sign-in time rounded to a minute, not raw user agents, IPs, locations or live presence. The SQL wrappers require the calling account, its live signed-token session ID and current account-policy acknowledgment. A stale or ended session cannot use these RPCs. Targeted and all-other sign-out keep the current session, other users and third-party OAuth-client sessions untouched.
+
+GoTrue's own sign-out deletes session rows. The migration verifies the live-schema dependency needed here: deletion of an Auth session also deletes its associated refresh tokens through a foreign key. Existing login and Auth-scope settings are not modified. An already-issued bearer token on another device may continue to work on other site routes until Supabase expires it. The device list doesn't claim that closing that session immediately expires such a token.
+
+Apply the Active devices migration before deploying the frontend. Tests run against an isolated Postgres schema and use synthetic sessions. If the migration is absent or disabled, the device page explains that the list is unavailable and does not offer session deletion. See [Supabase sessions](https://supabase.com/docs/guides/auth/sessions) and [GoTrue's logout implementation](https://github.com/supabase/auth/blob/master/internal/models/sessions.go).

@@ -1,3 +1,4 @@
+import { deviceAuthSchema } from '../helpers/device-auth-schema.mjs'
 import test from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 import { readFile, readdir } from 'node:fs/promises'
@@ -14,7 +15,8 @@ test('isolated Postgres denies raw browser access and checks account consent, wi
   create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb);
   create function auth.uid() returns uuid language sql stable as
   'select nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid';
-  grant usage on schema auth to anon, authenticated;
+  ${deviceAuthSchema}
+    grant usage on schema auth to anon, authenticated;
   `)
   for (const name of (await readdir('supabase/migrations')).sort()) await db.exec(await readFile('supabase/migrations/' + name, 'utf8'))
   const owner = '00000000-0000-4000-8000-000000000001', member = '00000000-0000-4000-8000-000000000002'
