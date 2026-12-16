@@ -92,6 +92,10 @@ test('owner-only API sends only a verified article or a same-origin studio updat
     ['arnite_record_push_activity', { actor: who, request_id: who, attempted_count: 1,
       accepted_count: 1, expired_count: 0, failed_count: 0, cleanup_count: 0 }],
   ])
+  backend.rpc = async () => ({error:{code:'PT429'}})
+  const blocked = await call({ headers, data })
+  assert.equal(blocked.code, 429)
+  assert.equal(blocked.value.cooldown, true)
   backend.from = () => ({ select() { return this }, eq() { return this }, maybeSingle: async () => ({ data: { role: 'admin' } }) })
   assert.equal((await call({ headers, data })).code, 403)
   assert.equal(records.length, 2)

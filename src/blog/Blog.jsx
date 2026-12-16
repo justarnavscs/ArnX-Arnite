@@ -40,7 +40,10 @@ export default function Blog({ id }) {
           supabase.from('arnite_comments').select(commentFields).eq('post_id', id).order('created_at', { ascending: false }).limit(100),
           userId ? supabase.from('arnite_likes').select('post_id').eq('post_id', id).maybeSingle() : { data: null },
         ])
-        const next = { post, comments: authResult(comments), liked: Boolean(authResult(like)) }
+        const next = {
+          post, comments: comments.data || [], liked: Boolean(like.data),
+          commentsFailed: Boolean(comments.error), likeFailed: Boolean(like.error),
+        }
         if (active) setState(next)
       } catch {
         if (active) setState({ failed: true })
@@ -49,6 +52,11 @@ export default function Blog({ id }) {
     void load()
     return () => { active = false }
   }, [id, revision, userId])
+
+  // Keep the initial public HTML readable if the interactive request fails.
+  useEffect(() => {
+    if (!state.loading && !state.failed) document.getElementById('public-reading')?.remove()
+  }, [state.loading, state.failed])
 
   async function change(operation, onSuccess) {
     setBusy(true)
@@ -95,8 +103,8 @@ export default function Blog({ id }) {
       <div className="arnite-article" dangerouslySetInnerHTML={{ __html: cleanArticle(post.body_html) }} />
       <section className="mt-10 space-y-4 border-t border-black/10 pt-6">
         <Alert>{error}</Alert>
-        {!canContribute && <span>{post.like_count} likes</span>}
-        {canContribute && (
+        {(!canContribute || state.likeFailed) && <span>{post.like_count} likes</span>}
+        {canContribute && !state.likeFailed && (
           <button className={action} disabled={busy} aria-pressed={liked} onClick={() => change(liked
             ? supabase.from('arnite_likes').delete().eq('post_id', id).eq('user_id', userId)
             : supabase.from('arnite_likes').insert({ post_id: id }))}>
@@ -117,6 +125,10 @@ export default function Blog({ id }) {
             <button className={action} disabled={busy || !body.trim()}>Post comment</button>
           </form>
         )}
+        {(state.commentsFailed || state.likeFailed) && <p role="status">
+          Some reactions or comments couldn’t load.{' '}
+          <button type="button" className="underline" onClick={() => setRevision(n => n + 1)}>Retry</button>
+        </p>}
         {comments.map((comment) => (
           <article key={comment.id} className="rounded-xl bg-white p-4">
             <p className="font-semibold">{comment.author_name}</p>

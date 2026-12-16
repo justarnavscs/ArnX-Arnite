@@ -5,7 +5,7 @@ import { Alert, Button } from './ui'
 
 const PROVIDER_LABELS = { google: 'Google', github: 'GitHub' }
 
-export function SignInMethods() {
+export function SignInMethods({ registration = false, consent = true }) {
   const [state, setState] = useState({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [busy, setBusy] = useState('')
@@ -35,7 +35,7 @@ export function SignInMethods() {
   const available = (provider) => Boolean(redirectTo && state.status === 'ready' && state.flags?.[provider] === true)
 
   async function signIn(provider) {
-    if (busy || (provider !== 'passkey' && !available(provider))) return
+    if (busy || !consent || (provider !== 'passkey' && !available(provider))) return
     setError('')
     setBusy(provider)
     try {
@@ -72,7 +72,7 @@ export function SignInMethods() {
     <div className="mt-5 space-y-3">
       <Alert>{error}</Alert>
       <p id="provider-sign-in-status" className="text-sm text-[#68645e]" aria-live="polite">{status}</p>
-      {redirectTo && state.status === 'error' && (
+      {redirectTo && (state.status === 'error' || (state.status === 'ready' && SOCIAL_PROVIDERS.some(p => !available(p)))) && (
         <button type="button" className="text-sm font-semibold text-[#806342] underline" onClick={() => {
           setState({ status: 'loading' })
           setAttempt((value) => value + 1)
@@ -80,10 +80,10 @@ export function SignInMethods() {
       )}
       {SOCIAL_PROVIDERS.map((provider) => (
         <Button key={provider} variant="secondary" busy={busy === provider}
-          disabled={Boolean(busy) || !available(provider)} aria-describedby="provider-sign-in-status"
-          onClick={() => void signIn(provider)}>Sign in with {PROVIDER_LABELS[provider]}</Button>
+          disabled={Boolean(busy) || !consent || !available(provider)} aria-describedby="provider-sign-in-status"
+          onClick={() => void signIn(provider)}>{registration ? 'Continue' : 'Sign in'} with {PROVIDER_LABELS[provider]}</Button>
       ))}
-      {passkeysEnabled && <Button variant="secondary" busy={busy === 'passkey'} disabled={Boolean(busy)} onClick={() => void signIn('passkey')}>Sign in with a passkey</Button>}
+      {!registration && passkeysEnabled && <Button variant="secondary" busy={busy === 'passkey'} disabled={Boolean(busy)} onClick={() => void signIn('passkey')}>Sign in with a passkey</Button>}
     </div>
   )
 }
