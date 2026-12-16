@@ -38,6 +38,7 @@ export function pushHandler({ backend, settings, delivery } = {}) {
     res.setHeader('Cache-Control', 'no-store, max-age=0')
     res.setHeader('X-Content-Type-Options', 'nosniff')
     const reply = (status, data) => { res.status(status).json(data) }
+    if (req.method === 'GET' && req.query?.view === 'health') return reply(200, { enabled: Boolean(backend && settings?.vapid) })
     if (req.method === 'GET') return reply(200, {
       enabled: Boolean(backend && settings?.vapid), manageable: Boolean(backend && settings?.origin),
       publicKey: backend ? settings?.vapid?.publicKey || null : null,
@@ -95,6 +96,17 @@ export function pushHandler({ backend, settings, delivery } = {}) {
         const cleanup = await backend.rpc('arnite_prune_push_subscription', { address: row.endpoint, public_key: row.p256dh, secret: row.auth_secret })
         if (cleanup.error) throw cleanup.error
       }, delivery)
+      // This records observations only: never retry a send because logging failed.
+      // Older deployments/migrations may not yet support this RPC.
+      try {
+        const recorded = backend.rpc('arnite_record_push_activity', {
+          actor, request_id: input.requestId, attempted_count: totals.attempted,
+          accepted_count: totals.accepted, expired_count: totals.expired,
+          failed_count: totals.failed, cleanup_count: totals.cleanupFailures,
+        })
+        if (typeof recorded.abortSignal === 'function') await recorded.abortSignal(AbortSignal.timeout(1200))
+        else await recorded
+      } catch { /* Sending behavior stays unchanged while logging is rolled out. */ }
       return reply(200, totals)
     } catch (error) {
       const [status, message] = responseFor(error)
