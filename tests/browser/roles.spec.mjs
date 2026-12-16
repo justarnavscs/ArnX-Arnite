@@ -46,7 +46,7 @@ test('writer enters My drafts on mobile, with no controls or payload to publish 
     expect(url.searchParams.get('select')).not.toContain('draft_writer_id')
     return route.fulfill({ json: [] })
   })
-  await expect(page.getByText('Writer', { exact: true })).toBeVisible()
+  await expect(page.getByRole('definition').filter({ hasText: /^Writer.*unpublished drafts/ })).toBeVisible()
   await page.getByRole('link', { name: 'Open my drafts' }).click()
   await expect(page.getByRole('heading', { name: 'My drafts' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Admin panel' })).toHaveCount(0)
