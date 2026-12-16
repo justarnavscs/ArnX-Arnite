@@ -80,7 +80,7 @@ export default function VerifyEmail({ initialEmail = '', purpose = 'signup', onV
   return (
     <Shell title={recovery ? "Verify password reset" : "Verify your email"} subtitle="Enter the code from your email, or paste the original link from the email here.">
       <form className="space-y-4" onSubmit={verify} noValidate>
-        {initialEmail && !notice && <Alert kind="info">Check your inbox and spam folder for the verification email.</Alert>}
+        {initialEmail && !notice && <Alert kind="info">If this address is new or still unverified, look for a verification email from Arnite Accounts. An already verified address won’t receive another signup code.</Alert>}
         <Alert>{error}</Alert>
         <Alert kind="info">{notice}</Alert>
         <Field id="verify-email" label="Email address" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -91,7 +91,10 @@ export default function VerifyEmail({ initialEmail = '', purpose = 'signup', onV
           {cooldown ? `Resend in ${cooldown}s` : recovery ? 'Resend reset email' : 'Resend verification email'}
         </Button>
       </form>
-      <p className="mt-6 text-sm"><Link href="/signin" className="font-semibold underline">Back to sign in</Link></p>
+      <p className="mt-6 text-sm">
+        <Link href="/signin" className="font-semibold underline">Back to sign in</Link>
+        {!recovery && <> · <Link href="/forgot" className="font-semibold underline">Forgot your password?</Link></>}
+      </p>
     </Shell>
   )
 }
