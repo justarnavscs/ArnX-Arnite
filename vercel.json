@@ -1,7 +1,11 @@
 {
   "functions": {
-    "api/newsletter.js": { "maxDuration": 45 },
-    "api/push.mjs": { "maxDuration": 45 }
+    "api/newsletter.js": {
+      "maxDuration": 45
+    },
+    "api/push.mjs": {
+      "maxDuration": 45
+    }
   },
   "rewrites": [
     {
@@ -13,7 +17,7 @@
       "destination": "/terms.html"
     },
     {
-      "source": "/(signin|signup|verify|forgot|reset|account|admin|editor|site-editor|notifications|newsletter-admin|browser-notifications|push-editor)",
+      "source": "/(settings|install|signin|signup|verify|forgot|reset|account|admin|editor|site-editor|notifications|newsletter-admin|browser-notifications|push-editor)",
       "destination": "/auth.html"
     },
     {
@@ -35,11 +39,11 @@
         },
         {
           "key": "Referrer-Policy",
-          "value": "strict-origin-when-cross-origin"
+          "value": "no-referrer"
         },
         {
           "key": "Permissions-Policy",
-          "value": "camera=(), microphone=(), geolocation=(), payment=()"
+          "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), display-capture=(), accelerometer=(), gyroscope=(), magnetometer=(), browsing-topics=(), clipboard-read=(), publickey-credentials-get=(self), publickey-credentials-create=(self)"
         },
         {
           "key": "Strict-Transport-Security",
@@ -47,15 +51,49 @@
         },
         {
           "key": "Cross-Origin-Opener-Policy",
-          "value": "same-origin-allow-popups"
+          "value": "same-origin"
         },
         {
           "key": "Content-Security-Policy",
-          "value": "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+          "value": "default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; script-src-attr 'none'; worker-src 'self'; manifest-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; upgrade-insecure-requests; script-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; frame-src 'none'"
         },
         {
-          "key": "Content-Security-Policy-Report-Only",
-          "value": "default-src 'self'; script-src 'self' https://apis.google.com https://www.google.com https://www.gstatic.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.adtrafficquality.google https://www.googletagservices.com https://partner.googleadservices.com; connect-src 'self' https://*.googleapis.com https://*.supabase.co https://www.google.com https://*.googlesyndication.com https://*.doubleclick.net https://*.adtrafficquality.google; frame-src 'self' https://www.google.com https://*.googlesyndication.com https://*.doubleclick.net; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+          "key": "Cross-Origin-Resource-Policy",
+          "value": "same-origin"
+        },
+        {
+          "key": "X-DNS-Prefetch-Control",
+          "value": "off"
+        },
+        {
+          "key": "X-Permitted-Cross-Domain-Policies",
+          "value": "none"
+        },
+        {
+          "key": "Origin-Agent-Cluster",
+          "value": "?1"
+        }
+      ]
+    },
+    {
+      "source": "/",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; script-src-attr 'none'; worker-src 'self'; manifest-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; upgrade-insecure-requests; script-src 'self' https://*.googlesyndication.com https://*.adtrafficquality.google https://www.googletagservices.com https://partner.googleadservices.com https://www.google.com https://www.gstatic.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://www.google.com https://*.googlesyndication.com https://*.doubleclick.net https://*.adtrafficquality.google; frame-src https://www.google.com https://*.googlesyndication.com https://*.doubleclick.net"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/index.html",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; script-src-attr 'none'; worker-src 'self'; manifest-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; upgrade-insecure-requests; script-src 'self' https://*.googlesyndication.com https://*.adtrafficquality.google https://www.googletagservices.com https://partner.googleadservices.com https://www.google.com https://www.gstatic.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://www.google.com https://*.googlesyndication.com https://*.doubleclick.net https://*.adtrafficquality.google; frame-src https://www.google.com https://*.googlesyndication.com https://*.doubleclick.net"
         }
       ]
     },
@@ -69,23 +107,95 @@
       ]
     },
     {
-      "source": "/(signin|signup|verify|forgot|reset|account|admin|editor|site-editor|notifications|newsletter-admin|browser-notifications|push-editor|auth.html)",
+      "source": "/(settings|install|signin|signup|verify|forgot|reset|account|admin|editor|site-editor|notifications|newsletter-admin|browser-notifications|push-editor|auth.html)",
       "headers": [
         {
           "key": "X-Robots-Tag",
-          "value": "noindex, nofollow"
+          "value": "noindex, nofollow, noarchive"
         },
         {
           "key": "Cache-Control",
           "value": "no-store"
         },
         {
-          "key": "Referrer-Policy",
-          "value": "no-referrer"
+          "key": "Content-Security-Policy",
+          "value": "default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; script-src-attr 'none'; worker-src 'self'; manifest-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; upgrade-insecure-requests; script-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; frame-src 'none'"
+        }
+      ]
+    },
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+          "value": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+        }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        },
+        {
+          "key": "Service-Worker-Allowed",
+          "value": "/"
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/javascript; charset=utf-8"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'none'; connect-src 'self'; script-src 'self'; img-src 'self'"
+        }
+      ]
+    },
+    {
+      "source": "/downloads/Arnite.apk",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/vnd.android.package-archive"
+        },
+        {
+          "key": "Content-Disposition",
+          "value": "attachment; filename=\"Arnite.apk\""
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/.well-known/assetlinks.json",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=300"
+        },
+        {
+          "key": "Cross-Origin-Resource-Policy",
+          "value": "cross-origin"
         }
       ]
     }

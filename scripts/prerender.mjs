@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { PUBLISHED_BOOKS, SITE_URL } from '../src/config/site.js';
+import { createHash } from 'node:crypto';
 
 const root = process.cwd();
 const distDir = path.join(root, 'dist');
@@ -23,27 +23,48 @@ if (updated === html) {
   throw new Error('Could not find the React root in dist/index.html.');
 }
 
-const catalog = {
-  '@context': 'https://schema.org',
-  '@type': 'ItemList',
-  '@id': `${SITE_URL}/#book-catalog`,
-  name: 'Books by Arnav Agarwal',
-  numberOfItems: PUBLISHED_BOOKS.length,
-  itemListElement: PUBLISHED_BOOKS.map((book, index) => ({
-    '@type': 'ListItem',
-    position: index + 1,
-    item: {
-      '@type': 'Book',
-      name: book.title,
-      url: book.url,
-      author: { '@type': 'Person', '@id': `${SITE_URL}/#person`, name: 'Arnav Agarwal' },
-    },
-  })),
-};
-const marker = '<!-- BOOK_CATALOG_SCHEMA -->';
-if (!updated.includes(marker)) throw new Error('Could not find the book catalog schema placeholder.');
-const safeJson = JSON.stringify(catalog).replaceAll('<', '\\u003c');
-const searchable = updated.replace(marker, `<script type="application/ld+json">${safeJson}</script>`);
-await fs.writeFile(htmlPath, searchable, 'utf8');
+await fs.writeFile(htmlPath, updated, 'utf8');
 await fs.rm(path.join(root, 'dist-server'), { recursive: true, force: true });
 console.log('Prerendered portfolio HTML into dist/index.html');
+
+// Pin the fetched entry points, including the CSS and Vite modulepreload links.
+// Build an exact allowlist for the offline public homepage. Never cache auth HTML.
+const digest = bytes => createHash('sha384').update(bytes).digest('base64');
+const assets = await fs.readdir(path.join(distDir, 'assets'));
+if (assets.some(file => file.endsWith('.map'))) throw new Error('Unexpected production source map');
+const hashes = new Map();
+for (const file of assets) {
+  const data = await fs.readFile(path.join(distDir, 'assets', file));
+  hashes.set('/assets/' + file, 'sha384-' + digest(data));
+}
+const shell = new Set(['/', '/alpine.webp', '/manifest.webmanifest', '/icons/icon-192.png', '/favicon-48.png']);
+for (const name of ['index.html', 'auth.html', 'blog.html']) {
+  const file = path.join(distDir, name);
+  const source = await fs.readFile(file, 'utf8');
+  const secured = source.replace(/<(?:script|link)\b[^>]*?\b(?:src|href)="(\/assets\/[^"]+)"[^>]*>/g, (tag, url) => {
+    if (!hashes.has(url)) throw new Error('Missing entry point ' + url);
+    if (name === 'index.html') shell.add(url);
+    return tag.replace(' ', ' integrity="' + hashes.get(url) + '" ');
+  });
+  if (!secured.includes('integrity="sha384-')) throw new Error('Entry integrity missing for ' + name);
+  await fs.writeFile(file, secured);
+}
+for (const url of hashes.keys()) if (url.endsWith('.woff2') && url.includes('-latin-')) shell.add(url);
+const worker = path.join(distDir, 'sw.js');
+const code = await fs.readFile(worker, 'utf8');
+const version = digest(code + await fs.readFile(htmlPath, 'utf8') + JSON.stringify([...hashes])).slice(0, 24);
+await fs.writeFile(worker, code.replace('__BUILD_ID__', version).replace('/*__SHELL__*/ []', JSON.stringify([...shell])));
+
+// Bind production browser connections to this project's host. The response header
+// also protects fallback HTML, even where the build has no Supabase configuration.
+const source = process.env.VITE_SUPABASE_URL
+if (source && /^https:\/\/[a-z0-9]+\.supabase\.co\/?$/i.test(source)) {
+  const {host} = new URL(source)
+  for (const name of ['index.html', 'auth.html', 'blog.html']) {
+    const file = path.join(distDir, name)
+    const markup = await fs.readFile(file, 'utf8')
+    const ads = name === 'index.html' ? ' https://www.google.com https://*.googlesyndication.com https://*.doubleclick.net https://*.adtrafficquality.google' : ''
+    const connect = "connect-src 'self' https://" + host + ' wss://' + host + ads
+    await fs.writeFile(file, markup.replace('<head>', '<head>\n    <meta http-equiv="Content-Security-Policy" content="' + connect + '">'))
+  }
+}

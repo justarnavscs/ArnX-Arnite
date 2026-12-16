@@ -1,9 +1,16 @@
 const CACHE_PREFIX = 'studio-arnx-'
-const CACHE = `${CACHE_PREFIX}v7`
-const SHELL = ['/', '/manifest.webmanifest', '/icons/icon-192.png']
+const CACHE = CACHE_PREFIX + '__BUILD_ID__'
+const SHELL = /*__SHELL__*/ []
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()))
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE)
+    // Atomic install. Never let an error page replace the last working shell.
+    await cache.addAll(SHELL.map(path => new Request(path, {
+      credentials: 'omit', cache: 'reload', redirect: 'error',
+    })))
+    await self.skipWaiting()
+  })())
 })
 
 self.addEventListener('activate', (event) => {
@@ -19,24 +26,16 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)
-  if (request.method !== 'GET' || url.origin !== self.location.origin) return
-
+  if (request.method !== 'GET' || url.origin !== self.location.origin ||
+      url.search || request.headers.has('authorization') || !SHELL.includes(url.pathname)) return
+  const cached = async () => (await caches.open(CACHE)).match(url.pathname)
   if (request.mode === 'navigate') {
-    if (url.pathname === '/' && !url.search) {
-      event.respondWith(fetch(request).catch(() => caches.match('/')))
+    if (url.pathname === '/') {
+      event.respondWith(fetch(request).catch(async () => (await cached()) || Response.error()))
     }
     return
   }
-
-  if (!url.pathname.startsWith('/assets/') && !SHELL.includes(url.pathname)) return
-  event.respondWith((async () => {
-    const cache = await caches.open(CACHE)
-    const cached = await cache.match(request)
-    if (cached) return cached
-    const response = await fetch(request)
-    if (response.ok) await cache.put(request, response.clone())
-    return response
-  })())
+  if (url.pathname !== '/') event.respondWith(cached().then(hit => hit || fetch(request)))
 })
 
 // Push payloads can open only the public Arnite homepage or an actual article path.

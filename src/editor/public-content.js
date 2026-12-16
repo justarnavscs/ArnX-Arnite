@@ -13,6 +13,7 @@ export async function loadPublicContent(signal) {
     const response = await fetch(request, {
       headers: { apikey: key },
       cache: 'no-store',
+      redirect: 'error',
       credentials: 'omit',
       signal,
     })

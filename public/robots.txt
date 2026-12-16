@@ -1,42 +1,31 @@
-# Public pages may be crawled by all compliant bots.
-User-agent: *
-Allow: /
-
-# Explicit permission for major search and AI retrieval crawlers.
-User-agent: Googlebot
-Allow: /
-
-User-agent: Bingbot
-Allow: /
-
 User-agent: GPTBot
-Allow: /
-
 User-agent: OAI-SearchBot
-Allow: /
-
-User-agent: ChatGPT-User
-Allow: /
-
 User-agent: ClaudeBot
-Allow: /
-
 User-agent: Claude-SearchBot
-Allow: /
-
 User-agent: PerplexityBot
-Allow: /
-
-User-agent: Applebot
-Allow: /
-
+User-agent: Google-Extended
 User-agent: Applebot-Extended
-Allow: /
-
 User-agent: Amazonbot
-Allow: /
-
 User-agent: Bytespider
-Allow: /
+User-agent: CCBot
+User-agent: Meta-ExternalAgent
+User-agent: cohere-ai
+Disallow: /
 
+User-agent: *
+Disallow: /api/
+Disallow: /downloads/
+Disallow: /account
+Disallow: /admin
+Disallow: /editor
+Disallow: /site-editor
+Disallow: /push-editor
+Disallow: /newsletter-admin
+Disallow: /notifications
+Disallow: /reset
+Disallow: /verify
+Disallow: /signin
+Disallow: /signup
+Disallow: /forgot
+Disallow: /browser-notifications
 Sitemap: https://www.arnite.me/sitemap.xml

@@ -37,3 +37,11 @@ Browser alerts are separate from email. Apply the browser-push migration to Arni
 Arnite users who acknowledged the active account policies can opt in under **Account → Browser notifications**. Browser notification permission is requested only after pressing the enable button. Supported endpoint forms are Chromium FCM, Firefox Mozilla Push, and Safari Apple Web Push. On iPhone/iPad, open the Home Screen web app. A browser with a different endpoint is rejected rather than broadening outbound network access. Alert permission can be removed in the same settings or in browser settings. The site keeps routing details and push keys private and removes expired subscriptions when notified by the push service.
 
 The owner sends from **Admin → Browser notification sender**. Choose a published article or a studio update, review the preview and confirm. There is no automatic send when posting, and no email is sent by this tool. Reports count push-service acceptance, not device delivery. A send timeout can be ambiguous; do not assume it is safe to resend. The initial cap is four devices per account, 64 subscribed browsers and one broadcast every five minutes. No push network requests are made by tests.
+
+## Portfolio, settings and installation
+
+The site uses React and strict TypeScript for settings, display options, install handling and featured work. Existing editor and account modules remain in JavaScript. Install from /install or change local preferences at /settings. The Android launcher uses the public live URL. A first online load is required for the offline portfolio. Web preferences are local to the current browser profile. Advertising is opt-in.
+
+The production build also checks types, release integrity and the service worker cache list. After building and installing Chromium, use `npm run test:production` for a browser smoke test with production headers. See [Android release instructions](android/README.md).
+
+The alpine background is [a photograph from Unsplash](https://images.unsplash.com/photo-1735507582615-0321c88f6dbb) served locally. The variable fonts are distributed with their licenses in public/licenses.

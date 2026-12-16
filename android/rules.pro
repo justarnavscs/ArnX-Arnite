@@ -1,0 +1,4 @@
+-keep public class me.arnite.studio.Launcher { public <init>(); }
+-dontwarn org.jspecify.annotations.**
+-dontwarn org.jetbrains.annotations.**
+-dontwarn com.google.errorprone.annotations.**

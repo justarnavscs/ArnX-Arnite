@@ -101,8 +101,8 @@ export const homeFields = {
     "kind": "text"
   },
   "i-m-an-author-and-programmer-from-ranchi-india-a": {
-    "label": "I’m an author and programmer from Ranchi, India, and the creator of The Studio ArnX. This is where I share my work on Project JARVIS, a humanoid robot that responds to voice, alongside my code and books.",
-    "value": "I’m an author and programmer from Ranchi, India, and the creator of The Studio ArnX. This is where I share my work on Project JARVIS, a humanoid robot that responds to voice, alongside my code and books.",
+    "label": "I’m a programmer and author from Ranchi, India. I build software, experiment with robotics and write books at The Studio ArnX.",
+    "value": "I’m a programmer and author from Ranchi, India. I build software, experiment with robotics and write books at The Studio ArnX.",
     "kind": "text"
   },
   "explore-my-work": {

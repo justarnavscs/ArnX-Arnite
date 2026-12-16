@@ -52,3 +52,14 @@ test-results/
 
 # Supabase CLI state
 supabase/.temp/
+
+# Android signing material is held outside this repository.
+*.jks
+*.p12
+*.keystore
+*.pass
+*.pem
+*.key
+*.idsig
+.env.*
+!.env.example

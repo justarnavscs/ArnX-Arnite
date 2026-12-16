@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
+import Settings from './Settings'
 import Portfolio from './Portfolio'
 import { isAuthPath, usePath } from './lib/route'
 import { loadPublicContent } from './editor/public-content'
@@ -19,6 +20,7 @@ function PublicPortfolio() {
 
 export default function App() {
   const path = usePath()
+  if (path === '/settings' || path === '/install') return <Settings install={path === '/install'} />
   if (isAuthPath(path)) {
     return (
       <Suspense fallback={<div className="min-h-screen bg-[#f5f3ef]" />}>

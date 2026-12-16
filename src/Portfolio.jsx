@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowUpRight, Code2, ShieldCheck, BookOpen, Lightbulb,
-  Terminal, GraduationCap, PenLine, Cpu, Layers3, Menu, X
+  Terminal, GraduationCap, PenLine, Cpu, Layers3, Menu, X, ArrowDown, Settings2, Download, Camera, UserRound, GitBranch
 } from 'lucide-react';
-import { BrandWatermark, SpinningCoin, StartupIntro } from './components/BrandAnimations';
-import Link from './components/Link';
+import { Spotlight } from './components/Spotlight';
+import { Mark } from './components/Mark';
 import { homeFields, resolveField } from './editor/fields';
 
 const socialFields = [{"name":"social-profile-label-linkedin","href":"social-profile-destination-linkedin","shortLabel":"social-profile-label-linkedin"},{"name":"social-profile-label-github","href":"social-profile-destination-github","shortLabel":"social-profile-label-github"},{"name":"social-profile-label-x","href":"social-profile-destination-x","shortLabel":"social-profile-label-x"},{"name":"social-profile-label-instagram-studio-arnet","href":"social-profile-destination-instagram-studio-arne","shortLabel":"compact-social-label-instagram-studio-arnet"},{"name":"social-profile-label-instagram-personal","href":"social-profile-destination-instagram-personal","shortLabel":"compact-social-label-instagram-personal"}];
@@ -44,108 +44,62 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
   }
   const [menuOpen, setMenuOpen] = useState(false);
 
+  const links = [
+    ['home','#home'], ['about-me','#about'], ['projects','#projects'], ['writing','#writing'], ['blog','/blog'], ['connect','#contact']
+  ];
   return (
-    <div className="min-h-screen bg-[#f5f3ef] text-[#20201f] [overflow-wrap:anywhere] selection:bg-[#b89b72]/30" onClickCapture={preview ? handleEditClick : undefined}>
-      {!preview && <StartupIntro />}
-      <BrandWatermark />
-      <header className={(preview ? 'relative' : 'sticky top-0') + ' z-50 border-b border-black/10 bg-[#f5f3ef]/90 backdrop-blur-xl'}>
-        <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-6">
-          <a href="#home" className="flex items-center gap-3" onClick={() => setMenuOpen(false)}>
-            <img src={value("logo-png")} data-arnite-field={editing ? "logo-png" : undefined} alt={value("brand-image-description")} referrerPolicy="no-referrer" className="h-11 w-11 rounded-full object-cover" />
-            <span className="text-sm font-black uppercase tracking-[0.2em]">{text("the-studio-arnx")}</span>
-          </a>
-          <nav className="hidden items-center gap-4 text-sm font-semibold lg:flex xl:gap-8">
-            <a className="hover:text-[#98764e]" href="#home">{text("home")}</a>
-            <a className="hover:text-[#98764e]" href="#about">{text("about-me")}</a>
-            <a className="hover:text-[#98764e]" href="#expertise">{text("expertise")}</a>
-            <a className="hover:text-[#98764e]" href="#interests">{text("my-interests")}</a>
-            <a className="hover:text-[#98764e]" href="#projects">{text("projects")}</a>
-            <a className="hover:text-[#98764e]" href="#writing">{text("writing")}</a>
-            <a className="hover:text-[#98764e]" href="#faq">{text("faq")}</a>
-            <Link href="/blog" className="hover:text-[#98764e]">{text("blog")}</Link>
-            <a className="hover:text-[#98764e]" href="#contact">{text("connect")}</a>
-          </nav>
-          <Link href="/signin" className="hidden rounded-full border border-black/20 px-4 py-2.5 text-xs font-bold transition hover:border-[#98764e] hover:text-[#806342] sm:inline-flex">{text("sign-in")}</Link>
-          <a href={value("https-github-com-justarnavscs")} target="_blank" rel="noreferrer" className="hidden items-center gap-2 rounded-full bg-[#252421] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#98764e] sm:inline-flex">
-            <Code2 size={15} />{" "}{text("github")}{" "}<ArrowUpRight size={14} />
-          </a>
-          <button
-            type="button"
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-black/10 lg:hidden"
-            aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            {menuOpen ? <X size={20} /> : <Menu size={20} />}
-          </button>
+    <div className={'studio ' + (preview ? 'preview' : '')} onClickCapture={preview ? handleEditClick : undefined}>
+      <a className="skip-link" href="#home">Skip to content</a>
+      <header className="topbar frost" onKeyDown={e => { if (e.key === 'Escape') setMenuOpen(false) }}>
+        <a href="#home" className="wordmark" onClick={() => setMenuOpen(false)}>
+          {value('logo-png') === '/logo.png' && !editing ? <Mark/> : <img src={value("logo-png")} data-arnite-field={editing ? "logo-png" : undefined} alt={value("brand-image-description")} referrerPolicy="no-referrer" />}
+          <span>{text('the-studio-arnx')}</span>
+        </a>
+        <nav className="desk-nav" aria-label="Main">
+          {links.map(([label, href]) => <a key={href} href={href}>{text(label)}</a>)}
+        </nav>
+        <div className="tools">
+          <a href="/settings" aria-label="Settings" title="Settings" className="circle"><Settings2 size={20}/></a>
+          <a className="desk-sign" href="/signin">{text('sign-in')}</a>
+          <a href="/install" className="install-button" aria-label="Install Arnite"><Download size={17}/><span>Install</span></a>
+          <button aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} className="nav-toggle circle" aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(open => !open)}>{menuOpen ? <X/> : <Menu size={21}/>}</button>
         </div>
-        {menuOpen && (
-          <nav className="border-t border-black/10 bg-[#f5f3ef] px-6 py-5 lg:hidden">
-            <div className="mx-auto flex max-w-7xl flex-col gap-4 text-sm font-bold">
-              {[
-                ['home', '#home'], ['about-me', '#about'], ['expertise', '#expertise'],
-                ['my-interests', '#interests'], ['projects', '#projects'], ['writing', '#writing'], ['faq', '#faq'], ['connect', '#contact']
-              ].map(([label, href]) => (
-                <a key={href} href={href} className="py-1" onClick={() => setMenuOpen(false)}>{text(label)}</a>
-              ))}
-              <Link href="/blog" className="py-1" onClick={() => setMenuOpen(false)}>{text("blog")}</Link>
-              <Link href="/signin" className="py-1" onClick={() => setMenuOpen(false)}>{text("sign-in")}</Link>
-              <a href={value("https-github-com-justarnavscs")} target="_blank" rel="noreferrer" className="inline-flex w-fit items-center gap-2 text-[#98764e]">{text("github")}{" "}<ArrowUpRight size={14} />
-              </a>
-            </div>
-          </nav>
-        )}
+        {menuOpen && <nav className="phone-nav frost" aria-label="Portfolio">
+          {[...links, ['expertise','#expertise'], ['my-interests','#interests'], ['faq','#faq'], ['sign-in','/signin']].map(([label,href]) =>
+            <a key={href} href={href} onClick={() => setMenuOpen(false)}>{text(label)}</a>)}
+          <a href="/settings">Settings</a><a href="/install">Install app</a>
+        </nav>}
       </header>
 
-      <main id="home" className="relative z-10">
-        <section className="relative overflow-hidden border-b border-black/10">
-          <div className="pointer-events-none absolute -right-24 -top-24 h-[32rem] w-[32rem] rounded-full bg-[#c5a77f]/20 blur-3xl" />
-          <div className="mx-auto grid min-h-[680px] max-w-7xl items-center gap-14 px-6 py-24 lg:grid-cols-[1.3fr_.7fr]">
-            <motion.div initial={{opacity:0,y:24}} animate={{opacity:1,y:0}} transition={{duration:.7}}>
-              <p className="mb-7 inline-flex items-center gap-2 rounded-full border border-[#b89b72]/50 bg-white/60 px-4 py-2 text-[11px] font-bold uppercase tracking-[.22em] text-[#806342]">
-                <span className="h-2 w-2 rounded-full bg-[#9b805e]" />{" "}{text("student-entrepreneur-programmer-writer")}</p>
-              <h1 className="max-w-4xl text-5xl font-black leading-[1.04] tracking-[-.055em] sm:text-6xl lg:text-7xl">{text("arnav-agarwal")}</h1>
-              <div className="mt-7 grid gap-5" aria-label={value('arnav-agarwal') + '’s public links'}>
-                <section aria-labelledby="profile-socials-heading">
-                  <h2 id="profile-socials-heading" className="text-xs font-bold uppercase tracking-[.2em] text-[#686059]">{text("find-me-online")}</h2>
-                  <ul className="mt-2 flex flex-wrap gap-2">
-                    {socialFields.map((social) => (
-                      <li key={social.name}>
-                        <a href={value(social.href)} aria-label={value(social.name)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center rounded-full border border-[#d9cbb9] bg-[#faf7f2] px-3.5 text-sm font-semibold text-[#302821] transition hover:border-[#98764e] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#806342]">{text(social.shortLabel)}</a>
-                      </li>
-                    ))}
-                  </ul>
+      <main id="home">
+        <section className="summit">
+          <div className="scene">
+            <p className="byline"><span/>{text('student-entrepreneur-programmer-writer')}</p>
+            <h1>{!editing && value('arnav-agarwal') === 'Arnav Agarwal' ? <>Arnav <em>Agarwal</em></> : text('arnav-agarwal')}</h1>
+            <div>
+              <p className="introduction">{text("i-m-an-author-and-programmer-from-ranchi-india-a")}</p>
+              <div className="actions">
+                <a href="#projects" className="hero-primary">{text('explore-my-work')}<ArrowUpRight size={18}/></a>
+                <a href="#about" className="hero-secondary frost">{text('get-to-know-me')}<ArrowDown size={17}/></a>
+              </div>
+              <div className="scene-bottom">
+                <section aria-labelledby="profile-socials-heading" className="socials">
+                  <h2 id="profile-socials-heading">{text("find-me-online")}</h2>
+                  <ul>{socialFields.map((social,i) => <li key={social.name}>
+                    <a href={value(social.href)} title={value(social.name)} aria-label={value(social.name)} target="_blank" rel="noopener noreferrer" className="circle frost">
+                      {[<b key="in">in</b>,<GitBranch key="git" size={18}/>,'𝕏' ,<Camera key="studio" size={18}/>,<UserRound key="me" size={18}/>][i]}
+                    </a></li>)}</ul>
                 </section>
-                <section aria-labelledby="profile-books-heading">
-                  <h2 id="profile-books-heading" className="text-xs font-bold uppercase tracking-[.2em] text-[#686059]">{text("books-on-google-play")}</h2>
-                  <ul className="mt-2 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
-                    {bookFields.map((book) => (
-                      <li key={book.url} className="min-w-0">
-                        <a href={value(book.url)} target="_blank" rel="noopener noreferrer" className="flex h-full min-h-11 items-center rounded-xl border border-[#e1d6c9] bg-[#faf7f2] px-3 py-2 text-sm font-semibold leading-snug text-[#302821] transition hover:border-[#98764e] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#806342]">{text(book.title)}</a>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
+                <Spotlight value={value}/>
               </div>
-              <p className="mt-8 max-w-2xl text-lg leading-8 text-[#68645e]">{text("i-m-an-author-and-programmer-from-ranchi-india-a")}</p>
-              <div className="mt-10 flex flex-wrap gap-4">
-                <a href="#projects" className="inline-flex items-center gap-3 rounded-full bg-[#252421] px-7 py-4 text-sm font-bold text-white transition hover:bg-[#98764e]">{text("explore-my-work")}{" "}<ArrowUpRight size={17}/></a>
-                <a href="#about" className="rounded-full border border-black/20 px-7 py-4 text-sm font-bold transition hover:border-[#98764e] hover:text-[#806342]">{text("get-to-know-me")}</a>
-              </div>
-            </motion.div>
-            <motion.div initial={{opacity:0,scale:.94}} animate={{opacity:1,scale:1}} transition={{duration:.8,delay:.15}} className="relative mx-auto flex w-full max-w-md items-center justify-center">
-              <div className="absolute aspect-square w-full rounded-full border border-[#b89b72]/40" />
-              <div className="absolute aspect-[4/5] w-[78%] rotate-[-8deg] rounded-[2rem] border border-black/10 bg-gradient-to-br from-white/80 to-[#d8c3a6]/60 shadow-2xl" />
-              <div className="relative flex aspect-[4/5] w-[78%] rotate-[3deg] flex-col items-center justify-center rounded-[2rem] border border-white/70 bg-[#e9dfd1] p-8 text-center shadow-xl">
-                <SpinningCoin className="mb-8 h-32 w-32" />
-                <p className="text-xs font-bold uppercase tracking-[.35em] text-[#8d7659]">{text("logic-in-every-layer")}</p>
-                <div className="mt-6 h-px w-16 bg-[#b89b72]" />
-                <p className="mt-6 font-serif text-2xl italic text-[#4a433a]">{text("ideas-into-impact")}</p>
-              </div>
-            </motion.div>
+              <section aria-labelledby="profile-books-heading" className="shelf">
+                <h2 id="profile-books-heading"><BookOpen size={17}/>{text("books-on-google-play")}</h2>
+                <ul>{bookFields.map(book => <li key={book.url}><a href={value(book.url)} target="_blank" rel="noopener noreferrer">{text(book.title)}<ArrowUpRight size={15}/></a></li>)}</ul>
+              </section>
+            </div>
           </div>
         </section>
-
         <section id="about" className="mx-auto max-w-7xl scroll-mt-24 px-6 py-24">
           <div className="grid gap-12 md:grid-cols-[.7fr_1.3fr]">
             <div>
@@ -287,6 +241,11 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
           <div><p className="text-sm font-black uppercase tracking-[.2em]">{text("the-studio-arnx")}</p><p className="mt-2 text-xs text-white/55">{text("logic-in-every-layer-2")}</p><div className="mt-4 flex flex-wrap gap-4">{socialFields.map((social) => <a key={social.name} href={value(social.href)} target="_blank" rel="noopener noreferrer" className="text-xs text-white/70 transition hover:text-white">{text(social.name)}</a>)}<a href={value("jarvis-project-website")} target="_blank" rel="noopener noreferrer" className="text-xs text-white/70 transition hover:text-white">{text("jarvis-i-robot")}</a></div></div>
           <div className="space-y-1 text-xs text-white/70">
             <nav aria-label="Site policies" className="flex flex-wrap gap-3">
+              <a className="inline-flex min-h-11 items-center underline" href="#expertise">{text('expertise')}</a>
+              <a className="inline-flex min-h-11 items-center underline" href="#interests">{text('my-interests')}</a>
+              <a className="inline-flex min-h-11 items-center underline" href="#faq">{text('faq')}</a>
+              <a className="inline-flex min-h-11 items-center underline" href="/settings">Settings</a>
+              <a className="inline-flex min-h-11 items-center underline" href={value('https-github-com-justarnavscs')}>{text('github')}</a>
               <a href="/privacy" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-white">Privacy &amp; Data Collection</a>
               <a href="/browser-notifications" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-white">Browser notifications</a>
               <a href="/terms" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-white">Terms of Use</a>

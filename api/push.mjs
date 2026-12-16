@@ -47,7 +47,7 @@ export function pushHandler({ backend, settings, delivery } = {}) {
       return reply(405, { error: 'Method not allowed.' })
     }
     if (!backend || !settings?.origin) return reply(503, { error: 'Browser notifications are not configured.' })
-    if (req.headers.origin !== settings.origin || !String(req.headers['content-type'] || '').startsWith('application/json')) {
+    if (req.headers.origin !== settings.origin || String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase() !== 'application/json') {
       return reply(403, { error: 'Request must come from this site.' })
     }
     const token = /^Bearer ([A-Za-z0-9_.-]{1,6000})$/u.exec(req.headers.authorization || '')?.[1]

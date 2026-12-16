@@ -1,15 +1,17 @@
+import { Settings2 } from 'lucide-react'
 import Link from '../components/Link'
 import { PolicyLinks } from './PolicyLinks'
 
 export function Shell({ title, subtitle, wide = false, children }) {
   return (
-    <div className="min-h-screen bg-[#f5f3ef] text-[#20201f] selection:bg-[#b89b72]/30">
+    <div className="portal app-shell">
       <header className="border-b border-black/10">
         <div className="mx-auto flex h-20 max-w-5xl items-center justify-between px-6">
           <Link href="/" className="flex items-center gap-3">
             <img src="/logo.png" alt="" className="h-10 w-10 rounded-full object-cover" />
             <span className="text-sm font-black uppercase tracking-[0.2em]">The Studio ArnX</span>
           </Link>
+          <a href="/settings" aria-label="Settings" className="circle"><Settings2 size={20}/></a>
         </div>
       </header>
       <main className={`mx-auto px-6 py-14 ${wide ? 'max-w-5xl' : 'max-w-md'}`}>

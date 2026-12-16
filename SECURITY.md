@@ -44,4 +44,12 @@ set enforce_account_access = true
 where singleton and current_version = '2026-12-14';
 ```
 
-If the frontend is rolled back or a recorded agreement cannot be reached, turn that flag off before rollback; the ledger can remain. Future policy changes need coordinated page, frontend and private version updates. Never update existing acceptance rows to stand in for a user's new agreement. This is separate from optional marketing and advertising. The existing Google AdSense loader is unchanged by this release.
+If the frontend is rolled back or a recorded agreement cannot be reached, turn that flag off before rollback; the ledger can remain. Future policy changes need coordinated page, frontend and private version updates. Never update existing acceptance rows to stand in for a user's new agreement. This is separate from optional marketing and advertising. Advertising is separately opt-in under Settings. Default visits make no Google advertising or font requests.
+
+## Public portfolio and release checks
+
+The public repository, APK and browser assets can be read or copied. Minification and R8 shrink releases, and deployment checks exclude source maps. Authorization lives in backend policies and API checks. Keep credentials and confidential work outside public files, Git history and all client-exposed environment variables.
+
+The production firewall on the arnite project denies recognized AI crawlers and limits JSON POSTs on the push and newsletter routes to 60 per IP per minute. This is project configuration outside Git. The email provider's form-based one-click unsubscribe remains separate. Robots directives are advisory. Public search engines can still index the portfolio. Supabase has its own access controls and quotas outside Vercel.
+
+The production service worker fetches the public homepage from the network first. Only the allowlisted release assets and the bare public homepage enter its cache. Account HTML, login callbacks, query strings, private drafts, notifications and API responses are excluded. Static entries use SHA-384 integrity checks. The browser verifies the Android signing certificate against the public Digital Asset Links statement. See [Android builds](android/README.md).

@@ -24,6 +24,8 @@ export default defineConfig({
     },
   ],
   build: {
+    sourcemap: false,
+    minify: true,
     rolldownOptions: { input: ['index.html', 'auth.html', 'blog.html'] },
   },
 })

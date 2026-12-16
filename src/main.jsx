@@ -1,26 +1,27 @@
 import { StrictMode } from 'react'
 import { createRoot, hydrateRoot } from 'react-dom/client'
-import { Toaster } from 'react-hot-toast'
+import '@fontsource-variable/hanken-grotesk'
+import '@fontsource-variable/bricolage-grotesque'
 import './index.css'
+import './glass.css'
+import { applyPreferences, readPreferences } from './preferences'
+import { listenForInstall } from './install'
 import App from './App.jsx'
 
+applyPreferences(readPreferences())
+listenForInstall()
+// Never load ad scripts on an account, editor, callback or blog document.
+if (location.pathname === '/' && !location.search && readPreferences().ads && navigator.globalPrivacyControl !== true) {
+  const ad = document.createElement('script')
+  ad.async = true
+  ad.crossOrigin = 'anonymous'
+  ad.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3910529261266907'
+  document.head.appendChild(ad)
+}
+window.addEventListener('storage', () => applyPreferences(readPreferences()))
 const container = document.getElementById('root')
 const app = (
   <StrictMode>
-    <Toaster
-      position="top-right"
-      toastOptions={{
-        duration: 4000,
-        style: {
-          background: '#252421',
-          color: '#FFFFFF',
-          border: '1px solid #3b3934',
-          fontSize: '12px',
-          borderRadius: '10px',
-          fontFamily: 'sans-serif'
-        }
-      }}
-    />
     <App />
   </StrictMode>
 )
@@ -30,7 +31,7 @@ else createRoot(container).render(app)
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch((error) => {
+    navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch((error) => {
       console.warn('Offline support could not be started.', error)
     })
   })

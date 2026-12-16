@@ -1,14 +1,14 @@
 {
   "name": "The Studio ArnX — Arnav Agarwal",
-  "short_name": "Studio ArnX",
+  "short_name": "Arnite",
   "description": "Official portfolio of Arnav Agarwal — The Studio ArnX. Logic in every layer.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "lang": "en-IN",
-  "background_color": "#f5f3ef",
-  "theme_color": "#252421",
+  "background_color": "#102d49",
+  "theme_color": "#112b45",
   "icons": [
     {
       "src": "/icons/icon-192.png",
@@ -27,6 +27,25 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "id": "/",
+  "shortcuts": [
+    {
+      "name": "Projects",
+      "url": "/#projects"
+    },
+    {
+      "name": "Books",
+      "url": "/#writing"
+    },
+    {
+      "name": "Blog",
+      "url": "/blog"
+    },
+    {
+      "name": "Settings",
+      "url": "/settings"
     }
   ]
 }
