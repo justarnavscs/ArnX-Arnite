@@ -16,7 +16,7 @@ Owner and admin accounts can compose, save, publish and unpublish posts in the B
 ## Hosted auth settings
 
 - Configure production SMTP and keep email confirmation required. Set the hosted password requirement to 12 characters, with uppercase and lowercase letters, digits, and symbols. The signup and reset forms already enforce these requirements.
-- Google and GitHub buttons appear when the corresponding Supabase providers are enabled. Create the OAuth applications, register the Supabase callback URL with each provider, and enter their client credentials in the Supabase dashboard.
+- Google and GitHub buttons remain disabled until the corresponding Supabase providers are enabled. See the production sign-in setup below.
 - Configure passkeys in the Supabase dashboard for the production origin, then set VITE_SUPABASE_PASSKEYS=true in Vercel and redeploy. Supabase passkey support is experimental.
 - To allow users to open email links on another device, set the confirmation template link to https://www.arnite.me/signin?token_hash={{ .TokenHash }} and the recovery template link to https://www.arnite.me/reset?token_hash={{ .TokenHash }}. The existing code-based PKCE links also work in the requesting browser when the redirect URLs are configured. Keep email provider click tracking disabled for these links.
 
@@ -53,3 +53,15 @@ The public repository, APK and browser assets can be read or copied. Minificatio
 The production firewall on the arnite project denies recognized AI crawlers and limits JSON POSTs on the push and newsletter routes to 60 per IP per minute. This is project configuration outside Git. The email provider's form-based one-click unsubscribe remains separate. Robots directives are advisory. Public search engines can still index the portfolio. Supabase has its own access controls and quotas outside Vercel.
 
 The production service worker fetches the public homepage from the network first. Only the allowlisted release assets and the bare public homepage enter its cache. Account HTML, login callbacks, query strings, private drafts, notifications and API responses are excluded. Static entries use SHA-384 integrity checks. The browser verifies the Android signing certificate against the public Digital Asset Links statement. See [Android builds](android/README.md).
+
+## Production Google and GitHub sign-in
+
+The buttons read Supabase Auth's provider flags and stay disabled until the matching provider is enabled there. Arnite uses top-level PKCE sign-in in the same browser; the app does not collect OAuth client secrets or request extra provider permissions. Email/password and account policy acknowledgment continue to work independently.
+
+1. Copy the Auth callback URL from this Supabase project's **Authentication → Sign In / Providers**. For the existing Arnite project it is `https://qitdgnsojjjlbjnhmxif.supabase.co/auth/v1/callback`.
+2. In [Google Auth Platform](https://console.cloud.google.com/auth/clients), configure the app's branding and audience and create a **Web application** client. Add the Supabase callback URL as an authorized redirect URI. Complete Google's consent/testing and publication steps as applicable. In [GitHub OAuth Apps](https://github.com/settings/developers), create a GitHub **OAuth App**, with homepage `https://www.arnite.me/`, that same Supabase callback as its authorization callback URL, and Device Flow off.
+3. Enter each provider's client ID and secret only in that provider's Supabase settings, then enable it. Do not put OAuth secrets in Git repositories, Vercel's VITE variables, or chat.
+4. In Supabase URL Configuration set Site URL to `https://www.arnite.me`. Keep exact allowed redirects `https://www.arnite.me/signin` and `https://www.arnite.me/reset`, not a wildcard production preview URL. Provider callbacks go to Supabase; browser sessions return to Arnite's `/signin` in the same browser. Testing against a separate local Auth project requires an exact loopback `/signin` redirect allowlist entry in that project; deployed preview hosts cannot start production OAuth.
+5. Verify both providers with an intended non-owner account, including the account-policy gate. Arnite doesn't add account-linking code or expose metadata-based roles. Supabase handles identity linking using its own verified-email rules. Do not enable manual linking just to turn on sign-in.
+
+See Supabase's [Google](https://supabase.com/docs/guides/auth/social-sign-in/auth-google), [GitHub](https://supabase.com/docs/guides/auth/social-sign-in/auth-github), [redirect URL](https://supabase.com/docs/guides/auth/redirect-urls), and [identity-linking](https://supabase.com/docs/guides/auth/auth-identity-linking) guides.

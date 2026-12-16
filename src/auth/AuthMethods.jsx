@@ -1,36 +1,89 @@
 import { useEffect, useState } from 'react'
-import { authResult, authUrl, getAuthSettings, passkeysEnabled, supabase } from '../lib/supabase'
+import { authResult, getAuthSettings, passkeysEnabled, supabase } from '../lib/supabase'
+import { LIVE_SIGN_IN_URL, providerReturnUrl, SOCIAL_PROVIDERS, validateProviderStart } from '../lib/provider-signin'
 import { Alert, Button } from './ui'
 
+const PROVIDER_LABELS = { google: 'Google', github: 'GitHub' }
+
 export function SignInMethods() {
-  const [providers, setProviders] = useState({})
+  const [state, setState] = useState({ status: 'loading' })
+  const [attempt, setAttempt] = useState(0)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const embedded = window.top !== window.self || /; wv\)|\bWebView\b/iu.test(navigator.userAgent)
+  const redirectTo = providerReturnUrl(window.location.origin, {
+    localDevelopment: import.meta.env.DEV, secureContext: window.isSecureContext, embedded,
+  })
+
   useEffect(() => {
+    if (!redirectTo) return undefined
+    let active = true
     const controller = new AbortController()
-    getAuthSettings(controller.signal).then((settings) => setProviders(settings.external || {})).catch(() => {})
-    return () => controller.abort()
-  }, [])
+    const deadline = setTimeout(() => controller.abort(), 8000)
+    getAuthSettings(controller.signal).then((settings) => {
+      if (active) setState({ status: 'ready', flags: settings?.external })
+    }).catch(() => {
+      if (active) setState({ status: 'error' })
+    }).finally(() => clearTimeout(deadline))
+    return () => {
+      active = false
+      clearTimeout(deadline)
+      controller.abort()
+    }
+  }, [attempt, redirectTo])
+
+  const available = (provider) => Boolean(redirectTo && state.status === 'ready' && state.flags?.[provider] === true)
 
   async function signIn(provider) {
+    if (busy || (provider !== 'passkey' && !available(provider))) return
     setError('')
     setBusy(provider)
     try {
-      if (provider === 'passkey') authResult(await supabase.auth.signInWithPasskey())
-      else authResult(await supabase.auth.signInWithOAuth({ provider, options: { redirectTo: authUrl('/signin') } }))
+      if (provider === 'passkey') {
+        authResult(await supabase.auth.signInWithPasskey())
+      } else {
+        // The SDK stores the verifier before returning. Validate the destination,
+        // then navigate in this tab so PKCE can finish in the same browser.
+        const result = authResult(await supabase.auth.signInWithOAuth({
+          provider, options: { redirectTo, skipBrowserRedirect: true },
+        }))
+        const start = validateProviderStart(result?.url, {
+          apiUrl: import.meta.env.VITE_SUPABASE_URL, provider, redirectTo,
+        })
+        if (!start) throw new Error('Provider redirect did not match the configured sign-in')
+        window.location.assign(start)
+        return
+      }
     } catch {
-      setError('Couldn’t complete sign-in. Try again or use your email and password.')
-    } finally {
-      setBusy('')
+      setError('Couldn’t start sign-in. Try again or use your email and password.')
     }
+    setBusy('')
   }
+
+  let status
+  if (!redirectTo) status = <span>Social sign-in is available in a regular browser on <a className="font-semibold underline" href={LIVE_SIGN_IN_URL}>live Arnite</a>.</span>
+  else if (state.status === 'loading') status = 'Checking Google and GitHub availability…'
+  else if (state.status === 'error') status = 'Couldn’t check social sign-in. Email and password are still available.'
+  else if (!available('google') && !available('github')) status = 'Google and GitHub sign-in aren’t configured yet. Use email and password.'
+  else if (!available('google')) status = 'Google sign-in isn’t configured yet.'
+  else if (!available('github')) status = 'GitHub sign-in isn’t configured yet.'
 
   return (
     <div className="mt-5 space-y-3">
       <Alert>{error}</Alert>
-      {providers.google && <Button variant="secondary" busy={busy === 'google'} disabled={Boolean(busy)} onClick={() => signIn('google')}>Continue with Google</Button>}
-      {providers.github && <Button variant="secondary" busy={busy === 'github'} disabled={Boolean(busy)} onClick={() => signIn('github')}>Continue with GitHub</Button>}
-      {passkeysEnabled && <Button variant="secondary" busy={busy === 'passkey'} disabled={Boolean(busy)} onClick={() => signIn('passkey')}>Sign in with a passkey</Button>}
+      <p id="provider-sign-in-status" className="text-sm text-[#68645e]" aria-live="polite">{status}</p>
+      {redirectTo && state.status === 'error' && (
+        <button type="button" className="text-sm font-semibold text-[#806342] underline" onClick={() => {
+          setState({ status: 'loading' })
+          setAttempt((value) => value + 1)
+        }}>Check social sign-in again</button>
+      )}
+      {SOCIAL_PROVIDERS.map((provider) => (
+        <Button key={provider} variant="secondary" busy={busy === provider}
+          disabled={Boolean(busy) || !available(provider)} aria-describedby="provider-sign-in-status"
+          onClick={() => void signIn(provider)}>Sign in with {PROVIDER_LABELS[provider]}</Button>
+      ))}
+      {passkeysEnabled && <Button variant="secondary" busy={busy === 'passkey'} disabled={Boolean(busy)} onClick={() => void signIn('passkey')}>Sign in with a passkey</Button>}
     </div>
   )
 }

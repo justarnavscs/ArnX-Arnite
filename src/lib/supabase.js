@@ -11,7 +11,9 @@ export const supabase = url && key ? createClient(url, key, {
 }) : null
 
 export async function getAuthSettings(signal) {
-  const response = await fetch(new URL('/auth/v1/settings', url), { headers: { apikey: key }, signal })
+  const response = await fetch(new URL('/auth/v1/settings', url), {
+    headers: { apikey: key }, credentials: 'omit', cache: 'no-store', redirect: 'error', signal,
+  })
   if (!response.ok) throw new Error('Couldn’t load sign-in settings')
   return response.json()
 }
