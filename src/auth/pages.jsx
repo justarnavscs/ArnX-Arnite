@@ -91,7 +91,6 @@ export function SignUp() {
 
   return (
     <Shell title="Create account" subtitle="You’ll confirm your email address before your account is activated.">
-      {sent ? <Alert kind="info">Check your email for a confirmation link. Open it in this browser.</Alert> : (
       <form onSubmit={submit} className="space-y-5" noValidate>
         <Alert>{error}</Alert>
         <Field label="Name" id="name" autoComplete="name" maxLength={60} required value={form.name} onChange={set('name')} />
@@ -103,7 +102,8 @@ export function SignUp() {
         <p className="text-sm text-[#68645e]">After verifying your email, you’ll confirm your agreement to record it on your account.</p>
         <Button type="submit" busy={busy} disabled={!checked}>Create account</Button>
       </form>
-      )}
+      <p className="mt-6 text-sm">To use a provider, review and accept the policies above. You can leave the email and password fields empty.</p>
+      <SignInMethods registration consent={checked && !busy} />
       <p className="mt-8 text-sm text-[#68645e]">Already have an account? <Link href="/signin" className="font-semibold text-[#806342] underline">Sign in</Link></p>
     </Shell>
   )

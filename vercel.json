@@ -8,6 +8,10 @@
     },
     "api/sitemap.mjs": {
       "maxDuration": 10
+    },
+    "api/articles.mjs": {
+      "maxDuration": 10,
+      "includeFiles": "dist/blog.html"
     }
   },
   "rewrites": [
@@ -28,8 +32,12 @@
       "destination": "/auth.html"
     },
     {
-      "source": "/blog/:id?",
-      "destination": "/blog.html"
+      "source": "/blog",
+      "destination": "/api/articles"
+    },
+    {
+      "source": "/blog/:id",
+      "destination": "/api/articles?id=:id"
     }
   ],
   "headers": [
@@ -131,7 +139,7 @@
       ]
     },
     {
-      "source": "/api/(.*)",
+      "source": "/api/(push|newsletter)",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -203,6 +211,15 @@
         {
           "key": "Cross-Origin-Resource-Policy",
           "value": "cross-origin"
+        }
+      ]
+    },
+    {
+      "source": "/blog.html",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
         }
       ]
     }

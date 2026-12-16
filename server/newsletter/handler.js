@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { senderStatus } from './readiness.mjs'
 import { ACCOUNT_POLICY_VERSION } from '../../src/config/account-policy.js'
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
@@ -20,15 +21,18 @@ function configFor(env) {
   const source = parseUrl(env.SUPABASE_URL || env.VITE_SUPABASE_URL)
   const origin = parseUrl(env.ARNITE_SITE_ORIGIN || 'https://www.arnite.me')
   const ownedSite = origin && (origin.protocol === 'https:' || (env.NODE_ENV === 'test' && origin.hostname === '127.0.0.1'))
-  const database = source?.protocol === 'https:' && !source.username && !source.password && ownedSite
+  const trustedDatabase = source?.protocol === 'https:' && source.href === source.origin + '/'
+    && (env.NODE_ENV !== 'production' || /^[a-z0-9]+\.supabase\.co$/i.test(source.host))
+  const database = trustedDatabase && !source.username && !source.password && ownedSite
     && !origin.username && !origin.password && env.SUPABASE_SECRET_KEY && env.VITE_SUPABASE_PUBLISHABLE_KEY
     && SECRET.test(env.ARNITE_NEWSLETTER_TOKEN_KEY || '')
   const sender = (env.ARNITE_MAIL_FROM || '').trim()
   const postal = (env.ARNITE_MAIL_POSTAL_ADDRESS || '').trim()
-  const ready = Boolean(database && env.ARNITE_NEWSLETTER_ENABLED === 'true' && env.RESEND_API_KEY
-    && sender.length <= 200 && /^([^<>\x00-\x1f\x7f]{1,80} <)?[^\s<>,\x00-\x1f\x7f]+@[^\s<>,\x00-\x1f\x7f]+>?$/.test(sender)
-    && postal.length >= 8 && postal.length <= 350 && !/[\u0000-\u0009\u000b-\u001f\u007f]/u.test(postal))
-  return { database, ready, sender, postal, site: origin?.origin, source: source?.origin,
+  const validSender = sender.length <= 200 && /^([^<>\x00-\x1f\x7f]{1,80} <)?[^\s<>,\x00-\x1f\x7f]+@[^\s<>,\x00-\x1f\x7f]+>?$/.test(sender)
+  const validPostal = postal.length >= 8 && postal.length <= 350 && !/[\u0000-\u0009\u000b-\u001f\u007f]/u.test(postal)
+  const enabled = env.ARNITE_NEWSLETTER_ENABLED === 'true'
+  const ready = Boolean(database && enabled && env.RESEND_API_KEY && validSender && validPostal)
+  return { database, ready, setup: { validSender, validPostal, enabled }, sender, postal, site: origin?.origin, source: source?.origin,
     apiKey: env.SUPABASE_SECRET_KEY, publicKey: env.VITE_SUPABASE_PUBLISHABLE_KEY,
     providerKey: env.RESEND_API_KEY, tokenKey: env.ARNITE_NEWSLETTER_TOKEN_KEY }
 }
@@ -110,7 +114,7 @@ export function createNewsletterHandler({ env = process.env, fetcher = fetch, pa
       method: 'POST',
       headers: { ...authHeaders(c.apiKey), 'Content-Type': 'application/json' },
       body: JSON.stringify({ action, args }),
-      signal: AbortSignal.timeout(4500),
+      redirect: 'error', signal: AbortSignal.timeout(4500),
     })
     if (!response.ok) throw new Error('Database unavailable')
     return response.json()
@@ -119,14 +123,14 @@ export function createNewsletterHandler({ env = process.env, fetcher = fetch, pa
     const jwt = req.headers.get('authorization')?.match(/^Bearer ([\w.-]{30,10000})$/)?.[1]
     if (!jwt) return null
     const headers = authHeaders(c.publicKey, jwt)
-    const profile = await fetcher(c.source + '/auth/v1/user', { headers, signal: AbortSignal.timeout(4500) })
+    const profile = await fetcher(c.source + '/auth/v1/user', { headers, redirect: 'error', signal: AbortSignal.timeout(4500) })
     if (profile.status === 400 || profile.status === 401 || profile.status === 403) return null
     if (!profile.ok) throw new Error('Identity service unavailable')
     const { id } = await profile.json()
     if (typeof id !== 'string' || !UUID.test(id)) return null
     const [role, acknowledgment] = await Promise.all([
-      fetcher(c.source + '/rest/v1/arnite_profiles?select=role&id=eq.' + id, { headers, signal: AbortSignal.timeout(4500) }),
-      fetcher(c.source + '/rest/v1/arnite_account_acknowledgments?select=policy_version&user_id=eq.' + id + '&policy_version=eq.' + ACCOUNT_POLICY_VERSION, { headers, signal: AbortSignal.timeout(4500) }),
+      fetcher(c.source + '/rest/v1/arnite_profiles?select=role&id=eq.' + id, { headers, redirect: 'error', signal: AbortSignal.timeout(4500) }),
+      fetcher(c.source + '/rest/v1/arnite_account_acknowledgments?select=policy_version&user_id=eq.' + id + '&policy_version=eq.' + ACCOUNT_POLICY_VERSION, { headers, redirect: 'error', signal: AbortSignal.timeout(4500) }),
     ])
     if (!role.ok || !acknowledgment.ok) throw new Error('Permission service unavailable')
     const [rows, policies] = await Promise.all([role.json(), acknowledgment.json()])
@@ -136,7 +140,7 @@ export function createNewsletterHandler({ env = process.env, fetcher = fetch, pa
     try {
       const response = await fetcher(RESEND_URL, {
         method: 'POST', headers: { Authorization: 'Bearer ' + c.providerKey, 'Content-Type': 'application/json', 'Idempotency-Key': key },
-        body: JSON.stringify(message), signal: AbortSignal.timeout(4000),
+        body: JSON.stringify(message), redirect: 'error', signal: AbortSignal.timeout(4000),
       })
       const receipt = response.ok ? await response.json().catch(() => ({})) : {}
       if (response.ok && typeof receipt.id === 'string' && receipt.id.length > 0 && receipt.id.length < 150) return { provider_id: receipt.id }
@@ -211,9 +215,10 @@ export function createNewsletterHandler({ env = process.env, fetcher = fetch, pa
         const values = await rpc(op,{ id,stop_newsletter:data.stop_newsletter === true,stop_alerts:data.stop_alerts === true })
         return values ? json(values) : json({error:'These preferences are no longer available.'},404)
       }
-      if (!['campaigns','prepare','status','send','prune'].includes(op)) return json({error:'Unknown request.'},400)
+      if (!['check-provider','campaigns','prepare','status','send','prune'].includes(op)) return json({error:'Unknown request.'},400)
       const actor = await requireOwner(req)
       if (!actor) return json({error:'Only the site owner can send Arnite email.'},403)
+      if (op === 'check-provider') return json({ ...c.setup, domain: await senderStatus(env, fetcher) })
       if (op === 'campaigns') return json({ available:c.ready,campaigns:await rpc('campaigns',{actor}) })
       if (op === 'prune') return json(await rpc('prune',{actor}))
       if (op === 'prepare') {

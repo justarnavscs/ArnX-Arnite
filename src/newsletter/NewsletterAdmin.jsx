@@ -8,6 +8,21 @@ const button = 'rounded-xl bg-[#28231e] px-4 py-2.5 font-semibold text-white dis
 const control = 'w-full rounded-xl border border-black/20 bg-white px-3 py-2.5'
 const section = 'my-5 space-y-4 rounded-2xl border border-black/10 bg-[#fffdf9] p-5'
 
+const diagnostics = {
+  missing_key: 'The Resend API key is missing.',
+  missing_sender: 'Add a sender address.',
+  rejected: 'Resend refused the API key. Review the key in Vercel.',
+  restricted: 'Resend denied domain access. Check permissions in Resend.',
+  send_only: 'The key is limited to sending. Check the domain in Resend and keep this key restricted.',
+  inactive: 'Resend reports that this key is suspended or inactive. Check its status in Resend.',
+  limited: 'Resend is rate limiting checks. Wait a minute and retry.',
+  unavailable: 'Resend could not be reached. Retry later.',
+  unlisted: 'Check the domain in Resend. Only the first page was checked.',
+  missing_domain: 'The sender domain was missing from this Resend account.',
+  verified: 'Resend reports a verified sender domain.',
+  pending: 'Finish domain verification in Resend.',
+}
+
 async function ownerApi(action, values) {
   const { data } = await supabase.auth.getSession()
   return emailApi(action, values, data?.session?.access_token)
@@ -20,6 +35,7 @@ export default function NewsletterAdmin() {
   const [message, setMessage] = useState('')
   const [postId, setPostId] = useState('')
   const [view, setView] = useState(null)
+  const [setup, setSetup] = useState(null)
   const [recent, setRecent] = useState([])
   const [available, setAvailable] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -41,6 +57,11 @@ export default function NewsletterAdmin() {
     setBusy(true);setError('');setNote('')
     try {
       const id=op.id || view?.id
+      if (op.action==='check-provider') {
+        setSetup(null)
+        setSetup(await ownerApi('check-provider'))
+        return
+      }
       if (op.action==='prune') {
         const result=await ownerApi('prune')
         setNote('Cleanup finished. Inactive email records removed: '+result.removed+'.')
@@ -60,6 +81,18 @@ export default function NewsletterAdmin() {
   return <Shell title="Arnite email campaigns" subtitle="Owner only. Preview a message and its confirmed audience before sending." wide>
     <Link className="underline" href="/blog">Back to the blog</Link>
     {!available && <p className="mt-4" role="status">Email sending is unavailable until the provider and sender are configured. No campaigns can send yet.</p>}
+    <section className={section} aria-label="Email setup">
+      <h2 className="font-bold">Resend setup</h2>
+      <p className="text-sm">Check the sender domain and newsletter settings without sending an email. Browser alerts use a separate service.</p>
+      <button type="button" disabled={busy} className={button} onClick={()=>void perform({action:'check-provider'})}>Check Resend</button>
+      {setup && <div role="status" className="space-y-2 text-sm">
+        <p>{diagnostics[setup.domain] || diagnostics.unavailable}</p>
+        {!setup.validSender && <p>Set a valid ARNITE_MAIL_FROM address.</p>}
+        {!setup.validPostal && <p>Set ARNITE_MAIL_POSTAL_ADDRESS to a business mailing address or PO box. It appears in every newsletter.</p>}
+        {!setup.enabled && <p>Campaigns are off. After checking the sender and address, set ARNITE_NEWSLETTER_ENABLED to true and redeploy.</p>}
+        <p>This check cannot confirm inbox delivery.</p>
+      </div>}
+    </section>
     {available && <form className={section} onSubmit={e=>{e.preventDefault();void perform({action:'prepare'})}}>
       <label className="block space-y-1">Email type
         <select className={control} value={category} onChange={e=>{setCategory(e.target.value);edit()}}>
