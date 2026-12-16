@@ -450,3 +450,33 @@ section[id] { scroll-margin-top: 6rem; }
 .arnite-preview-outlines [data-arnite-field]:hover {
   outline-style: solid;
 }
+
+
+/* ArnX navigation: warm graphite glass, distinct from the reference portfolio. */
+.arnx-glass-header {
+  background: rgb(250 248 244 / 91%);
+  border-bottom: 1px solid rgb(128 99 66 / 15%);
+  box-shadow: 0 6px 24px rgb(37 36 33 / 5%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  backdrop-filter: blur(22px) saturate(145%);
+}
+.arnx-nav-link {
+  display: inline-flex; align-items: center; min-height: 44px;
+  border-radius: 999px; padding: 0.5rem 0.625rem; white-space: nowrap;
+  transition: background-color .16s, color .16s;
+}
+.arnx-nav-link:hover { background: rgb(128 99 66 / 9%); }
+.arnx-nav-link[aria-current="location"] { background: #e8ded0; color: #62472e; }
+.arnx-mobile-nav { position: absolute; top: 100%; inset-inline: 0; max-height: calc(100dvh - 5rem); overflow-y: auto; background: #faf8f4; }
+.arnx-mobile-nav .arnx-nav-link { padding-inline: 1rem; }
+.arnx-progress-track { height: 3px; background: rgb(128 99 66 / 9%); }
+.arnx-progress-track > div { height: 100%; background: #806342; transform: scaleX(0); transform-origin: left; }
+.arnx-skip-link { position: fixed; left: 1rem; top: 1rem; z-index: 1000; transform: translateY(-200%); background: #fff; color: #252421; padding: .8rem 1rem; border-radius: 12px; }
+.arnx-skip-link:focus { transform: none; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .arnx-glass-header { background: #faf8f4; backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .arnx-nav-link { transition: none; }
+}

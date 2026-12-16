@@ -21,6 +21,8 @@ export default function Blog({ id }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
+  const [search, setSearch] = useState('')
+  const [oldestFirst, setOldestFirst] = useState(false)
   const canContribute = acknowledged && contributors.includes(role)
   const userId = status === 'ready' && acknowledged ? user.id : null
 
@@ -64,17 +66,35 @@ export default function Blog({ id }) {
     }
   }
 
-  if (state.loading) return <Shell title="Blog" wide>Loading…</Shell>
-  if (state.failed) return <Shell title="Blog" wide><Alert>Couldn’t load the blog. Try refreshing.</Alert></Shell>
+  if (state.loading) return <Shell title="Blog" wide><p role="status">Loading published posts…</p><div aria-hidden="true" className="mt-4 grid gap-5 sm:grid-cols-2">{[0, 1].map((item) => <div key={item} className="min-h-40 rounded-2xl border border-black/10 bg-white/60" />)}</div></Shell>
+  if (state.failed) return <Shell title="Blog" wide><Alert>Couldn’t load the blog.</Alert><button type="button" className={action + ' mt-4'} onClick={() => setRevision((n) => n + 1)}>Try again</button></Shell>
+
+  const tokens = search.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean)
+  const visiblePosts = (state.posts || []).filter((post) => {
+    const text = [post.title, post.summary].filter(Boolean).join(' ').toLocaleLowerCase()
+    return tokens.every((token) => text.includes(token))
+  })
+  if (oldestFirst) visiblePosts.reverse()
 
   if (!id) return (
     <Shell title="Blog" wide>
       {acknowledged && editors.includes(role) && <Link className="mb-5 inline-block font-semibold underline" href="/editor">Open blog editor</Link>}
       {acknowledged && role === 'owner' && <Link className="mb-5 ml-4 inline-block font-semibold underline" href="/newsletter-admin">Email campaigns</Link>}
       <NewsletterSignup />
-      {!state.posts?.length && <p>No posts have been published yet.</p>}
+      <div className="my-6 flex flex-wrap items-end gap-3">
+        <label className="min-w-0 flex-1 font-semibold">Search published posts
+          <input type="search" className={input + ' mt-1'} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Title or description" />
+        </label>
+        <label className="font-semibold">Sort
+          <select className={input + ' mt-1'} value={oldestFirst ? 'oldest' : 'newest'} onChange={(event) => setOldestFirst(event.target.value === 'oldest')}>
+            <option value="newest">Newest first</option><option value="oldest">Oldest first</option>
+          </select>
+        </label>
+      </div>
+      <p aria-live="polite" aria-atomic="true" className="mb-4 text-sm">{visiblePosts.length} of {state.posts?.length || 0} loaded posts</p>
+      {!state.posts?.length ? <p>No posts have been published yet.</p> : !visiblePosts.length && <p>No matching posts. <button type="button" className="underline" onClick={() => setSearch('')}>Clear search</button></p>}
       <div className="grid gap-5 sm:grid-cols-2">
-        {state.posts?.map((post) => (
+        {visiblePosts.map((post) => (
           <article key={post.id} className="rounded-2xl border border-black/10 bg-white p-5">
             <Cover post={post} />
             <h2 className="text-xl font-bold"><Link href={`/blog/${post.id}`} className="hover:underline">{post.title}</Link></h2>
