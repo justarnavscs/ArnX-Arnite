@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from '../components/Link'
+import NotificationActivity from '../admin/NotificationActivity'
 import { authResult, supabase } from '../lib/supabase'
 import { useAuth } from './authContext'
 import { Alert, Shell } from './ui'
@@ -80,6 +81,7 @@ export default function AdminPanel() {
         <Link href="/account" className="font-semibold text-[#806342] underline">Your account</Link>
         {isOwner && <Link href="/site-editor" className="font-semibold text-[#806342] underline">Visual site editor</Link>}
         {isOwner && <Link href="/push-editor" className="font-semibold text-[#806342] underline">Browser notification sender</Link>}
+        {isOwner && <Link href="/newsletter-admin" className="font-semibold text-[#806342] underline">Email campaign sender</Link>}
         <Link href="/editor" className="font-semibold text-[#806342] underline">Blog editor</Link>
         <button type="button" onClick={() => setReload((n) => n + 1)} className="font-semibold text-[#806342] underline">Refresh</button>
       </div>
@@ -92,6 +94,8 @@ export default function AdminPanel() {
           </div>
         ))}
       </div>
+
+      {isOwner && <NotificationActivity key={reload} />}
 
       <h2 className="mt-12 text-xl font-black">Users</h2>
       <div className="mt-4 space-y-4">

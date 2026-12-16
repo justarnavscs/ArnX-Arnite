@@ -61,7 +61,11 @@ test('owner-only API sends only a verified article or a same-origin studio updat
   const backend = {
     auth: { getUser: async () => ({ data: { user: { id: who } } }) },
     from: () => ({ select() { return this }, eq() { return this }, maybeSingle: async () => ({ data: { role: 'owner' } }) }),
-    rpc: async (name, args) => { records.push([name, args]); return { data: [row] } },
+    rpc: async (name, args) => {
+      records.push([name, args])
+      if (name === 'arnite_record_push_activity') throw new Error('Fixture: optional log RPC not yet available')
+      return { data: [row] }
+    },
   }
   const send = pushHandler({ backend, settings, delivery: async (_recipient, payload) => {
     assert.deepEqual(payload, note)
@@ -83,10 +87,14 @@ test('owner-only API sends only a verified article or a same-origin studio updat
   const res = await call({ headers, data })
   assert.equal(res.code, 200)
   assert.equal(res.value.accepted, 1)
-  assert.deepEqual(records, [['arnite_claim_push_broadcast', { actor: who, request_id: who }]])
+  assert.deepEqual(records, [
+    ['arnite_claim_push_broadcast', { actor: who, request_id: who }],
+    ['arnite_record_push_activity', { actor: who, request_id: who, attempted_count: 1,
+      accepted_count: 1, expired_count: 0, failed_count: 0, cleanup_count: 0 }],
+  ])
   backend.from = () => ({ select() { return this }, eq() { return this }, maybeSingle: async () => ({ data: { role: 'admin' } }) })
   assert.equal((await call({ headers, data })).code, 403)
-  assert.equal(records.length, 1)
+  assert.equal(records.length, 2)
   const results = await sendBatch([row, { ...row, auth_secret: 'expired' }], note, settings.vapid, async (r) => {
     assert.equal(r.auth_secret, 'expired')
   }, async (r) => r.auth_secret === 'expired' ? 'expired' : 'failed')
@@ -132,6 +140,11 @@ test('the actual push API starts disabled and refuses sends with no credentials'
     return { code, value }
   }
   assert.deepEqual(await call('GET'), { code: 200, value: { enabled: false, manageable: false, publicKey: null } })
+  let health
+  await handler({ method: 'GET', query: { view: 'health' } }, {
+    setHeader() {}, status() { return this }, json(data) { health = data },
+  })
+  assert.deepEqual(health, { enabled: false })
   assert.equal((await call('POST')).code, 503)
 })
 
