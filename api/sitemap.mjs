@@ -1,5 +1,5 @@
 const origin = 'https://www.arnite.me'
-const permanentPaths = ['/', '/blog', '/projects/jarvis.html']
+const permanentPaths = ['/', '/blog', '/projects/jarvis.html', '/videos/shopx-trp.html']
 const postId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 
 export function sitemapDocument(posts) {

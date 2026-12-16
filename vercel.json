@@ -205,6 +205,15 @@
           "value": "cross-origin"
         }
       ]
+    },
+    {
+      "source": "/videos/shopx-trp.html",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'"
+        }
+      ]
     }
   ]
 }
