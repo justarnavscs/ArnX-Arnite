@@ -5,9 +5,16 @@
     },
     "api/push.mjs": {
       "maxDuration": 45
+    },
+    "api/sitemap.mjs": {
+      "maxDuration": 10
     }
   },
   "rewrites": [
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/sitemap"
+    },
     {
       "source": "/privacy",
       "destination": "/privacy.html"
