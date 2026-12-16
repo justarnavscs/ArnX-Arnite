@@ -80,7 +80,7 @@ export default function VerifyEmail({ initialEmail = '', purpose = 'signup', onV
   return (
     <Shell title={recovery ? "Verify password reset" : "Verify your email"} subtitle="Enter the code from your email, or paste the original link from the email here.">
       <form className="space-y-4" onSubmit={verify} noValidate>
-        {initialEmail && !notice && <Alert kind="info">If this address is new or still unverified, look for a verification email from Arnite Accounts. An already verified address won’t receive another signup code.</Alert>}
+        {initialEmail && !notice && <Alert kind="info">If this address is new or still unverified: Check your inbox and spam folder for the verification email from Arnite Accounts. An already verified address won’t receive another signup code.</Alert>}
         <Alert>{error}</Alert>
         <Alert kind="info">{notice}</Alert>
         <Field id="verify-email" label="Email address" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
