@@ -9,6 +9,7 @@ import { useAuth } from './authContext'
 import { Account, Forgot, LoadError, ResetPassword, SignIn, SignUp } from './pages'
 import { NewsletterPreferences } from '../newsletter/Newsletter'
 import { Shell } from './ui'
+import PermissionReminder from '../push/PermissionReminder'
 
 const Blog = lazy(() => import('../blog/Blog'))
 const BlogEditor = lazy(() => import('../blog/BlogEditor'))
@@ -28,6 +29,7 @@ function Routes({ path }) {
   const { status, user, role, acknowledged } = useAuth()
   if (isBlogPath(path)) return (
     <Suspense fallback={<Shell title="Blog">Loading…</Shell>}>
+      {(status === 'out' || status === 'ready') && <PermissionReminder reviewPolicy={Boolean(user && !acknowledged)} />}
       <Blog key={path} id={path.split('/')[2]} />
     </Suspense>
   )
@@ -65,7 +67,7 @@ function Routes({ path }) {
     if (!['owner', 'admin'].includes(role)) return <Shell title="Not authorised" subtitle="Only the owner and admins can edit the blog." />
     return <Suspense fallback={<Shell title="Blog editor">Loading…</Shell>}><BlogEditor /></Suspense>
   }
-  return path === '/admin' ? <AdminPanel key={`${user.id}:${role}`} /> : <Account key={user.id} />
+  return path === '/admin' ? <AdminPanel key={`${user.id}:${role}`} /> : <><PermissionReminder /><Account key={user.id} /></>
 }
 
 export default function AuthApp() {

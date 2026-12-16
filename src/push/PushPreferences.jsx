@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button, Shell } from '../auth/ui'
 import Link from '../components/Link'
+import { usePushPermission } from './permission'
 import { pushAction, pushConfig, webPushSupported } from './api'
 
 export default function PushPreferences({ canEnable }) {
+  const permission = usePushPermission()
   const [state, setState] = useState({ loading: true })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -36,8 +38,8 @@ export default function PushPreferences({ canEnable }) {
     setNotice('')
     let subscription = state.subscription
     try {
-      const permission = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission
-      if (permission !== 'granted') { setNotice('Notifications were not enabled. You can change permissions in your browser settings.'); return }
+      const choice = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission
+      if (choice !== 'granted') { setNotice('Notifications were not enabled. You can change permissions in your browser settings.'); return }
       if (!subscription) {
         const key = Uint8Array.from(atob(state.config.publicKey.replace(/-/g, '+').replace(/_/g, '/')), (character) => character.charCodeAt(0))
         subscription = await state.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
@@ -83,8 +85,9 @@ export default function PushPreferences({ canEnable }) {
         {state.failed && <p>Couldn’t load browser notifications. Refresh the page. You can still use your browser settings to turn notifications off.</p>}
         {state.config && !state.config.enabled && <p>Browser notifications aren’t available to enable yet.</p>}
         {!canEnable && <p className="text-sm"><Link className="font-semibold underline" href="/account">Review account policies to turn on alerts</Link>. You can still turn them off.</p>}
-        {canEnable && state.config?.enabled && !state.active && <Button busy={busy} onClick={enable}>Turn on browser notifications</Button>}
-        {state.active && <p>Browser notifications are on for this device.</p>}
+        {state.supported && permission === 'denied' && <p role="status">Notifications are blocked. On Android Chrome, open Site controls → Permissions → Notifications and allow Arnite, then return here.</p>}
+        {canEnable && state.config?.enabled && !state.active && permission !== 'denied' && <Button busy={busy} onClick={enable}>Turn on browser notifications</Button>}
+        {state.active && permission === 'granted' && <p>Browser notifications are on for this device.</p>}
         {state.subscription && <Button variant="secondary" busy={busy} onClick={disable}>Turn off browser notifications</Button>}
         <Link className="inline-block font-semibold underline" href="/account">Back to your account</Link>
       </div>

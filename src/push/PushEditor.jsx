@@ -51,6 +51,7 @@ export default function PushEditor() {
       <div className="space-y-4">
         <Link className="font-semibold underline" href="/admin">Back to admin</Link>
         <Alert>{error}</Alert>
+        <p className="text-sm">Limit: one broadcast every five minutes, to up to 64 opted-in browsers. Each account can register up to four browsers.</p>
         {!config?.enabled && <p role="status">{config ? 'Browser push isn’t configured; sending is disabled.' : 'Checking sender configuration…'}</p>}
         <form className="space-y-4" onSubmit={send}>
           <label className="block text-sm font-semibold">Notification type
