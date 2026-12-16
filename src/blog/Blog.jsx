@@ -91,7 +91,7 @@ export default function Blog({ id }) {
           </select>
         </label>
       </div>
-      <p role="status" className="mb-4 text-sm">{visiblePosts.length} of {state.posts?.length || 0} loaded posts</p>
+      <p aria-live="polite" aria-atomic="true" className="mb-4 text-sm">{visiblePosts.length} of {state.posts?.length || 0} loaded posts</p>
       {!state.posts?.length ? <p>No posts have been published yet.</p> : !visiblePosts.length && <p>No matching posts. <button type="button" className="underline" onClick={() => setSearch('')}>Clear search</button></p>}
       <div className="grid gap-5 sm:grid-cols-2">
         {visiblePosts.map((post) => (
