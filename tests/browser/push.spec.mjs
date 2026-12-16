@@ -34,6 +34,7 @@ async function openFixture(page, { role = 'commenter', enabled = true, acknowled
   await page.route('https://arnite-test.example/**', (route) => {
     const req = route.request()
     const path = new URL(req.url()).pathname
+    if (path.endsWith('/arnite_owner_notification_activity')) return route.fulfill({ json: [] })
     if (path.endsWith('/token')) return route.fulfill({ json: { user, access_token: 'test-access-token', refresh_token: 'test-refresh-token', expires_in: 3600 } })
     if (path.endsWith('/arnite_profiles')) return route.fulfill({ json: { display_name: 'Fixture', role } })
     if (path.endsWith('/arnite_account_acknowledgments')) return route.fulfill({ json: acknowledged ? [{ policy_version: '2026-12-14' }] : [] })
@@ -106,6 +107,8 @@ test('owner selects a published article and confirms a push; counts are not devi
   page.once('dialog', (dialog) => dialog.accept())
   await send.click()
   await expect(page.getByText(/Attempted 3: 1 accepted by push services/)).toBeVisible()
+  await expect(send).toBeDisabled()
+  await expect(page.getByRole('timer')).toContainText('Next send in')
   expect(actions[0]).toMatchObject({ action: 'broadcast', kind: 'post', postId: user.id })
 })
 

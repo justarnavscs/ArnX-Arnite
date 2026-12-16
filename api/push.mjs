@@ -89,6 +89,11 @@ export function pushHandler({ backend, settings, delivery } = {}) {
       const payload = composePayload(input, post)
       if (!payload) return reply(400, { error: 'Supply a short update or select a published article.' })
       const claim = await backend.rpc('arnite_claim_push_broadcast', { actor, request_id: input.requestId })
+      if (claim.error?.code === 'PT429') {
+        // The caller's own activity log provides the precise last claim time.
+        res.setHeader('Retry-After', '300')
+        return reply(429, { error: 'Broadcasts are limited to one every five minutes.', cooldown: true })
+      }
       if (claim.error) throw claim.error
       const rows = claim.data || []
       if (!Array.isArray(rows) || rows.length > 64) return reply(503, { error: 'The send was not started because the audience could not be confirmed.' })
