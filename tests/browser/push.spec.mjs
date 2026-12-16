@@ -120,3 +120,39 @@ test('withdrawing alerts does not require agreeing to newer account policies', a
   expect(actions.map((x) => x.action)).toEqual(['status', 'remove'])
   expect(await page.evaluate(() => window.permissionRequests)).toBe(0)
 })
+
+test('opening Arnite suggests browser alerts without invoking the permission prompt', async ({ page }) => {
+  await openFixture(page)
+  await page.goto('/')
+  const reminder = page.getByRole('complementary', { name: 'Arnite permissions' })
+  await expect(reminder.getByRole('link', { name: 'Browser alert settings' })).toBeVisible()
+  expect(await page.evaluate(() => window.permissionRequests)).toBe(0)
+  await reminder.getByRole('button', { name: 'Not now' }).click()
+  await page.reload()
+  await expect(reminder).toHaveCount(0)
+  expect(await page.evaluate(() => window.permissionRequests)).toBe(0)
+})
+
+test('blocking alerts leads to browser settings and never requests permission again', async ({ page }) => {
+  await openFixture(page)
+  await signIn(page)
+  await page.evaluate(() => {
+    Object.defineProperty(window.Notification, 'permission', { configurable: true, value: 'denied' })
+    window.dispatchEvent(new Event('focus'))
+  })
+  await page.getByRole('link', { name: 'Browser alert settings' }).click()
+  await expect(page.getByText(/Notifications are blocked.*Site controls/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Turn on browser notifications' })).toHaveCount(0)
+  expect(await page.evaluate(() => window.permissionRequests)).toBe(0)
+})
+
+test('a signed-in reader missing acknowledgment sees the policy reminder before an alert offer', async ({ page }) => {
+  await openFixture(page, { acknowledged: false })
+  await signIn(page)
+  await page.goto('/blog')
+  const reminder = page.getByRole('complementary', { name: 'Arnite permissions' })
+  await expect(reminder.getByRole('link', { name: 'Review account policies' })).toBeVisible()
+  await expect(reminder.getByRole('link', { name: 'Privacy & Data Collection' })).toBeVisible()
+  await expect(reminder.getByRole('link', { name: 'Browser alert settings' })).toHaveCount(0)
+  expect(await page.evaluate(() => window.permissionRequests)).toBe(0)
+})

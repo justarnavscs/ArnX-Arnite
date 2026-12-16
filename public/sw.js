@@ -52,7 +52,8 @@ self.addEventListener('push', (event) => {
   if (!target || typeof data.title !== 'string' || typeof data.body !== 'string' ||
       !data.title.trim() || data.title.length > 120 || data.body.length > 200) return
   event.waitUntil(self.registration.showNotification(data.title, {
-    body: data.body, icon: '/icons/icon-192.png', badge: '/favicon-48.png', data: { path: data.path },
+    body: data.body, icon: new URL('/icons/icon-192.png', self.location.origin).href,
+    badge: new URL('/icons/notification-badge-v1.png', self.location.origin).href, data: { path: data.path },
   }))
 })
 

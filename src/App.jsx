@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import Settings from './Settings'
 import Portfolio from './Portfolio'
+import PermissionReminder from './push/PermissionReminder'
 import { isAuthPath, usePath } from './lib/route'
 import { loadPublicContent } from './editor/public-content'
 
@@ -15,7 +16,7 @@ function PublicPortfolio() {
     })
     return () => controller.abort()
   }, [])
-  return <Portfolio content={content} />
+  return <><PermissionReminder /><Portfolio content={content} /></>
 }
 
 export default function App() {

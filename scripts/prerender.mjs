@@ -37,7 +37,7 @@ for (const file of assets) {
   const data = await fs.readFile(path.join(distDir, 'assets', file));
   hashes.set('/assets/' + file, 'sha384-' + digest(data));
 }
-const shell = new Set(['/', '/alpine.webp', '/manifest.webmanifest', '/icons/icon-192.png', '/favicon-48.png']);
+const shell = new Set(['/', '/alpine.webp', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/notification-badge-v1.png', '/favicon-48.png']);
 for (const name of ['index.html', 'auth.html', 'blog.html']) {
   const file = path.join(distDir, name);
   const source = await fs.readFile(file, 'utf8');
