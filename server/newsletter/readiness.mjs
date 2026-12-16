@@ -10,8 +10,13 @@ export async function senderStatus(env, request = fetch) {
       method: 'GET', headers: { Authorization: 'Bearer ' + key },
       signal: AbortSignal.timeout(4000), cache: 'no-store', redirect: 'error', credentials: 'omit',
     })
-    if (result.status === 401) return 'rejected'
-    if (result.status === 403) return 'restricted'
+    if ([400, 401, 403].includes(result.status)) {
+      const error = await result.json().catch(() => null)
+      if (error?.name === 'restricted_api_key' && result.status === 401) return 'send_only'
+      if (error?.name === 'suspended_api_key' || (error?.name === 'restricted_api_key' && result.status === 403)) return 'inactive'
+      if (result.status === 403) return 'restricted'
+      return 'rejected'
+    }
     if (result.status === 429) return 'limited'
     if (!result.ok) return 'unavailable'
     const list = await result.json()

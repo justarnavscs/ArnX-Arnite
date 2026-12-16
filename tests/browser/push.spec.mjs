@@ -159,3 +159,36 @@ test('a signed-in reader missing acknowledgment sees the policy reminder before 
   await expect(reminder.getByRole('link', { name: 'Browser alert settings' })).toHaveCount(0)
   expect(await page.evaluate(() => window.permissionRequests)).toBe(0)
 })
+test('on a second tab a throttled broadcast waits, preserves the form and never retries automatically', async ({ page }) => {
+  await openFixture(page, { role:'owner' })
+  let attempts = 0
+  await page.route('**/api/push', route => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    attempts++
+    return route.fulfill({ status:429, headers:{'Retry-After':'2'}, json:{ cooldown:true } })
+  })
+  await signIn(page)
+  await page.goto('/push-editor')
+  await page.getByLabel('Published article').selectOption(user.id)
+  const send = page.getByRole('button', { name:'Send browser notification' })
+  page.once('dialog', dialog => dialog.accept())
+  await send.click()
+  await expect(page.getByRole('timer')).toContainText('Next send in')
+  await expect(send).toBeDisabled()
+  await expect(send).toBeEnabled({ timeout:7000 })
+  await expect(page.getByLabel('Published article')).toHaveValue(user.id)
+  expect(attempts).toBe(1)
+})
+
+test('opening the sender during the cooldown fetches owner activity and blocks submission', async ({ page }) => {
+  const actions = await openFixture(page, { role:'owner' })
+  await page.route('https://arnite-test.example/rest/v1/rpc/arnite_owner_notification_activity**', route =>
+    route.fulfill({ json:[{ channel:'browser', at:new Date(Date.now()-30000).toISOString(), attempted:4, accepted:3 }] }))
+  await signIn(page)
+  await page.goto('/push-editor')
+  await page.getByLabel('Published article').selectOption(user.id)
+  await expect(page.getByRole('timer')).toContainText('Next send in 4:')
+  await expect(page.getByText(/3 of 4 browsers/)).toBeVisible()
+  await expect(page.getByRole('button', { name:'Send browser notification' })).toBeDisabled()
+  expect(actions).toHaveLength(0)
+})

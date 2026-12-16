@@ -21,7 +21,9 @@ function configFor(env) {
   const source = parseUrl(env.SUPABASE_URL || env.VITE_SUPABASE_URL)
   const origin = parseUrl(env.ARNITE_SITE_ORIGIN || 'https://www.arnite.me')
   const ownedSite = origin && (origin.protocol === 'https:' || (env.NODE_ENV === 'test' && origin.hostname === '127.0.0.1'))
-  const database = source?.protocol === 'https:' && !source.username && !source.password && ownedSite
+  const trustedDatabase = source?.protocol === 'https:' && source.href === source.origin + '/'
+    && (env.NODE_ENV !== 'production' || /^[a-z0-9]+\.supabase\.co$/i.test(source.host))
+  const database = trustedDatabase && !source.username && !source.password && ownedSite
     && !origin.username && !origin.password && env.SUPABASE_SECRET_KEY && env.VITE_SUPABASE_PUBLISHABLE_KEY
     && SECRET.test(env.ARNITE_NEWSLETTER_TOKEN_KEY || '')
   const sender = (env.ARNITE_MAIL_FROM || '').trim()

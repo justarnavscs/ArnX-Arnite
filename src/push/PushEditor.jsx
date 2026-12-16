@@ -110,7 +110,7 @@ export default function PushEditor() {
           <p className="font-bold tabular-nums" role="timer">Next send in {formatWait(remaining)}</p>
           <p className="text-sm">You can edit your message while you wait. Nothing will send automatically.</p>
         </div>}
-        {!result && previous?.attempted != null && <p className="text-sm">Last broadcast reached the push service for {previous.accepted ?? 0} of {previous.attempted} browsers. The current audience can change.</p>}
+        {!result && previous?.attempted != null && previous?.accepted != null && <p className="text-sm">Push services accepted the last broadcast for {previous.accepted} of {previous.attempted} browsers. The current audience can change.</p>}
         <form className="space-y-4" onSubmit={send}>
           <label className="block text-sm font-semibold">Notification type
             <select className="mt-2 w-full rounded-xl border p-3" value={kind} onChange={(event) => setKind(event.target.value)}>
