@@ -1,0 +1,9 @@
+*
+!.gitignore
+!guard.mjs
+!guard.test.mjs
+!server.mjs
+!cli.mjs
+!Caddyfile
+!arnx-guard.service
+!README.md
