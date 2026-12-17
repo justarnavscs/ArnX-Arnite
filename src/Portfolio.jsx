@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { Spotlight } from './components/Spotlight';
 import { Mark } from './components/Mark';
+import { StartupIntro } from './components/StartupIntro';
 import { homeFields, resolveField } from './editor/fields';
 
 const socialFields = [{"name":"social-profile-label-linkedin","href":"social-profile-destination-linkedin","shortLabel":"social-profile-label-linkedin"},{"name":"social-profile-label-github","href":"social-profile-destination-github","shortLabel":"social-profile-label-github"},{"name":"social-profile-label-x","href":"social-profile-destination-x","shortLabel":"social-profile-label-x"},{"name":"social-profile-label-instagram-studio-arnet","href":"social-profile-destination-instagram-studio-arne","shortLabel":"compact-social-label-instagram-studio-arnet"},{"name":"social-profile-label-instagram-personal","href":"social-profile-destination-instagram-personal","shortLabel":"compact-social-label-instagram-personal"}];
@@ -49,6 +50,7 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
   ];
   return (
     <div className={'studio ' + (preview ? 'preview' : '')} onClickCapture={preview ? handleEditClick : undefined}>
+      {!preview && <StartupIntro />}
       <a className="skip-link" href="#home">Skip to content</a>
       <header className="topbar frost" onKeyDown={e => { if (e.key === 'Escape') setMenuOpen(false) }}>
         <a href="#home" className="wordmark" onClick={() => setMenuOpen(false)}>
