@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { ArrowLeft, ArrowUpRight, Bell, Check, ChevronRight, Download, Laptop, RotateCcw, ShieldCheck, Smartphone, UserRound, Wifi, WifiOff, type LucideIcon } from 'lucide-react'
 import { defaults, readPreferences, savePreferences, type Preferences } from './preferences'
 import { canPrompt, promptInstall } from './install'
+import { isAndroidApp } from './lib/android.js'
 import { Mark } from './components/Mark'
 
 const options: [keyof Preferences, string, string][] = [
@@ -35,6 +36,12 @@ function Install() {
       setNotice(result === 'accepted' ? 'Installation requested.' : 'You can install later from your browser menu.')
     } catch { setNotice('Use the browser menu to install instead.') }
   }
+  if (isAndroidApp) return <section>
+      <h2><Smartphone/> Arnite for Android</h2>
+      <p className="inline-status"><Check/> Installed on this device</p>
+      <p>The portfolio and appearance settings are included in this app. New app builds are available from the Arnite website.</p>
+      <a className="solid-btn" href="https://www.arnite.me/install">Check for updates <ArrowUpRight size={16}/></a>
+    </section>
   return <>
     <section>
       <h2><Smartphone/> Android app</h2>
@@ -98,16 +105,18 @@ export default function Settings({ install }: { install:boolean }) {
         <p role="status">{notice}</p>
       </section>
       <section><h2>Account &amp; privacy</h2>
-        <label className="setting-row">
+        {!isAndroidApp && <label className="setting-row">
           <span>Allow Google ads<small>Off by default. Google may receive browser data and use cookies on future homepage visits. <a className="underline" href="/privacy">Privacy details</a></small></span>
           <input type="checkbox" role="switch" aria-label="Allow Google ads" checked={prefs.ads}
             onChange={event => change({ ...prefs, ads:event.target.checked })}/>
-        </label>
-        <Row Icon={UserRound} label="Your account" href="/account"/>
-        <Row Icon={Bell} label="Browser notifications" href="/browser-notifications"/>
+        </label>}
+        <Row Icon={UserRound} label={isAndroidApp ? 'Your account (web browser)' : 'Your account'} href="/account"/>
+        <Row Icon={Bell} label={isAndroidApp ? 'Browser notifications (web browser)' : 'Browser notifications'} href="/browser-notifications"/>
         <Row Icon={ShieldCheck} label="Privacy & data collection" href="/privacy"/>
       </section>
-      <section><h2>Updates</h2><p>After the first successful online visit, the installed web app can open the public portfolio offline. Sign-in, blog posts and live edits need a connection.</p>
+      <section><h2>Updates</h2><p>{isAndroidApp
+        ? 'The included portfolio opens offline, even on first launch. Live edits and the blog need a connection. Sign-in and browser alerts use your browser.'
+        : 'After the first successful online visit, the installed web app can open the public portfolio offline. Sign-in, blog posts and live edits need a connection.'}</p>
         <button className="solid-btn" onClick={refresh} disabled={!online || updating}>{updating ? 'Refreshing…' : 'Refresh portfolio'}<ArrowUpRight size={17}/></button>
       </section>
     </>}

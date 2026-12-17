@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { isAndroidApp } from '../lib/android'
 import Link from '../components/Link'
 import { authResult, supabase } from '../lib/supabase'
 import { useAuth } from '../auth/authContext'
@@ -79,7 +80,9 @@ export default function Blog({ id }) {
     <Shell title="Blog" wide>
       {acknowledged && editors.includes(role) && <Link className="mb-5 inline-block font-semibold underline" href="/editor">Open blog editor</Link>}
       {acknowledged && role === 'owner' && <Link className="mb-5 ml-4 inline-block font-semibold underline" href="/newsletter-admin">Email campaigns</Link>}
-      <NewsletterSignup />
+      {isAndroidApp
+        ? <p className="mb-5"><a className="font-semibold underline" href="https://www.arnite.me/blog">Open the website to sign in or manage updates</a></p>
+        : <NewsletterSignup />}
       {!state.posts?.length && <p>No posts have been published yet.</p>}
       <div className="grid gap-5 sm:grid-cols-2">
         {state.posts?.map((post) => (
