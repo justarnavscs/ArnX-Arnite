@@ -4,7 +4,7 @@ const email = 'test-member@example.com'
 const password = 'Test-password-123!'
 const id = '58309e3f-58ea-49b0-9df5-cc7ff75c6211'
 
-async function mockSupabase(page, { accepted = true } = {}) {
+async function mockSupabase(page, { accepted = true, existing = false } = {}) {
   let name = 'Test Member'
   let confirmed = false
   const user = { id, email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} }
@@ -16,6 +16,9 @@ async function mockSupabase(page, { accepted = true } = {}) {
     const body = request.postDataJSON()
     calls.push({ pathname, method: request.method(), body, redirect: searchParams.get('redirect_to') })
 
+    if (existing && pathname.endsWith('/signup')) {
+      return route.fulfill({ status: 422, json: { error_code: 'user_already_exists', msg: 'User already registered' } })
+    }
     if (pathname.endsWith('/signup') || pathname.endsWith('/user')) return route.fulfill({ json: { user } })
     if (pathname.endsWith('/verify')) { confirmed = true; return route.fulfill({ json: session }) }
     if (pathname.endsWith('/recover') || pathname.endsWith('/logout') || pathname.endsWith('/resend')) return route.fulfill({ json: {} })
@@ -50,10 +53,11 @@ test('sign in, edit a profile, preserve the session and restrict the admin UI', 
   await page.goto('/signin')
   await page.getByLabel('Email', { exact: true }).fill(email)
   await page.getByLabel('Password', { exact: true }).fill('incorrect')
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('button', { name: 'Log in', exact: true }).click()
   await expect(page.getByRole('alert')).toHaveText('Incorrect email or password.')
+  await expect(page.getByText(/Last used on this browser/)).toHaveCount(0)
   await page.getByLabel('Password', { exact: true }).fill(password)
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('button', { name: 'Log in', exact: true }).click()
   await expect(page).toHaveURL(/\/account$/)
   await page.getByLabel('Display name').fill('Updated Member')
   await page.getByRole('button', { name: 'Save profile' }).click()
@@ -65,6 +69,10 @@ test('sign in, edit a profile, preserve the session and restrict the admin UI', 
   await page.getByRole('link', { name: 'Back to your account' }).click()
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page).toHaveURL(/\/signin$/)
+  await expect(page.getByText('Last used on this browser: Email and password')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Last used on this browser: Email and password')).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('arnite.last-sign-in.v1'))).toBe('email')
 })
 
 test('signup and password recovery send PKCE requests and process the callback', async ({ page }) => {
@@ -107,7 +115,7 @@ test('mobile visitors can reach sign-in from the portfolio', async ({ page }) =>
   await expect(page.getByRole('heading', { name: /Arnav Agarwal/ }).first()).toBeVisible()
   await page.getByRole('button', { name: 'Open navigation' }).click()
   await page.getByRole('link', { name: 'Sign in' }).click()
-  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Log in', exact: true })).toBeVisible()
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow')
 })
 
@@ -179,7 +187,7 @@ test('existing users review account policies on mobile, with a scoped persistent
   await expect(notice.getByRole('link', { name: 'Privacy & Data Collection' })).toHaveAttribute('href', '/privacy')
   await page.getByLabel('Email', { exact: true }).fill(email)
   await page.getByLabel('Password', { exact: true }).fill(password)
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('button', { name: 'Log in', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Review the account policies' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Agree and continue' })).toBeDisabled()
   await expect(page.getByLabel('Display name')).toHaveCount(0)
@@ -224,4 +232,45 @@ test('privacy and terms are readable as public documents without a session or Ja
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await expect(page.locator('script')).toHaveCount(0)
   await page.close()
+})
+
+test('mobile login and signup modes are distinct and duplicate signup gives the same recovery choices', async ({ page, context }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await mockSupabase(page, { existing: true })
+  await page.goto('/signin')
+  const modes = page.getByRole('navigation', { name: 'Account options' })
+  await expect(modes.getByRole('link', { name: 'Log in' })).toHaveAttribute('aria-current', 'page')
+  await modes.getByRole('link', { name: 'Create account' }).click()
+  await expect(page).toHaveURL(/\/signup$/)
+  await expect(modes.getByRole('link', { name: 'Create account' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByText(/Already have an Arnite account\?/)).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+
+  async function register(p) {
+    await p.getByLabel('Name', { exact: true }).fill('Test Member')
+    await p.getByLabel('Email', { exact: true }).fill(email)
+    await p.getByLabel('Password (12+ characters)').fill(password)
+    await p.getByLabel('Confirm password').fill(password)
+    await p.getByRole('checkbox', { name: /I agree to the Terms of Use/ }).check()
+    await p.getByRole('button', { name: 'Create account' }).click()
+    await expect(p.getByRole('heading', { name: 'Verify your email', exact: true })).toBeVisible()
+  }
+
+  const fresh = await context.newPage()
+  try {
+    await mockSupabase(fresh)
+    await fresh.goto('/signup')
+    await register(fresh)
+    await register(page)
+    await expect(page.getByRole('status')).toHaveText(await fresh.getByRole('status').innerText())
+    await expect(page.getByText(/Already verified your email/)).toBeVisible()
+    await expect(page.getByRole('link', { name: 'reset your password' })).toHaveAttribute('href', '/forgot')
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    await expect(page.getByText(/User already registered/i)).toHaveCount(0)
+    await page.getByRole('link', { name: 'Log in', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Log in', exact: true })).toBeVisible()
+    await expect(page.getByText(/Last used on this browser/)).toHaveCount(0)
+  } finally {
+    await fresh.close()
+  }
 })

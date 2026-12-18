@@ -3,7 +3,8 @@ import Link from '../components/Link'
 import { authResult, authUrl, exchangeCallback, supabase } from '../lib/supabase'
 import { navigate } from '../lib/route'
 import { useAuth } from './authContext'
-import { authMessage } from './errors'
+import { authMessage, isExistingSignup } from './errors'
+import { readLastSignInMethod, rememberSignInMethod, SIGN_IN_METHOD_LABELS } from '../lib/sign-in-history.js'
 import { Alert, Button, Field, Shell } from './ui'
 import { AddPasskey, SignInMethods } from './AuthMethods'
 import PasswordHelp from './PasswordHelp'
@@ -12,6 +13,27 @@ import VerifyEmail from './VerifyEmail'
 import { passwordProblem } from './passwords'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+function AccountModes({ registration = false }) {
+  const [lastUsed] = useState(readLastSignInMethod)
+  const options = [
+    { path: '/signin', label: 'Log in', current: !registration },
+    { path: '/signup', label: 'Create account', current: registration },
+  ]
+  return (
+    <div className="mb-6 space-y-3">
+      <nav aria-label="Account options" className="grid grid-cols-2 gap-1 rounded-2xl border border-black/10 bg-white/60 p-1">
+        {options.map(({ path, label, current }) => (
+          <Link key={path} href={path} aria-current={current ? 'page' : undefined}
+            className={`flex min-h-11 items-center justify-center rounded-xl px-2 py-2 text-center text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#806342] ${current ? 'bg-[#252421] text-white' : 'text-[#4a433a] hover:bg-black/5'}`}>
+            {label}
+          </Link>
+        ))}
+      </nav>
+      {lastUsed && <p className="text-sm text-[#68645e]">Last used on this browser: <strong>{SIGN_IN_METHOD_LABELS[lastUsed]}</strong></p>}
+    </div>
+  )
+}
+
 export function SignIn() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -21,10 +43,13 @@ export function SignIn() {
 
   async function submit(event) {
     event.preventDefault()
+    if (!EMAIL_RE.test(email.trim())) return setError('Enter a valid email address.')
+    if (!password) return setError('Enter your password.')
     setError('')
     setBusy(true)
     try {
-      authResult(await supabase.auth.signInWithPassword({ email: email.trim(), password }))
+      const data = authResult(await supabase.auth.signInWithPassword({ email: email.trim(), password }))
+      rememberSignInMethod('email', data?.session)
     } catch (err) {
       setError(authMessage(err))
     } finally {
@@ -33,18 +58,18 @@ export function SignIn() {
   }
 
   return (
-    <Shell title="Sign in" subtitle="Welcome back.">
+    <Shell title="Log in" subtitle="Welcome back to Arnite.">
+      <AccountModes />
       <p className="mb-5 text-sm leading-6">We use your sign-in details to verify identity, keep you signed in and protect your account. Read the <PolicyLinks separate /> notices before continuing.</p>
       <form onSubmit={submit} className="space-y-5" noValidate>
         <Alert>{error || (callbackFailed && 'This link couldn’t be opened. Verify your email below or try signing in.')}</Alert>
         <Field label="Email" id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         <Field label="Password" id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-        <Button type="submit" busy={busy}>Sign in</Button>
+        <Button type="submit" busy={busy}>Log in</Button>
       </form>
       <p className="mt-4 text-sm"><Link href="/verify" className="font-semibold text-[#806342] underline">Verify your email</Link></p>
       <SignInMethods />
       <p className="mt-4 text-sm"><Link href="/forgot" className="font-semibold text-[#806342] underline">Forgot your password?</Link></p>
-      <p className="mt-8 text-sm text-[#68645e]">New here? <Link href="/signup" className="font-semibold text-[#806342] underline">Create an account</Link></p>
     </Shell>
   )
 }
@@ -74,14 +99,17 @@ export function SignUp() {
     setError('')
     setBusy(true)
     try {
-      authResult(await supabase.auth.signUp({
+      const data = authResult(await supabase.auth.signUp({
         email: form.email.trim(),
         password: form.password,
         options: { data: { display_name: form.name.trim() }, emailRedirectTo: authUrl('/signin') },
       }))
+      rememberSignInMethod('email', data?.session)
       setSent(true)
     } catch (err) {
-      setError(authMessage(err))
+      // Match normal signup: an unauthenticated visitor must not learn whether an email is registered.
+      if (isExistingSignup(err)) setSent(true)
+      else setError(authMessage(err))
     } finally {
       setBusy(false)
     }
@@ -90,7 +118,9 @@ export function SignUp() {
   if (sent) return <VerifyEmail initialEmail={form.email.trim()} />
 
   return (
-    <Shell title="Create account" subtitle="You’ll confirm your email address before your account is activated.">
+    <Shell title="Create account" subtitle="New to Arnite? Register with email or an available provider.">
+      <AccountModes registration />
+      <p className="mb-5 text-sm leading-6">Already have an Arnite account? Choose Log in above or <Link href="/forgot" className="font-semibold text-[#806342] underline">reset your password</Link>. Creating another account won’t resend a code to a verified address.</p>
       <form onSubmit={submit} className="space-y-5" noValidate>
         <Alert>{error}</Alert>
         <Field label="Name" id="name" autoComplete="name" maxLength={60} required value={form.name} onChange={set('name')} />
@@ -104,7 +134,6 @@ export function SignUp() {
       </form>
       <p className="mt-6 text-sm">To use a provider, review and accept the policies above. You can leave the email and password fields empty.</p>
       <SignInMethods registration consent={checked && !busy} />
-      <p className="mt-8 text-sm text-[#68645e]">Already have an account? <Link href="/signin" className="font-semibold text-[#806342] underline">Sign in</Link></p>
     </Shell>
   )
 }
@@ -145,7 +174,7 @@ export function Forgot() {
           <Button type="submit" busy={busy}>Send reset link</Button>
         </form>
       )}
-      <p className="mt-8 text-sm"><Link href="/signin" className="font-semibold text-[#806342] underline">Back to sign in</Link></p>
+      <p className="mt-8 text-sm"><Link href="/signin" className="font-semibold text-[#806342] underline">Back to log in</Link></p>
     </Shell>
   )
 }
