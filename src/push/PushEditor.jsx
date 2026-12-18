@@ -37,7 +37,7 @@ export default function PushEditor() {
       const result = await supabase.rpc('arnite_owner_notification_activity').abortSignal(AbortSignal.timeout(5000))
       return recentBroadcast(authResult(result))
     } catch { return null }
-  }, [isOwner]
+  }, [isOwner])
 
   useEffect(() => {
     let active = true
