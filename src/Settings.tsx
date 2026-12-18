@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { ArrowLeft, ArrowUpRight, Bell, Check, ChevronRight, Download, Laptop, RotateCcw, ShieldCheck, Smartphone, UserRound, Wifi, WifiOff, type LucideIcon } from 'lucide-react'
 import { defaults, readPreferences, savePreferences, type Preferences } from './preferences'
+import { supportsTouchVibration } from './touch-feedback'
 import { canPrompt, promptInstall } from './install'
 import { Mark } from './components/Mark'
 
@@ -97,8 +98,15 @@ export default function Settings({ install }: { install:boolean }) {
           <input type="checkbox" role="switch" checked={prefs[key]} aria-label={label}
             onChange={event => change({ ...prefs, [key]:event.target.checked })}/>
         </label>)}
-        <button onClick={() => change({...defaults, ads:prefs.ads})} className="reset"><RotateCcw size={16}/> Reset appearance</button>
+        <button onClick={() => change({...defaults, ads:prefs.ads, haptics:prefs.haptics})} className="reset"><RotateCcw size={16}/> Reset appearance</button>
         <p role="status">{notice}</p>
+      </section>
+      <section><h2>Touch feedback</h2>
+        {supportsTouchVibration() ? <label className="setting-row">
+          <span>Vibration feedback<small>Give supported touch controls a short pulse. Off by default.</small></span>
+          <input type="checkbox" role="switch" aria-label="Vibration feedback" checked={prefs.haptics}
+            onChange={event => change({ ...prefs, haptics:event.target.checked })}/>
+        </label> : <p>This browser doesn’t offer touch vibration. Visual feedback is still available.</p>}
       </section>
       <section><h2>Account &amp; privacy</h2>
         <label className="setting-row">
