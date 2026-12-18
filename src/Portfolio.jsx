@@ -179,6 +179,7 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
                 <p className="text-xs font-bold uppercase tracking-[.18em] text-[#806342]">{text("featured-repository")}</p>
                 <h3 id="shopx-title" className="mt-3 text-2xl font-black sm:text-3xl">{text("shopx-trp")}</h3>
                 <p className="mt-3 text-sm leading-7 text-[#68645e]">{text("open-source-retail-billing-inventory-and-bookkee")}</p>
+                <a href="/videos/shopx-trp.html" className="mt-1 inline-flex min-h-11 items-center rounded-md text-sm font-bold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#806342]">Watch the offline checkout demo</a>
               </div>
               <div className="flex w-full flex-wrap gap-2 md:w-auto md:shrink-0 md:flex-col">
                 <a href={value("https-shopx-trp-vercel-app")} className="inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-full bg-[#252421] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#6d5438] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#806342] sm:px-6">{text("open-solo-web-app")}{" "}<ArrowUpRight aria-hidden="true" size={16} className="shrink-0" /></a>

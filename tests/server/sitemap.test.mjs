@@ -85,3 +85,13 @@ test('only published, unsigned public raster covers enter the image sitemap', ()
   assert.doesNotMatch(xml, /private-article|untrusted|not-public|not-raster/)
   assert.doesNotMatch(xml, new RegExp(draftId, 'u'))
 })
+
+test('video discovery metadata is attached to its own canonical watch page', () => {
+  const xml = sitemapDocument([])
+  assert.match(xml, /xmlns:video="http:\/\/www\.google\.com\/schemas\/sitemap-video\/1\.1"/)
+  assert.match(xml, /<url><loc>https:\/\/www\.arnite\.me\/videos\/shopx-trp\.html<\/loc><video:video>/)
+  assert.match(xml, /<video:duration>35<\/video:duration>/)
+  assert.equal(xml.match(/<video:video>/g).length,1)
+  assert.match(xml, /<loc>https:\/\/www\.arnite\.me\/guides\/shopx-offline-checkout\.html<\/loc>/)
+  assert.doesNotMatch(xml, /<video:publication_date>/)
+})

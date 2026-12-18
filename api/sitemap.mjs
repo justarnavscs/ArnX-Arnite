@@ -1,7 +1,14 @@
 import { crawlableCoverPath, escapeMarkup } from '../src/lib/published-media.mjs'
 
 const origin = 'https://www.arnite.me'
-const permanentPaths = ['/', '/blog', '/projects/jarvis.html']
+const watchPath = '/videos/shopx-trp.html'
+const permanentPaths = ['/', '/blog', '/projects/jarvis.html', watchPath, '/guides/shopx-offline-checkout.html']
+const videoSitemap = '<video:video>' +
+  '<video:thumbnail_loc>' + origin + '/videos/shopx-trp-solo-thumbnail.jpg</video:thumbnail_loc>' +
+  '<video:title>ShopX TRP Solo: Offline Checkout Demo</video:title>' +
+  '<video:description>A 35-second sample-data demo of an offline ₹210 checkout, receipt and stock update.</video:description>' +
+  '<video:content_loc>' + origin + '/videos/shopx-trp-solo-offline-demo.mp4</video:content_loc>' +
+  '<video:duration>35</video:duration></video:video>'
 const postId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 
 export function sitemapDocument(posts, storageOrigin) {
@@ -15,9 +22,10 @@ export function sitemapDocument(posts, storageOrigin) {
     if (!paths.has(path) || (!paths.get(path) && cover)) paths.set(path, cover)
   }
   return '<?xml version="1.0" encoding="UTF-8"?>\n' +
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n' +
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">\n' +
     [...paths].map(([path, cover]) => '  <url><loc>' + origin + path + '</loc>' +
-      (cover ? '<image:image><image:loc>' + escapeMarkup(cover) + '</image:loc></image:image>' : '') + '</url>').join('\n') +
+      (cover ? '<image:image><image:loc>' + escapeMarkup(cover) + '</image:loc></image:image>' : '') +
+      (path === watchPath ? videoSitemap : '') + '</url>').join('\n') +
     '\n</urlset>\n'
 }
 
