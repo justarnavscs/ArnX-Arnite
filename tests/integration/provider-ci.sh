@@ -16,43 +16,26 @@ mkdir -p "$work"
 overrides="$(pwd)/tests/integration/provider-config.toml"
 (cd "$work" && "$cli" init >"$tmp/init.log" 2>&1) || { echo 'Could not initialize local provider defaults.'; exit 1; }
 cp -R supabase/migrations "$work/supabase/"
-python3 - "$work/supabase/config.toml" "$overrides" <<'PATCH_CONFIG'
+python3 - "$work/supabase/config.jsonc" "$overrides" <<'PATCH_CONFIG'
 import json, pathlib, re, sys, tomllib
 p = pathlib.Path(sys.argv[1])
-defaults = p.read_text()
+text = p.read_text()
+# Preserve strings such as http://... while stripping generated JSONC comments.
+quoted = r'"(?:\\.|[^"\\])*"'
+comments = re.compile(quoted + r'|//[^\r\n]*|/\*.*?\*/', re.S)
+clean = comments.sub(lambda m: m.group(0) if m.group(0).startswith('"') else '', text)
+trailing = re.compile(quoted + r'|,\s*(?=[}\]])')
+clean = trailing.sub(lambda m: m.group(0) if m.group(0).startswith('"') else '', clean)
+defaults = json.loads(clean)
 overrides = tomllib.loads(pathlib.Path(sys.argv[2]).read_text())
-def sections(node, prefix=""):
-    plain = {}
-    for key, value in node.items():
-        if isinstance(value, dict):
-            yield from sections(value, ".".join(filter(None, (prefix, key))))
+def merge(target, patch):
+    for key, value in patch.items():
+        if isinstance(value, dict) and isinstance(target.get(key), dict):
+            merge(target[key], value)
         else:
-            plain[key] = value
-    if plain:
-        yield prefix, plain
-for section, options in sections(overrides):
-    headers = list(re.finditer(r"(?m)^\s*\[([\w.]+)\]\s*$", defaults))
-    if section:
-        target = next((match for match in headers if match.group(1) == section), None)
-        if not target:
-            defaults = defaults.rstrip() + "\n\n[" + section + "]\n"
-            target = list(re.finditer(r"(?m)^\s*\[([\w.]+)\]\s*$", defaults))[-1]
-            headers = [*headers, target]
-        start = target.end()
-        end = next((h.start() for h in headers if h.start() > target.start()), len(defaults))
-    else:
-        start, end = 0, (headers[0].start() if headers else len(defaults))
-    body = defaults[start:end]
-    for key, value in options.items():
-        row = key + " = " + json.dumps(value)
-        pattern = rf"(?m)^{re.escape(key)}\s*=.*$"
-        if re.search(pattern, body):
-            body = re.sub(pattern, lambda _: row, body, count=1)
-        else:
-            body = body.rstrip() + "\n" + row + "\n"
-    defaults = defaults[:start] + body + "\n" + defaults[end:]
-tomllib.loads(defaults)
-p.write_text(defaults)
+            target[key] = value
+merge(defaults, overrides)
+p.write_text(json.dumps(defaults, indent=2) + "\n")
 PATCH_CONFIG
 node --input-type=module - "$work/supabase/provider-signing-keys.json" <<'KEYGEN'
 import { generateKeyPairSync, randomUUID } from 'node:crypto'
