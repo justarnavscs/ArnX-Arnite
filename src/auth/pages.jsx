@@ -9,6 +9,7 @@ import { Alert, Button, Field, Shell } from './ui'
 import { AddPasskey, SignInMethods } from './AuthMethods'
 import PasswordHelp from './PasswordHelp'
 import OwnerAuthenticator from './OwnerAuthenticator'
+import AdminHoldButton from './AdminHoldButton'
 import { StaffIdleSettings } from './StaffIdleSession'
 import { isIdleStaffRole } from './staff-idle.js'
 import { PolicyCheck, PolicyLinks } from './PolicyLinks'
@@ -308,7 +309,7 @@ export function Account() {
         <Link href="/browser-notifications" className="inline-flex min-h-11 items-center font-semibold underline">Browser notifications</Link>
       </div>
       <div className="mt-6 space-y-4">
-        {staff && <Link href="/admin" className="inline-flex w-full items-center justify-center rounded-full bg-[#252421] px-6 py-3.5 text-sm font-bold text-white transition hover:bg-[#98764e]">Open admin panel</Link>}
+        {staff && <AdminHoldButton />}
         <AddPasskey />
         {isIdleStaffRole(role) && <StaffIdleSettings />}
         {role === 'owner' && <OwnerAuthenticator key={user.id} userId={user.id} />}
