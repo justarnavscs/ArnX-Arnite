@@ -26,6 +26,7 @@ a:focus-visible,button:focus-visible,summary:focus-visible {outline:3px solid #2
 .desk-nav a:hover,.desk-sign:hover {text-decoration:underline;text-underline-offset:6px}
 .circle,.slide-controls button,.tile {justify-content:center;border-radius:50%;width:44px;height:44px}
 .circle:hover,.slide-controls button:hover,.hero-secondary:hover {background-color:#ffffff40}
+.profile-shortcut {flex:none;background-color:#ffffff20;}
 .install-button,.actions a,.solid-btn {gap:9px;padding:0 21px;min-height:46px;border-radius:50px;font-size:.94rem;font-weight:750;justify-content:center}
 .install-button,.hero-primary {background:white;color:#112d48;box-shadow:0 4px 14px #0927491c}
 .install-button:hover,.hero-primary:hover {background:#e3f4ff;transform:translateY(-2px)}
@@ -117,6 +118,11 @@ a:focus-visible,button:focus-visible,summary:focus-visible {outline:3px solid #2
   .phone-nav {position:absolute;display:grid;grid-template-columns:1fr 1fr;gap:4px;top:calc(100% + 10px);right:0;max-height:70vh;overflow:auto;border-radius:25px;padding:16px;width:min(100%,410px);background-color:#0a2949f5}
   .phone-nav a {padding:12px 10px}
   .phone-nav a:hover {background:#ffffff26;border-radius:16px}
+}
+@media(max-width:420px) {
+  .topbar--signed-in .toolbar-settings {display:none}
+  .topbar--signed-in .wordmark {min-width:0}
+  .topbar--signed-in .wordmark span {overflow:hidden;text-overflow:ellipsis}
 }
 @media(max-width:750px) {
   .scene {width:89%;padding-top:120px}
