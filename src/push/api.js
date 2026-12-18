@@ -22,6 +22,9 @@ export async function pushAction(action, payload = {}) {
       cooldown: value?.cooldown === true,
     })
   }
+  if (response.status === 428 && value?.stepUpRequired === true) {
+    throw Object.assign(new Error('Verify with your authenticator before sending.'), { stepUpRequired: true })
+  }
   if (!response.ok || !value) throw new Error(value?.error || 'The server did not confirm the change.')
   return value
 }
