@@ -22,7 +22,11 @@ test('public watch page uses exact synthetic assets, native controls, canonical 
   const meta = JSON.parse(html.split('application/ld+json">')[1].split('</script>')[0])
   assert.equal(meta['@type'],'VideoObject')
   assert.equal(meta.duration,'PT35S')
-  assert.equal(meta.uploadDate,undefined)
+  assert.equal(meta.uploadDate, '2026-12-18')
+  const printable = 'public/guides/shopx-trp-solo-offline-checkout-guide.pdf'
+  assert.equal((await read(printable)).subarray(0,5).toString('ascii'), '%PDF-')
+  const printableLink = 'href="/guides/shopx-trp-solo-offline-checkout-guide.pdf"'
+  assert.ok(html.includes(printableLink) && guide.includes(printableLink))
   assert.ok(home.includes('href="/videos/shopx-trp.html"'))
   assert.ok(html.includes('href="/guides/shopx-offline-checkout.html"'))
   assert.ok(guide.includes('href="/videos/shopx-trp.html"'))
