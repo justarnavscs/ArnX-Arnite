@@ -59,7 +59,7 @@ test('desktop drag tracks its grab offset; mid-flight grab reverses without jump
   await expect(page).toHaveURL(/#shopx-trp$/)
 })
 
-test('touch cancels safely; vertical movement scrolls the page while a horizontal drag changes card', async ({ browser, baseURL }) => {
+test('touch cancels safely and vertical movement scrolls the page', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   try {
     const page = await context.newPage()
@@ -84,11 +84,26 @@ test('touch cancels safely; vertical movement scrolls the page while a horizonta
     await touch('touchEnd')
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(startY + 30)
     await expect(active(region)).toHaveAttribute('href', '#shopx-trp')
-    await viewport.scrollIntoViewIfNeeded()
-    ;({ x, y, width } = await point())
-    await touch('touchStart', x, y)
-    for (const ratio of [.12, .34, .62]) await touch('touchMove', x - width * ratio, y)
-    await touch('touchEnd')
+    expect(new URL(page.url()).hash).toBe('')
+  } finally { await context.close() }
+})
+
+// Use a fresh touch page: immediately touching a flinging document is allowed
+// to stop native momentum first, rather than starting a carousel gesture.
+test('a horizontal touch drag changes card without activating the link', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  try {
+    const page = await context.newPage()
+    const { region, box } = await feature(page)
+    const cdp = await context.newCDPSession(page)
+    const x = box.x + box.width * .84
+    const y = box.y + box.height * .56
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    for (const ratio of [.12, .34, .62]) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - box.width * ratio, y }] })
+    }
+    await expect.poll(() => presented(region)).toBeGreaterThan(.5)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await expect(region.getByRole('status')).toContainText('2 of 3')
     expect(new URL(page.url()).hash).toBe('')
   } finally { await context.close() }
