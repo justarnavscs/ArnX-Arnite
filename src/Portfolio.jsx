@@ -7,6 +7,7 @@ import {
 import { Spotlight } from './components/Spotlight';
 import { Mark } from './components/Mark';
 import { StartupIntro } from './components/StartupIntro';
+import { useHomepageAccount } from './auth/useHomepageAccount';
 import { homeFields, resolveField } from './editor/fields';
 
 const socialFields = [{"name":"social-profile-label-linkedin","href":"social-profile-destination-linkedin","shortLabel":"social-profile-label-linkedin"},{"name":"social-profile-label-github","href":"social-profile-destination-github","shortLabel":"social-profile-label-github"},{"name":"social-profile-label-x","href":"social-profile-destination-x","shortLabel":"social-profile-label-x"},{"name":"social-profile-label-instagram-studio-arnet","href":"social-profile-destination-instagram-studio-arne","shortLabel":"compact-social-label-instagram-studio-arnet"},{"name":"social-profile-label-instagram-personal","href":"social-profile-destination-instagram-personal","shortLabel":"compact-social-label-instagram-personal"}];
@@ -44,6 +45,7 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
     }
   }
   const [menuOpen, setMenuOpen] = useState(false);
+  const signedIn = useHomepageAccount(!preview && !editing);
 
   const links = [
     ['home','#home'], ['about-me','#about'], ['projects','#projects'], ['writing','#writing'], ['blog','/blog'], ['connect','#contact']
@@ -52,7 +54,7 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
     <div className={'studio ' + (preview ? 'preview' : '')} onClickCapture={preview ? handleEditClick : undefined}>
       {!preview && <StartupIntro />}
       <a className="skip-link" href="#home">Skip to content</a>
-      <header className="topbar frost" onKeyDown={e => { if (e.key === 'Escape') setMenuOpen(false) }}>
+      <header className={`topbar frost${signedIn ? ' topbar--signed-in' : ''}`} onKeyDown={e => { if (e.key === 'Escape') setMenuOpen(false) }}>
         <a href="#home" className="wordmark" onClick={() => setMenuOpen(false)}>
           {value('logo-png') === '/logo.png' && !editing ? <Mark/> : <img src={value("logo-png")} data-arnite-field={editing ? "logo-png" : undefined} alt={value("brand-image-description")} referrerPolicy="no-referrer" />}
           <span>{text('the-studio-arnx')}</span>
@@ -61,14 +63,16 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
           {links.map(([label, href]) => <a key={href} href={href}>{text(label)}</a>)}
         </nav>
         <div className="tools">
-          <a href="/settings" aria-label="Settings" title="Settings" className="circle"><Settings2 size={20}/></a>
-          <a className="desk-sign" href="/signin">{text('sign-in')}</a>
+          <a href="/settings" aria-label="Settings" title="Settings" className="circle toolbar-settings"><Settings2 size={20}/></a>
+          {signedIn
+            ? <a className="circle profile-shortcut" href="/account" aria-label="Your account" title="Your account"><UserRound size={20} aria-hidden="true" /></a>
+            : <a className="desk-sign" href="/signin">{text('sign-in')}</a>}
           <a href="/install" className="install-button" aria-label="Install Arnite"><Download size={17}/><span>Install</span></a>
           <button aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} className="nav-toggle circle" aria-expanded={menuOpen}
             onClick={() => setMenuOpen(open => !open)}>{menuOpen ? <X/> : <Menu size={21}/>}</button>
         </div>
         {menuOpen && <nav className="phone-nav frost" aria-label="Portfolio">
-          {[...links, ['expertise','#expertise'], ['my-interests','#interests'], ['faq','#faq'], ['sign-in','/signin']].map(([label,href]) =>
+          {[...links, ['expertise','#expertise'], ['my-interests','#interests'], ['faq','#faq'], ...(signedIn ? [] : [['sign-in','/signin']])].map(([label,href]) =>
             <a key={href} href={href} onClick={() => setMenuOpen(false)}>{text(label)}</a>)}
           <a href="/settings">Settings</a><a href="/install">Install app</a>
         </nav>}
