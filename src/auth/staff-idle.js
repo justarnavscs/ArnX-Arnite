@@ -38,6 +38,7 @@ export function writeStaffIdlePreference(enabled) {
       window.localStorage.setItem(preferenceKey, '1')
     } else {
       window.localStorage.removeItem(preferenceKey)
+      window.localStorage.removeItem(activityKey)
     }
     window.dispatchEvent(new Event(preferenceEvent))
     return true
