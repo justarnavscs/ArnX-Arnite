@@ -128,7 +128,7 @@ begin
   -- acquiring the session/factor row locks to avoid a mutual wait.
   perform arnite_private.assert_service_account_not_restricted(actor);
   if not arnite_private.live_verified_account_session(actor,session_ref) then
-    raise sqlstate 'PT428' using message='A verified session and authenticator are required';
+    raise insufficient_privilege using message='A verified active Arnite session is required';
   end if;
   if verified_at_seconds is null or verified_at_seconds < now_seconds - 300
      or verified_at_seconds > now_seconds + 10 then
