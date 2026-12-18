@@ -149,15 +149,11 @@ begin
     session_text := claims->>'session_id';
     if claims->>'aal' is distinct from 'aal2' or claims->>'role' is distinct from 'authenticated'
       or claims->>'is_anonymous' = 'true' or claims->>'client_id' is not null
-      or session_text is null or session_text !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12} = new_role where id = target;
-end;
-$$; then
+      or session_text is null or session_text !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then
       raise sqlstate 'PT428' using message='Authenticator verification is required';
     end if;
     select max(case when jsonb_typeof(e.value->'timestamp')='number'
-        and e.value->>'timestamp' ~ '^[0-9]{1,10} = new_role where id = target;
-end;
-$$; then (e.value->>'timestamp')::bigint end)
+        and e.value->>'timestamp' ~ '^[0-9]{1,10}$' then (e.value->>'timestamp')::bigint end)
       into totp_at from jsonb_array_elements(
         case when jsonb_typeof(claims->'amr')='array' then claims->'amr' else '[]'::jsonb end
       ) e
