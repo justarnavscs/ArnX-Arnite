@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from '../components/Link'
 import NotificationActivity from '../admin/NotificationActivity'
+import { SecurityActivityList } from './SecurityActivity'
 import { authResult, supabase } from '../lib/supabase'
 import { useAuth } from './authContext'
 import { Alert, Shell } from './ui'
@@ -96,6 +97,7 @@ export default function AdminPanel() {
       </div>
 
       {isOwner && <NotificationActivity key={reload} />}
+      {isOwner && <SecurityActivityList userId={user.id} siteWide />}
 
       <h2 className="mt-12 text-xl font-black">Users</h2>
       <div className="mt-4 space-y-4">
