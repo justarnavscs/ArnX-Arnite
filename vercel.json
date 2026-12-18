@@ -12,12 +12,19 @@
     "api/articles.mjs": {
       "maxDuration": 10,
       "includeFiles": "dist/blog.html"
+    },
+    "api/blog-cover.mjs": {
+      "maxDuration": 10
     }
   },
   "rewrites": [
     {
       "source": "/sitemap.xml",
       "destination": "/api/sitemap"
+    },
+    {
+      "source": "/media/blog/:id/:file",
+      "destination": "/api/blog-cover?id=:id&file=:file"
     },
     {
       "source": "/privacy",
