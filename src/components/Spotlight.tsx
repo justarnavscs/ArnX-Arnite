@@ -179,7 +179,11 @@ export function Spotlight({ value }: { value: (key: string) => string }) {
       </div>
     </div>
     <div ref={viewport} className="spotlight-viewport" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}
-      onPointerCancel={cancel} onLostPointerCapture={cancel} onPointerLeave={(event) => { if (!gesture.current?.horizontal) cancel(event) }}
+      onPointerCancel={cancel} onLostPointerCapture={(event) => {
+        // Touch may transfer implicit capture from the link to the viewport.
+        // Only loss of the viewport's own capture ends the drag.
+        if (event.target === event.currentTarget) cancel(event)
+      }} onPointerLeave={(event) => { if (!gesture.current?.horizontal) cancel(event) }}
       onDragStart={(event) => event.preventDefault()} onClickCapture={preventDragClick}>
       <div ref={track} className="spotlight-track">
         {slides.map(({ title, type, href, Icon }, i) => <div className="spotlight-slide" key={type} inert={i !== index}
