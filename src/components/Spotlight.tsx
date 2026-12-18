@@ -67,7 +67,7 @@ export function Spotlight({ value }: { value: (key: string) => string }) {
     }
     const began = performance.now()
     const tick = (time: number) => {
-      const elapsed = (time - began) / 1000
+      const elapsed = Math.max(0, (time - began) / 1000)
       const step = featureSpring(start, next, velocity, elapsed)
       if (reducedMotion() || elapsed > .62 || (Math.abs(step.position - next) < .001 && Math.abs(step.velocity) < .02)) {
         frame.current = 0
@@ -183,9 +183,9 @@ export function Spotlight({ value }: { value: (key: string) => string }) {
       onDragStart={(event) => event.preventDefault()} onClickCapture={preventDragClick}>
       <div ref={track} className="spotlight-track">
         {slides.map(({ title, type, href, Icon }, i) => <div className="spotlight-slide" key={type} inert={i !== index}
-          role="group" aria-roledescription="slide" aria-label={`${i + 1} of ${slides.length}`}
+          role="group" aria-roledescription="slide" aria-hidden={i === index ? undefined : true} aria-label={`${i + 1} of ${slides.length}`}
           data-feature-active={i === index ? '' : undefined}>
-          <a href={href} draggable={false}>
+          <a href={href} draggable={false} tabIndex={i === index ? undefined : -1}>
             <span className="tile"><Icon size={26} strokeWidth={1.6}/></span>
             <span><strong>{title}</strong><small>{type}</small></span><ArrowUpRight size={22} />
           </a>
