@@ -15,6 +15,7 @@ function Row({ href, label, Icon }: { href:string, label:string, Icon:LucideIcon
 }
 function Install() {
   const [ready, setReady] = useState(canPrompt)
+  const [promptPending, setPromptPending] = useState(false)
   const [installed, setInstalled] = useState(() => matchMedia('(display-mode: standalone)').matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true || document.referrer.startsWith('android-app://me.arnite.studio'))
   const [notice, setNotice] = useState('')
@@ -29,11 +30,13 @@ function Install() {
     }
   }, [])
   async function install() {
-    setReady(false)
+    if (promptPending) return
+    setPromptPending(true)
     try {
       const result = await promptInstall()
       setNotice(result === 'accepted' ? 'Installation requested.' : 'You can install later from your browser menu.')
     } catch { setNotice('Use the browser menu to install instead.') }
+    finally { setReady(canPrompt()); setPromptPending(false) }
   }
   return <>
     <section>
@@ -46,7 +49,7 @@ function Install() {
     <section>
       <h2><Laptop/> Install from your browser</h2>
       {installed ? <p className="inline-status"><Check/> Running as an app</p> : <>
-        {ready && <button className="solid-btn" onClick={install}><Download size={18}/>Install web app</button>}
+        {ready && <button className="solid-btn" type="button" disabled={promptPending} aria-busy={promptPending} onClick={install}><Download size={18}/>{promptPending ? 'Waiting for browser…' : 'Install web app'}</button>}
         <p>On Android or desktop, open the browser menu and choose <strong>Install app</strong> or <strong>Add to Home screen</strong> where supported.</p>
         <p>On iPhone or iPad, open Safari, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</p>
       </>}
