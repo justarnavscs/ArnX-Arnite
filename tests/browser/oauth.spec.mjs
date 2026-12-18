@@ -55,7 +55,7 @@ for (const [provider, label] of [['google', 'Google'], ['github', 'GitHub']]) {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto((registration ? '/signup' : '/signin') + '?next=' + encodeURIComponent(unauthorizedReturn))
     const otherLabel = provider === 'google' ? 'GitHub' : 'Google'
-    await expect(page.getByRole('button', { name: providerAction + otherLabel })).toBeDisabled()
+    await expect(page.getByRole('button', { name: providerAction + otherLabel })).toHaveCount(0)
     if (registration) await page.getByRole('checkbox', { name: /I agree to the Terms of Use/ }).check()
     await expect(page.getByText(/Last used on this browser/)).toHaveCount(0)
     await page.getByRole('button', { name: providerAction + label }).click()
@@ -81,12 +81,13 @@ test('disabled or failed provider settings do not block password sign-in and can
   })
   await page.goto('/signin')
   await expect(page.getByText('Couldn’t check social sign-in.', { exact: false })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Sign in with Google' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeEnabled()
   settingsAvailable = true
   await page.getByRole('button', { name: 'Check social sign-in again' }).click()
-  await expect(page.getByText('Google and GitHub sign-in aren’t configured yet.', { exact: false })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Sign in with GitHub' })).toBeDisabled()
+  await expect(page.getByText('Email and password are the available sign-in method.', { exact: false })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sign in with GitHub' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Check social sign-in again' })).toHaveCount(0)
 })
 
 test('provider cancellation returns to a clean sign-in URL', async ({ page, baseURL }) => {
