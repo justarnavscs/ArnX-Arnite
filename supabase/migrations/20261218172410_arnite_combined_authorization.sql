@@ -127,6 +127,9 @@ begin
   -- Same ordering as restriction mutations: take the scope lock before
   -- acquiring the session/factor row locks to avoid a mutual wait.
   perform arnite_private.assert_service_account_not_restricted(actor);
+  -- Don't ask an otherwise valid member for proof of an owner-only action.
+  perform 1 from public.arnite_profiles p where p.id=actor and p.role='owner' for share;
+  if not found then raise insufficient_privilege using message='Owner authorization required'; end if;
   if not arnite_private.live_verified_account_session(actor,session_ref) then
     raise insufficient_privilege using message='A verified active Arnite session is required';
   end if;
