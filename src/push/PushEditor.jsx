@@ -8,7 +8,8 @@ import { useAuth } from '../auth/authContext'
 import PushStepUp from './PushStepUp'
 
 export default function PushEditor() {
-  const { user } = useAuth()
+  const { user, role } = useAuth()
+  const isOwner = role === 'owner'
   const [stepUp, setStepUp] = useState(false)
   const [notice, setNotice] = useState('')
   const [config, setConfig] = useState(null)
@@ -31,11 +32,12 @@ export default function PushEditor() {
   }, [])
 
   const readHistory = useCallback(async () => {
+    if (!isOwner) return null
     try {
       const result = await supabase.rpc('arnite_owner_notification_activity').abortSignal(AbortSignal.timeout(5000))
       return recentBroadcast(authResult(result))
     } catch { return null }
-  }, [])
+  }, [isOwner])
 
   useEffect(() => {
     let active = true
@@ -101,15 +103,16 @@ export default function PushEditor() {
       } else {
         const last = await readHistory()
         if (last?.retryAfter) pause(last.retryAfter)
-        setError('The send was not confirmed. Check notification activity in Admin before retrying.')
+        setError(isOwner ? 'The send was not confirmed. Check notification activity in Admin before retrying.'
+          : 'The send was not confirmed. Ask the owner to check before retrying.')
       }
     } finally { pending.current = false; setBusy(false) }
   }
 
   return (
-    <Shell title="Browser notification sender" subtitle="Owner only. A manual send doesn’t publish an article or send email.">
+    <Shell title="Browser notification sender" subtitle="A manual send doesn’t publish an article or send email.">
       <div className="space-y-4">
-        <Link className="font-semibold underline" href="/admin">Back to admin</Link>
+        <Link className="font-semibold underline" href={isOwner ? '/admin' : '/account'}>{isOwner ? 'Back to admin' : 'Back to account'}</Link>
         <Alert>{error}</Alert>
         <Alert kind="info">{notice}</Alert>
         {stepUp && user && <PushStepUp key={user.id} userId={user.id} onCancel={() => setStepUp(false)}

@@ -141,7 +141,7 @@ function AuthenticatorSettings({ userId }) {
       }}>Retry authenticator status</Button>}
 
       {available && !flow && <>
-        <p>Pair an authenticator app to verify this browser with a separate six-digit code. This does not require two-step verification at every login or for owner actions yet.</p>
+        <p>Pair an authenticator app to verify this browser with a separate six-digit code. Protected actions may ask for a fresh code. Your usual sign-in and recovery are separate.</p>
         {state.level === 'aal2' && <p><strong>This browser session is verified at the higher assurance level.</strong></p>}
         {!factorId && <>
           <p>No authenticator app is set up. Setting one up may sign you out on other devices. Keep access to the app you use.</p>

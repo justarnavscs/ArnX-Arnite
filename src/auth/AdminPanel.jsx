@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from '../components/Link'
+import PushStepUp from '../push/PushStepUp'
 import NotificationActivity from '../admin/NotificationActivity'
 import { SecurityActivityList } from './SecurityActivity'
 import { authResult, supabase } from '../lib/supabase'
@@ -26,7 +27,7 @@ const PILL = {
   admin: 'bg-[#e7dac8] text-[#806342]',
   user: 'bg-black/5 text-[#68645e]',
 }
-const LABEL = { owner: 'Owner', admin: 'Admin', moderator: 'Moderator', commenter: 'Commenter', viewer: 'Viewer' }
+const LABEL = { owner: 'Owner', admin: 'Admin', notification_editor: 'Notification Editor', moderator: 'Moderator', commenter: 'Commenter', viewer: 'Viewer' }
 const ASSIGNABLE = ['admin', 'moderator', 'commenter', 'viewer']
 
 export default function AdminPanel() {
@@ -39,6 +40,8 @@ export default function AdminPanel() {
   const [search, setSearch] = useState('')
   const [busyUid, setBusyUid] = useState(null)
   const [message, setMessage] = useState('')
+  const [roleStepUp, setRoleStepUp] = useState(false)
+  const [notice, setNotice] = useState('')
 
   useEffect(() => {
     if (!isStaff) return undefined
@@ -64,11 +67,14 @@ export default function AdminPanel() {
   async function setRole(uid, newRole) {
     setBusyUid(uid)
     setMessage('')
+    setNotice('')
     try {
       authResult(await supabase.rpc('arnite_set_role', { target: uid, new_role: newRole }))
       setReload((value) => value + 1)
     } catch (error) {
-      setMessage(error?.code === 'PT429' ? 'Too many role changes. Wait a minute and try again.' : 'That role change was rejected. Refresh and check your permissions.')
+      if (error?.code === 'PT428') setRoleStepUp(true)
+      else if (error?.code === 'PT503') setMessage('The Notification Editor role is unavailable until verified sending is enabled.')
+      else setMessage(error?.code === 'PT429' ? 'Too many role changes. Wait a minute and try again.' : 'That role change was rejected. Refresh and check your permissions.')
     } finally {
       setBusyUid(null)
     }
@@ -102,6 +108,10 @@ export default function AdminPanel() {
       <h2 className="mt-12 text-xl font-black">Users</h2>
       <div className="mt-4 space-y-4">
         <Alert>{message}</Alert>
+        <Alert kind="info">{notice}</Alert>
+        {roleStepUp && isOwner && <PushStepUp key={user.id} userId={user.id} purpose="role"
+          onCancel={() => setRoleStepUp(false)}
+          onVerified={() => { setRoleStepUp(false); setNotice('Browser verified. Select and confirm the role change again.') }} />}
         {data.status === 'error' && <Alert>Couldn’t load users. Refresh to try again.</Alert>}
         <input
           type="search"
@@ -126,14 +136,14 @@ export default function AdminPanel() {
                   <td className="px-4 py-3 text-[#68645e]">{new Date(u.createdAt).toLocaleDateString('en-IN')}</td>
                   <td className="px-4 py-3"><span className={`rounded-full px-3 py-1 text-xs font-bold ${PILL[u.role] ?? PILL.user}`}>{LABEL[u.role]}</span></td>
                   <td className="px-4 py-3 text-right">
-                    {u.uid !== user.id && u.role !== 'owner' && (isOwner || u.role !== 'admin') && (
-                      <select aria-label={`Role for ${u.displayName}`} value={u.role} disabled={busyUid !== null}
+                    {u.uid !== user.id && u.role !== 'owner' && (isOwner || !['admin','notification_editor'].includes(u.role)) && (
+                      <select aria-label={`Role for ${u.displayName}`} value={u.role} disabled={roleStepUp || busyUid !== null}
                         className="rounded-lg border border-black/20 bg-white px-2 py-1"
                         onChange={(event) => {
                           const next = event.target.value
                           if (window.confirm(`Change ${u.displayName} to ${LABEL[next]}?`)) void setRole(u.uid, next)
                         }}>
-                        {ASSIGNABLE.map((value) => <option key={value} value={value}>{LABEL[value]}</option>)}
+                        {(isOwner ? [...ASSIGNABLE, 'notification_editor'] : ASSIGNABLE).map((value) => <option key={value} value={value}>{LABEL[value]}</option>)}
                       </select>
                     )}
                   </td>

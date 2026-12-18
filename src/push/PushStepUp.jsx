@@ -13,7 +13,7 @@ async function currentSession(auth, userId) {
   return claims
 }
 
-export default function PushStepUp({ userId, onVerified, onCancel }) {
+export default function PushStepUp({ userId, onVerified, onCancel, purpose = 'send' }) {
   const auth = supabase.auth
   const [factors, setFactors] = useState(null)
   const [factor, setFactor] = useState('')
@@ -65,9 +65,10 @@ export default function PushStepUp({ userId, onVerified, onCancel }) {
     }
   }
 
+  const changingRole = purpose === 'role'
   return <section className="space-y-4 rounded-2xl border border-black/15 bg-white/80 p-4" aria-labelledby="push-step-up">
-    <h2 id="push-step-up" className="font-bold" ref={heading} tabIndex={-1}>Verify before sending</h2>
-    <p className="text-sm">Use a fresh code from your Arnite authenticator. Verification does not send the notification.</p>
+    <h2 id="push-step-up" className="font-bold" ref={heading} tabIndex={-1}>{changingRole ? 'Verify before changing a role' : 'Verify before sending'}</h2>
+    <p className="text-sm">Use a fresh code from your Arnite authenticator. {changingRole ? 'Verification does not change the role.' : 'Verification does not send the notification.'}</p>
     <Alert>{error}</Alert>
     {!factors && !error && <p role="status" className="text-sm">Checking authenticator apps…</p>}
     {!factors && error && <Button variant="secondary" onClick={() => { setError(''); setRetry(value => value + 1) }}>Check again</Button>}

@@ -10,7 +10,7 @@ const origin = 'https://www.arnite.me'
 const valid = { sub: actor, role: 'authenticated', aud: 'authenticated', aal: 'aal2',
   session_id: session, amr: [{ method: 'totp', timestamp: now }] }
 
-function fixture() {
+function fixture({ role = 'owner', stepUpEnabled = true } = {}) {
   let claims = valid
   let authError = false
   let nextClaimError = null
@@ -29,7 +29,7 @@ function fixture() {
       },
     },
     from() {
-      return { select() { return this }, eq() { return this }, async maybeSingle() { return { data: { role: 'owner' } } } }
+      return { select() { return this }, eq() { return this }, async maybeSingle() { return { data: { role } } } }
     },
     async rpc(name, args) {
       rpc.push({ name, args })
@@ -40,7 +40,7 @@ function fixture() {
       return { data: true }
     },
   }
-  const handler = pushHandler({ backend, settings, stepUpEnabled: true, delivery: async () => { deliveries++ } })
+  const handler = pushHandler({ backend, settings, stepUpEnabled, delivery: async () => { deliveries++ } })
   return {
     rpc,
     deliveries: () => deliveries,
@@ -83,4 +83,15 @@ test('approved push path uses the guarded claim only; database denial is surface
     'arnite_claim_verified_push_broadcast', 'arnite_claim_verified_push_broadcast', 'arnite_record_push_activity' ])
   assert.deepEqual(f.rpc[0].args, { actor, request_id: requestId, session_ref: session, verified_at_seconds: now })
   assert.equal(f.deliveries(), 0)
+})
+
+test('a notification editor can only use the guarded send path', async () => {
+  const closed = fixture({ role: 'notification_editor', stepUpEnabled: false })
+  assert.equal((await closed.request()).status, 403)
+  assert.equal(closed.rpc.length, 0)
+  const guarded = fixture({ role: 'notification_editor' })
+  assert.equal((await guarded.request({ claims: { aal: 'aal1' } })).status, 428)
+  assert.equal(guarded.rpc.length, 0)
+  assert.equal((await guarded.request()).status, 200)
+  assert.equal(guarded.rpc[0].name, 'arnite_claim_verified_push_broadcast')
 })

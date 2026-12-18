@@ -10,9 +10,11 @@ The server verifies the bearer with Supabase Auth and reads separately verified 
 4. With recovery ready and owner approval, apply the migration and deploy the app with the server-only variable set to `true`. After verifying the new deployment, set `legacy_allowed=false` in the rollout row under database administrator control. Confirm old deployments no longer claim sends. When the legacy entry point is closed, redeploying app code without the variable does **not** remove the safeguard.
 5. If new step-up cannot verify, keep public access and opt-out working while holding the broadcast. Don't retry an ambiguous send. Restore normal account access through the existing provider recovery flow. Escalate any explicit temporary rollback that reopens legacy broadcasting to the operator and record why.
 
-## Delegated role design (not enabled)
+## Notification Editor role (unassigned)
 
-A Notification Editor should be able to select a public post or blast a bounded studio update *only* via the same verified browser-push claim. Never add this role to broad staff predicates. Separate capabilities for publishing posts, editing homepage, newsletter audiences/sends, account or role changes, security logs and raw push subscriptions must stay denied. Only the owner may assign or revoke this role, after step-up; no role is assigned by this change. A production role migration needs to reconcile the shared role constraint and existing Writer PR, add recipient-log author attribution without exposing identifiers, and surface a limited notification workspace rather than Admin.
+A Notification Editor can select a public post or broadcast a bounded studio update only via the same verified browser-push claim. The role does not give access to homepage or article editing, staff/roles, newsletter, owner logs, history or raw subscriptions. Normal private account controls remain available. Only the owner can assign or revoke this role, with a fresh authenticator code; verification alone does not change a role. Assignment is blocked until guarded sending is active and the legacy database claim is closed. No role is assigned in this change.
+
+The database stores the sender account ID only in the existing short-lived private broadcast ledger to match the aggregate result to the claimed action; it is not shown in history or exposed through a new read endpoint. Reconcile the role constraint and setter with the unmerged Writer PR #32 before merging either on top of the other.
 
 ## Security scope
 
