@@ -262,7 +262,7 @@ export function LoadError() {
   )
 }
 
-const ROLE_LABEL = { owner: 'Owner', admin: 'Admin', moderator: 'Moderator', commenter: 'Commenter', viewer: 'Viewer', user: 'Member' }
+const ROLE_LABEL = { owner: 'Owner', admin: 'Admin', notification_editor: 'Notification Editor', moderator: 'Moderator', commenter: 'Commenter', viewer: 'Viewer', user: 'Member' }
 
 export function Account() {
   const { user, role, profile, saveName, logout } = useAuth()
@@ -308,10 +308,11 @@ export function Account() {
         <Link href="/browser-notifications" className="inline-flex min-h-11 items-center font-semibold underline">Browser notifications</Link>
       </div>
       <div className="mt-6 space-y-4">
+        {role === 'notification_editor' && <Link href="/push-editor" className="inline-flex min-h-11 items-center font-semibold underline">Browser notification sender</Link>}
         {staff && <Link href="/admin" className="inline-flex w-full items-center justify-center rounded-full bg-[#252421] px-6 py-3.5 text-sm font-bold text-white transition hover:bg-[#98764e]">Open admin panel</Link>}
         <AddPasskey />
         {isIdleStaffRole(role) && <StaffIdleSettings />}
-        {role === 'owner' && <OwnerAuthenticator key={user.id} userId={user.id} />}
+        {['owner', 'notification_editor'].includes(role) && <OwnerAuthenticator key={user.id} userId={user.id} />}
         <Button variant="secondary" onClick={logout}>Sign out</Button>
       </div>
     </Shell>

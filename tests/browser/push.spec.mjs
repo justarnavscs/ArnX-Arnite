@@ -192,3 +192,24 @@ test('opening the sender during the cooldown fetches owner activity and blocks s
   await expect(page.getByRole('button', { name:'Send browser notification' })).toBeDisabled()
   expect(actions).toHaveLength(0)
 })
+
+test('Notification Editor opens a limited workspace without staff, email or editorial access', async ({ page }) => {
+  await openFixture(page, { role: 'notification_editor' })
+  let ownerHistory = 0
+  await page.route('https://arnite-test.example/rest/v1/rpc/arnite_owner_notification_activity**', route => {
+    ownerHistory++
+    return route.fulfill({ status: 403 })
+  })
+  await signIn(page)
+  await expect(page.getByText('Notification Editor', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Open admin panel' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Browser notification sender' }).click()
+  await expect(page.getByRole('heading', { name: 'Browser notification sender' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Back to account' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Back to admin' })).toHaveCount(0)
+  expect(ownerHistory).toBe(0)
+  for (const path of ['/admin','/editor','/site-editor','/newsletter-admin']) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { name: 'Not authorised' })).toBeVisible()
+  }
+})

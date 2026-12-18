@@ -74,7 +74,7 @@ function PrivateWorkspace({ path, user, role, acknowledged }) {
     return <Suspense fallback={<Shell title="Email campaigns">Loading…</Shell>}><NewsletterAdmin key={user.id} /></Suspense>
   }
   if (path === '/push-editor') {
-    if (role !== 'owner') return <Shell title="Not authorised" subtitle="Only the site owner can send browser notifications." />
+    if (!['owner', 'notification_editor'].includes(role)) return <Shell title="Not authorised" subtitle="Only the owner and notification editors can send browser notifications." />
     return <Suspense fallback={<Shell title="Browser notification sender">Loading…</Shell>}><PushEditor key={user.id} /></Suspense>
   }
   if (path === '/site-editor') {

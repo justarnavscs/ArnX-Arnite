@@ -80,7 +80,10 @@ export function pushHandler({ backend, settings, delivery, stepUpEnabled = false
       if (!settings.vapid) return reply(503, { error: 'Browser notifications are not enabled yet.' })
       const role = await backend.from('arnite_profiles').select('role').eq('id', actor).maybeSingle()
       if (role.error) throw role.error
-      if (role.data?.role !== 'owner') return reply(403, { error: 'Only the site owner can send browser notifications.' })
+      const senderRole = role.data?.role
+      if (senderRole !== 'owner' && !(stepUpEnabled && senderRole === 'notification_editor')) {
+        return reply(403, { error: 'This account cannot send browser notifications.' })
+      }
       let post
       if (input.kind === 'post') {
         if (typeof input.postId !== 'string' || !uuid.test(input.postId)) return reply(400, { error: 'Select a published article.' })
