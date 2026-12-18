@@ -91,8 +91,9 @@ test('deployed API contract, real PostgreSQL ACLs, opt-in, frozen campaigns, rev
     return Response.json(rows[0].value)
   }
   const handler=createNewsletterHandler({env:ENV,fetcher,pause:async()=>{}})
-  const rq=(body,{role,site=ORIGIN,ip='10.1.1.4'}={})=>new Request(ORIGIN+'/api/newsletter',{
-    method:'POST',headers:{Origin:site,'Content-Type':'application/json','x-vercel-forwarded-for':ip,...(role?{Authorization:'Bearer '+jwt(role)}:{})},
+  const rq=(body,{role,site=ORIGIN,ip='10.1.1.4',fetchSite='same-origin'}={})=>new Request(ORIGIN+'/api/newsletter',{
+    method:'POST',headers:{Origin:site,'Content-Type':'application/json','Sec-Fetch-Site':fetchSite,
+      'Sec-Fetch-Mode':'cors','Sec-Fetch-Dest':'empty','x-vercel-forwarded-for':ip,...(role?{Authorization:'Bearer '+jwt(role)}:{})},
     body:JSON.stringify(body),
   })
   const call=(body,opts)=>handler(rq(body,opts))
@@ -104,9 +105,11 @@ test('deployed API contract, real PostgreSQL ACLs, opt-in, frozen campaigns, rev
   assert.deepEqual(await output(await disabled(new Request(ORIGIN+'/api/newsletter'))),{available:false})
   keyBad(await disabled(rq({action:'subscribe',email:'s@example.test',newsletter:true,post_alerts:false})),503)
   keyBad(await call({action:'subscribe',email:'s@example.test',newsletter:true,post_alerts:false},{site:'https://other.example.test'}),403)
+  keyBad(await call({action:'subscribe',email:'s@example.test',newsletter:true,post_alerts:false},{fetchSite:'same-site'}),403)
   keyBad(await call({action:'subscribe',email:'s@example.test',newsletter:false,post_alerts:false}),400)
   keyBad(await owner({action:'campaigns'}),403)
   ownerAcknowledged=true
+  keyBad(await call({action:'campaigns'},{role:'owner',fetchSite:'cross-site'}),403)
   keyBad(await call({action:'campaigns'},{role:'admin'}),403)
   keyBad(await call({action:'campaigns'},{role:'commenter'}),403)
   assert.equal(inbox.length,0)
@@ -155,7 +158,8 @@ test('deployed API contract, real PostgreSQL ACLs, opt-in, frozen campaigns, rev
   keyBad(await handler(new Request(unsubscribe)),405)
   assert.equal((await output(await call({action:'preferences',token:n.manage_token}))).newsletter,true)
   const form=new URLSearchParams({'List-Unsubscribe':'One-Click'})
-  keyBad(await handler(new Request(unsubscribe,{method:'POST',body:form})),204)
+  keyBad(await handler(new Request(unsubscribe,{method:'POST',body:form,
+    headers:{Origin:'https://mailer.example.test','Sec-Fetch-Site':'cross-site','Sec-Fetch-Mode':'navigate'}})),204)
   assert.equal((await output(await call({action:'preferences',token:n.manage_token}))).newsletter,false)
   const stop=await output(await owner({action:'send',campaign_id:preview.id,approval:true}))
   assert.equal(stop.skipped,1);assert.equal(stop.accepted,0);assert.equal(inbox.length,4)
