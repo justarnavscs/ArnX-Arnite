@@ -7,11 +7,13 @@ import './glass.css'
 import { applyPreferences, readPreferences } from './preferences'
 import { listenForInstall } from './install'
 import { listenForGlassFeedback } from './glass-feedback'
+import { listenForTouchFeedback } from './touch-feedback'
 import App from './App.jsx'
 
 applyPreferences(readPreferences())
 listenForInstall()
 listenForGlassFeedback()
+listenForTouchFeedback()
 // Never load ad scripts on an account, editor, callback or blog document.
 if (location.pathname === '/' && !location.search && readPreferences().ads && navigator.globalPrivacyControl !== true) {
   const ad = document.createElement('script')
