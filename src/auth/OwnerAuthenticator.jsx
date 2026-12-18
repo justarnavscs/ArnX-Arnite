@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { authResult, supabase } from '../lib/supabase'
 import { Alert, Button, Field } from './ui'
-import { ownerAuthenticatorMessage, readOwnerAssurance, readOwnerAuthenticator, safeEnrollmentDisplay } from './owner-authenticator.js'
+import { confirmAuthenticatorEnrollmentSession, ownerAuthenticatorMessage, readOwnerAssurance, readOwnerAuthenticator, safeEnrollmentDisplay } from './owner-authenticator.js'
 
 export default function OwnerAuthenticator({ userId }) {
   const [open, setOpen] = useState(false)
@@ -79,10 +79,10 @@ function AuthenticatorSettings({ userId }) {
       }
       const enrollment = authResult(await auth.mfa.enroll({ factorType: 'totp', issuer: 'Arnite' }))
       if (!live.current) return
-      await readOwnerAssurance(auth, userId)
+      await confirmAuthenticatorEnrollmentSession(auth, userId)
       if (!live.current) return
       const display = safeEnrollmentDisplay(enrollment)
-      if (!display) throw new Error('Unexpected authenticator enrollment response')
+      if (!display) throw Object.assign(new Error('No usable authenticator setup details'), { code: 'arnite_mfa_setup_details_unavailable' })
       setCode('')
       setFlow({ mode: 'enroll', ...display })
     }, 'Couldn’t set up an authenticator app. Try again.')
@@ -90,7 +90,7 @@ function AuthenticatorSettings({ userId }) {
 
   async function submit(event) {
     event.preventDefault()
-    if (!flow || busy || !/^\d{6}$/.test(code)) return
+    if (!flow || busy || !/^\d{6}$/.test(code) || (flow.mode === 'enroll' && !flow.qr && !flow.setupKey)) return
     await run(async () => {
       await readOwnerAssurance(auth, userId)
       if (!live.current) return
@@ -121,7 +121,9 @@ function AuthenticatorSettings({ userId }) {
       await navigator.clipboard.writeText(flow.setupKey)
       if (live.current) setNotice('Setup key copied. Paste it only into your authenticator app, then clear your clipboard.')
     } catch {
-      if (live.current) setError('Couldn’t copy the setup key. You can scan the QR code from another device instead.')
+      if (live.current) setError(flow.qr
+        ? 'Couldn’t copy the setup key. You can scan the QR code from another device instead.'
+        : 'Couldn’t copy the setup key. Allow clipboard access for Arnite and try Copy again. If that isn’t available, restart setup in a regular browser.')
     }
   }
 
@@ -160,15 +162,23 @@ function AuthenticatorSettings({ userId }) {
 
       {flow && <form className="space-y-4" noValidate onSubmit={submit}>
         {flow.mode === 'enroll' && <>
-          <p>Scan this QR code with your authenticator app. Keep it private: anyone with the setup details can generate your codes.</p>
-          <img src={flow.qr} alt="Scan in your authenticator app" width="192" height="192"
-            draggable={false} className="mx-auto size-48 max-w-full bg-white p-2" />
-          {flow.setupKey && <Button variant="secondary" onClick={copySetupKey}>Copy setup key for this phone</Button>}
+          <p>Keep these setup details private: anyone with them can generate your codes.</p>
+          {flow.qr ? <>
+            <p>Scan this QR code with your authenticator app.</p>
+            <img src={flow.qr} alt="Scan in your authenticator app" width="192" height="192"
+              draggable={false} className="mx-auto size-48 max-w-full bg-white p-2"
+              onError={() => setFlow((current) => current?.id === flow.id ? { ...current, qr: null } : current)} />
+          </> : flow.setupKey ? (
+            <Alert kind="info">The QR image isn’t available. In your authenticator app, choose Enter a setup key, name it Arnite, and select Time-based. Copy the key below, then enter the app’s six-digit code here.</Alert>
+          ) : (
+            <Alert>Couldn’t open the QR image and no setup key is available. No authenticator was verified. Close this panel and try again in a regular browser.</Alert>
+          )}
+          {flow.setupKey && <Button variant="secondary" onClick={copySetupKey}>Copy setup key</Button>}
         </>}
         <Field label="Six-digit authenticator code" id="owner-mfa-code" type="password" inputMode="numeric"
           autoComplete="one-time-code" maxLength={6} value={code} required
           onChange={(event) => setCode(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))} />
-        <Button type="submit" busy={busy} disabled={code.length !== 6}>Verify authenticator code</Button>
+        <Button type="submit" busy={busy} disabled={code.length !== 6 || (flow.mode === 'enroll' && !flow.qr && !flow.setupKey)}>Verify authenticator code</Button>
         <Button variant="secondary" disabled={busy} onClick={closeFlow}>{flow.mode === 'enroll' ? 'Hide setup without verifying' : 'Cancel verification'}</Button>
       </form>}
     </div>
