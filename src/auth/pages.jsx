@@ -9,6 +9,8 @@ import { Alert, Button, Field, Shell } from './ui'
 import { AddPasskey, SignInMethods } from './AuthMethods'
 import PasswordHelp from './PasswordHelp'
 import OwnerAuthenticator from './OwnerAuthenticator'
+import { StaffIdleSettings } from './StaffIdleSession'
+import { isIdleStaffRole } from './staff-idle.js'
 import { PolicyCheck, PolicyLinks } from './PolicyLinks'
 import VerifyEmail from './VerifyEmail'
 import { passwordProblem } from './passwords'
@@ -35,7 +37,7 @@ function AccountModes({ registration = false }) {
   )
 }
 
-export function SignIn() {
+export function SignIn({ idleExpired = false }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const { callbackFailed } = useAuth()
@@ -61,6 +63,7 @@ export function SignIn() {
   return (
     <Shell title="Log in" subtitle="Welcome back to Arnite.">
       <AccountModes />
+      {idleExpired && <div className="mb-4"><Alert kind="info">This browser signed out after 15 minutes without activity. Log in again to return to the workspace.</Alert></div>}
       <p className="mb-5 text-sm leading-6">We use your sign-in details to verify identity, keep you signed in and protect your account. Read the <PolicyLinks separate /> notices before continuing.</p>
       <form onSubmit={submit} className="space-y-5" noValidate>
         <Alert>{error || (callbackFailed && 'This link couldn’t be opened. Verify your email below or try signing in.')}</Alert>
@@ -307,6 +310,7 @@ export function Account() {
       <div className="mt-6 space-y-4">
         {staff && <Link href="/admin" className="inline-flex w-full items-center justify-center rounded-full bg-[#252421] px-6 py-3.5 text-sm font-bold text-white transition hover:bg-[#98764e]">Open admin panel</Link>}
         <AddPasskey />
+        {isIdleStaffRole(role) && <StaffIdleSettings />}
         {role === 'owner' && <OwnerAuthenticator key={user.id} userId={user.id} />}
         <Button variant="secondary" onClick={logout}>Sign out</Button>
       </div>
