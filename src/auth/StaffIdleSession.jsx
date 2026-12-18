@@ -54,7 +54,7 @@ export function StaffIdleGate({ children, userId, onExpired }) {
         if (result.error) throw result.error
         if (!session || !active || !readStaffIdlePreference()) return
         if (session.user?.id !== userId || sessionActivityId(session) !== id) {
-          useSession(session)
+          applySession(session)
           return
         }
         onExpired(true)
@@ -75,7 +75,7 @@ export function StaffIdleGate({ children, userId, onExpired }) {
       }
     }
 
-    function useSession(session) {
+    function applySession(session) {
       if (!active) return
       receivedSession = true
       const id = session?.user?.id === userId ? sessionActivityId(session) : null
@@ -102,7 +102,7 @@ export function StaffIdleGate({ children, userId, onExpired }) {
       })
     }
 
-    const { data: { subscription } } = auth.onAuthStateChange((_event, session) => useSession(session))
+    const { data: { subscription } } = auth.onAuthStateChange((_event, session) => applySession(session))
     // Supabase emits INITIAL_SESSION. The fallback handles an SDK/provider error
     // without stranding the account behind a client-only feature.
     const fallback = setTimeout(() => {
@@ -110,7 +110,7 @@ export function StaffIdleGate({ children, userId, onExpired }) {
     }, 4_000)
     const onFocus = () => {
       if (active && insecureUnavailable) void auth.getSession().then(
-        (result) => { if (!result.error) useSession(result.data.session) },
+        (result) => { if (!result.error) applySession(result.data.session) },
         () => {},
       )
     }

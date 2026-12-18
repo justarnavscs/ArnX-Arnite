@@ -41,6 +41,7 @@ async function logIn(page, { first = true } = {}) {
 async function enable(page) {
   await page.getByRole('button', { name: 'Turn on browser auto sign-out' }).click()
   await expect(page.getByRole('button', { name: 'Turn off browser auto sign-out' })).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => page.evaluate(() => Boolean(localStorage.getItem('arnite.staff-idle.activity.v1')))).toBe(true)
 }
 
 test('staff opt in, get a warning before expiry and sign out only this browser', async ({ page }) => {
