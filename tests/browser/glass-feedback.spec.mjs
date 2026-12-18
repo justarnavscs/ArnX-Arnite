@@ -76,3 +76,22 @@ test('reduced motion disables tracking but keeps press feedback; solid preferenc
   await expect(page.locator('.topbar')).toHaveCSS('backdrop-filter', 'none')
   await expect(page.locator('#expertise article').first()).toHaveCSS('opacity', '1')
 })
+
+test('install waits visibly for the real browser prompt and preserves its result', async ({ page }) => {
+  await page.goto('/install')
+  await expect(page.getByRole('heading', { name: 'Install from your browser' })).toBeVisible()
+  await page.evaluate(() => {
+    const event = new Event('beforeinstallprompt', { cancelable: true })
+    Object.defineProperty(event, 'prompt', { value: () => new Promise((resolve) => {
+      window.addEventListener('test-dismiss-install', () => resolve({ outcome: 'dismissed' }), { once: true })
+    }) })
+    window.dispatchEvent(event)
+  })
+  await page.getByRole('button', { name: 'Install web app' }).click()
+  const pending = page.getByRole('button', { name: 'Waiting for browser…' })
+  await expect(pending).toBeDisabled()
+  await expect(pending).toHaveAttribute('aria-busy', 'true')
+  await page.evaluate(() => window.dispatchEvent(new Event('test-dismiss-install')))
+  await expect(page.getByText('You can install later from your browser menu.')).toBeVisible()
+  await expect(pending).toHaveCount(0)
+})
