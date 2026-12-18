@@ -25,7 +25,7 @@ jobs:
       - run: npm run build
       - run: npm run test:newsletter
       - run: npm run test:push
-      - run: node --test tests/server/security-activity.test.mjs tests/server/account-control.test.mjs
+      - run: node --test tests/server/security-activity.test.mjs tests/server/account-control.test.mjs tests/server/verified-session.test.mjs
       - run: npm audit --omit=dev --audit-level=high
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser

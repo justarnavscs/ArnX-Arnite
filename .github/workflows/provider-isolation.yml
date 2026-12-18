@@ -3,14 +3,14 @@ name: Arnite isolated Auth provider
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-    branches: [codex/arnite-account-moderation]
+    branches: [codex/arnite-account-moderation, codex/arnite-provider-integration]
 
 permissions:
   contents: read
 
 jobs:
   local-auth:
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'codex/arnite-provider-integration'
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'codex/arnite-provider-integration' || github.head_ref == 'codex/arnite-combined-authorization')
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
