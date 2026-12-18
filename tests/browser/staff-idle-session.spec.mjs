@@ -91,11 +91,10 @@ test('another open workspace tab can extend the browser timer before either tab 
   const other = await context.newPage()
   try {
     const otherCalls = await mockSession(other)
-    await other.clock.install({ time: start })
     await other.goto('/account')
     await expect(other.getByRole('heading', { name: 'Your account' })).toBeVisible()
+    // Playwright installs one clock for this BrowserContext, shared by both tabs.
     await page.clock.fastForward(14 * min + 10_000)
-    await other.clock.fastForward(14 * min + 10_000)
     await page.bringToFront()
     await expect(page.getByRole('complementary', { name: 'Browser sign-out warning' })).toBeVisible()
     await page.getByLabel('Display name').press('Home')
@@ -107,7 +106,7 @@ test('another open workspace tab can extend the browser timer before either tab 
     await other.clock.fastForward(15 * min)
     await expect(other.getByRole('heading', { name: 'Log in', exact: true })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Log in', exact: true })).toBeVisible()
-    expect([...calls, ...otherCalls]).toEqual(['local'])
+    await expect.poll(() => [...calls, ...otherCalls]).toEqual(['local'])
   } finally {
     await other.close()
   }
