@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { motion } from 'framer-motion';
 import {
   ArrowUpRight, Code2, ShieldCheck, BookOpen, Lightbulb,
   Terminal, GraduationCap, PenLine, Cpu, Layers3, Menu, X, ArrowDown, Settings2, Download, Camera, UserRound, GitBranch
@@ -127,12 +126,12 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
               <p className="max-w-sm text-sm leading-7 text-[#68645e]">{text("a-snapshot-of-the-fields-i-m-exploring-and-devel")}</p>
             </div>
             <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {skills.map(({icon:Icon,title,text:copyKey},i)=>(
-                <motion.article key={title} initial={{opacity:0,y:18}} whileInView={{opacity:1,y:0}} viewport={{once:true}} transition={{delay:i*.08}} className="rounded-2xl border border-black/10 bg-[#f8f6f2] p-7 transition hover:-translate-y-1 hover:shadow-xl">
+              {skills.map(({icon:Icon,title,text:copyKey})=>(
+                <article key={title} className="rounded-2xl border border-black/10 bg-[#f8f6f2] p-7">
                   <div className="mb-8 flex h-12 w-12 items-center justify-center rounded-xl bg-[#e7dac8] text-[#806342]"><Icon size={23}/></div>
                   <h3 className="text-lg font-extrabold">{text(title)}</h3>
                   <p className="mt-3 text-sm leading-7 text-[#68645e]">{text(copyKey)}</p>
-                </motion.article>
+                </article>
               ))}
             </div>
           </div>
