@@ -1,0 +1,9 @@
+# Staff browser auto sign-out
+
+The Account page offers **Browser auto sign-out** for owners, admins, moderators and writers. It's off until a staff member enables it on this browser. After 15 minutes without trusted keyboard, pointer or scroll input on a private staff screen (including time spent backgrounded or asleep), the staff workspace is hidden and Auth signs out this browser's current Supabase session. Save unsaved drafts before stepping away. When visible in time, a warning appears during the final minute. The browser rechecks on visibility, focus, page restoration and return to a protected route. Activity in another open protected tab counts. No separate timer runs in authenticator setup.
+
+The setting does not change the general login, registration, OAuth or recovery flow, other devices, or public pages. A long suspension can delay actual browser sign-out until the page runs again. The browser stores only an opt-in flag and a per-session identifier/timestamp, not input contents or credentials. The user's existing Auth SDK still manages its normal session storage.
+
+This is a shared-computer safeguard, not an API authorization boundary. Browsers can disable or clear it. Supabase local sign-out removes this browser session and attempts refresh-token revocation; already issued access tokens may still work until expiry under server policies. Hosted Auth inactivity/time-box settings are on [Supabase Pro and higher](https://supabase.com/docs/guides/auth/sessions) and apply on refresh, not precisely at the expiry instant. No Auth settings or database policies were changed.
+
+For a separately reviewed server-side requirement, design a session-bound, centrally enforced expiry check on every sensitive database/API entry point (including direct Supabase RLS, owner RPCs, and serverless routes), with positive and negative tests and a recovery route. Do not treat browser Origin, activity headers, or a client timestamp as authority.
