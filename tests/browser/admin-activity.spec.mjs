@@ -39,6 +39,7 @@ test('owner sees truthful sanitized notification history at phone width', async 
   await expect(section.getByText(/reader saw the message/)).toBeVisible()
   await expect(section.getByText('do-not-show')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Email campaign sender' })).toHaveAttribute('href', '/newsletter-admin')
+  await expect(page.getByRole('region', { name: 'Network blocks' }).getByRole('link', { name: /Manage IP blocks in Vercel/ })).toHaveAttribute('href', 'https://vercel.com/justarnavscs-projects/arnite/firewall/rules')
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
@@ -47,6 +48,7 @@ test('admin directory access does not expose activity or call the owner RPC', as
   await expect(page.getByRole('heading', { name: 'Users' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Notification operations' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Email campaign sender' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Network blocks' })).toHaveCount(0)
 })
 
 test('owner sees independent errors rather than fake empty history or health', async ({ page }) => {
