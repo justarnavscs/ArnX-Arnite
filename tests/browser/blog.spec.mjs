@@ -39,7 +39,7 @@ test('read a published post, and keep the editor behind sign-in', async ({ page 
   await expect(page.getByText('A public comment')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Sign in to like or comment' })).toBeVisible()
   await page.goto('/editor')
-  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Log in', exact: true })).toBeVisible()
 })
 
 test('an admin can write and publish from the visual editor', async ({ page }) => {
@@ -64,7 +64,7 @@ test('an admin can write and publish from the visual editor', async ({ page }) =
   await page.goto('/signin')
   await page.getByLabel('Email', { exact: true }).fill(user.email)
   await page.getByLabel('Password', { exact: true }).fill('Test-password-123!')
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('button', { name: 'Log in', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible()
   await page.goto('/editor')
   await page.getByLabel('Title', { exact: true }).fill('Our first post')

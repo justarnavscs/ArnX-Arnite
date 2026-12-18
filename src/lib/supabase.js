@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { finishSignInCallback, takePendingProvider } from './sign-in-history.js'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
@@ -82,12 +83,17 @@ export function exchangeCallback() {
   const fragment = new URLSearchParams(url.hash.slice(1))
   const failed = [url.searchParams, fragment].some((params) => params.has('error') || params.has('error_code'))
   if (!code && !tokenHash && !failed) return Promise.resolve(null)
+  const pendingProvider = path === '/signin' ? takePendingProvider() : null
   const next = url.pathname
   window.history.replaceState(window.history.state, '', next)
   if (failed) callback = Promise.reject(new Error('This link is invalid or expired.'))
   else if (tokenHash) callback = supabase.auth.verifyOtp({ token_hash: tokenHash, type })
     .then(authResult).then((data) => ({ ...data, redirectType: type }))
   else callback = supabase.auth.exchangeCodeForSession(code, flowId ? { flowId } : undefined).then(authResult)
+  if (!failed && path === '/signin') callback = callback.then((data) => {
+    finishSignInCallback(data, pendingProvider, { emailVerification: Boolean(tokenHash) })
+    return data
+  })
   const release = () => { callback = undefined }
   callback.then(release, release)
   return callback

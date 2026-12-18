@@ -17,7 +17,7 @@ async function signIn(page, role, read) {
   await page.goto('/signin')
   await page.getByLabel('Email', { exact: true }).fill(user.email)
   await page.getByLabel('Password', { exact: true }).fill('Test-password-123!')
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('button', { name: 'Log in', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible()
   await page.goto('/admin')
   await expect(page.getByRole('heading', { name: 'Admin panel' })).toBeVisible()

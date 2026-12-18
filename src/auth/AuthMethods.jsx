@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { authResult, getAuthSettings, passkeysEnabled, supabase } from '../lib/supabase'
 import { LIVE_SIGN_IN_URL, providerReturnUrl, SOCIAL_PROVIDERS, validateProviderStart } from '../lib/provider-signin'
 import { Alert, Button } from './ui'
+import { clearPendingProvider, rememberSignInMethod, startPendingProvider } from '../lib/sign-in-history.js'
 
 const PROVIDER_LABELS = { google: 'Google', github: 'GitHub' }
 
@@ -40,7 +41,8 @@ export function SignInMethods({ registration = false, consent = true }) {
     setBusy(provider)
     try {
       if (provider === 'passkey') {
-        authResult(await supabase.auth.signInWithPasskey())
+        const data = authResult(await supabase.auth.signInWithPasskey())
+        rememberSignInMethod('passkey', data?.session)
       } else {
         // The SDK stores the verifier before returning. Validate the destination,
         // then navigate in this tab so PKCE can finish in the same browser.
@@ -51,10 +53,12 @@ export function SignInMethods({ registration = false, consent = true }) {
           apiUrl: import.meta.env.VITE_SUPABASE_URL, provider, redirectTo,
         })
         if (!start) throw new Error('Provider redirect did not match the configured sign-in')
+        startPendingProvider(provider)
         window.location.assign(start)
         return
       }
     } catch {
+      if (provider !== 'passkey') clearPendingProvider()
       setError('Couldn’t start sign-in. Try again or use your email and password.')
     }
     setBusy('')
