@@ -12,12 +12,19 @@
     "api/articles.mjs": {
       "maxDuration": 10,
       "includeFiles": "dist/blog.html"
+    },
+    "api/blog-cover.mjs": {
+      "maxDuration": 10
     }
   },
   "rewrites": [
     {
       "source": "/sitemap.xml",
       "destination": "/api/sitemap"
+    },
+    {
+      "source": "/media/blog/:id/:file",
+      "destination": "/api/blog-cover?id=:id&file=:file"
     },
     {
       "source": "/privacy",
@@ -220,6 +227,24 @@
         {
           "key": "X-Robots-Tag",
           "value": "noindex, follow"
+        }
+      ]
+    },
+    {
+      "source": "/videos/shopx-trp.html",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'"
+        }
+      ]
+    },
+    {
+      "source": "/guides/shopx-offline-checkout.html",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'none'; style-src 'self'; img-src 'self'"
         }
       ]
     }

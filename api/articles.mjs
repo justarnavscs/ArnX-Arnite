@@ -1,12 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { crawlableCoverPath, escapeMarkup as encode } from '../src/lib/published-media.mjs'
 
 const origin = 'https://www.arnite.me'
 const blog = origin + '/blog'
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
-const encode = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
-  '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;',
-})[ch])
 const ld = object => JSON.stringify(object).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026')
 const publisher = { '@type':'Organization', name:'The Studio ArnX', url:origin + '/' }
 
@@ -19,18 +17,21 @@ function paragraphs(html) {
   return text.split(/\n+/).map(line => line.trim()).filter(Boolean).map(line => '<p>' + encode(line) + '</p>').join('')
 }
 
-export function renderBlog(template, posts, id) {
+export function renderBlog(template, posts, id, storageOrigin) {
   const post = id ? posts[0] : null
   const url = post ? blog + '/' + post.id : blog
   const heading = post?.title || 'The Studio ArnX blog'
   const title = post ? heading + ' | The Studio ArnX' : 'The Studio ArnX blog | Arnav Agarwal'
   const description = post?.summary || 'Read articles on technology, software and small business tools from The Studio ArnX, the independent studio of Arnav Agarwal in Ranchi, India.'
-  const image = origin + '/logo.png'
+  const coverPath = crawlableCoverPath(post?.id, post?.cover_url, storageOrigin)
+  const cover = coverPath ? origin + coverPath : ''
+  const alt = typeof post?.cover_alt === 'string' ? post.cover_alt.trim().slice(0, 400) : ''
+  const image = cover || origin + '/logo.png'
   const schema = {
     '@context':'https://schema.org', '@type':post ? 'BlogPosting' : 'Blog',
     '@id':url + (post ? '#article' : '#blog'), url, name:heading, description, publisher, inLanguage:'en-IN',
     isPartOf:{ '@id':post ? blog + '#blog' : origin + '/#website' },
-    ...(post ? { headline:heading, mainEntityOfPage:url, datePublished:post.created_at, author:publisher } :
+    ...(post ? { headline:heading, mainEntityOfPage:url, datePublished:post.created_at, author:publisher, ...(cover ? { image:[cover] } : {}) } :
       { blogPost:posts.map(entry => ({ '@type':'BlogPosting', url:blog + '/' + entry.id, headline:entry.title, datePublished:entry.created_at })) }),
   }
   const head = [
@@ -42,15 +43,18 @@ export function renderBlog(template, posts, id) {
     '<meta property="og:locale" content="en_IN">',
     '<meta property="og:type" content="' + (post ? 'article' : 'website') + '">',
     '<meta property="og:url" content="' + url + '">',
-    '<meta name="twitter:card" content="summary">',
+    '<meta name="twitter:card" content="' + (cover ? 'summary_large_image' : 'summary') + '">',
+    ...(cover && alt ? ['<meta property="og:image:alt" content="' + encode(alt) + '">',
+      '<meta name="twitter:image:alt" content="' + encode(alt) + '">'] : []),
     ...Object.entries({ title, description, image }).flatMap(([name, value]) => [
       '<meta property="og:' + name + '" content="' + encode(value) + '">',
       '<meta name="twitter:' + name + '" content="' + encode(value) + '">',
     ]),
     '<script type="application/ld+json">' + ld(schema) + '</script>',
   ].join('\n')
+  const coverImage = cover ? '<img src="' + encode(cover) + '" alt="' + encode(alt) + '" referrerpolicy="no-referrer" decoding="async" style="display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:.75rem;margin-block:1rem">' : ''
   const content = post
-    ? '<article><h1>' + encode(heading) + '</h1><p>' + encode(description) + '</p>' + paragraphs(post.body_html) + '</article>'
+    ? '<article><h1>' + encode(heading) + '</h1><p>' + encode(description) + '</p>' + coverImage + paragraphs(post.body_html) + '</article>'
     : '<h1>' + encode(heading) + '</h1>' + posts.map(entry =>
       '<article><h2><a href="/blog/' + entry.id + '">' + encode(entry.title) + '</a></h2><p>' + encode(entry.summary) + '</p></article>').join('')
   const reading = '<main id="public-reading" class="arnite-article" style="max-width:48rem;margin:auto;padding:2rem;overflow-wrap:anywhere"><nav><a href="/">Arnav Agarwal</a> · <a href="/blog">Blog</a></nav>' + content + '</main>'
@@ -63,7 +67,7 @@ async function fetchPosts(env, request, id) {
   const key = env.VITE_SUPABASE_PUBLISHABLE_KEY
   if (!/^https:\/\/[a-z0-9]+\.supabase\.co\/$/.test(source.href) || !key?.startsWith('sb_publishable_')) throw new Error('Missing public configuration')
   const rest = new URL('/rest/v1/arnite_posts', source)
-  rest.searchParams.set('select','id,title,summary,created_at,published' + (id ? ',body_html' : ''))
+  rest.searchParams.set('select','id,title,summary,created_at,published' + (id ? ',body_html,cover_url,cover_alt' : ''))
   rest.searchParams.set('published','eq.true')
   rest.searchParams.set('order','created_at.desc,id.asc')
   rest.searchParams.set('limit', id ? '1' : '100')
@@ -105,7 +109,7 @@ export function articleHandler({ env = process.env, request = fetch,
       template = await shell()
       const posts = await fetchPosts(env, request, id)
       if (id && !posts.length) return send(404, failure(404))
-      return send(200, renderBlog(template, posts, id))
+      return send(200, renderBlog(template, posts, id, new URL(env.VITE_SUPABASE_URL).origin))
     } catch {
       return send(503, template || failure(503))
     }

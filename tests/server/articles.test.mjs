@@ -52,3 +52,26 @@ test('index lists public articles and rejects private or invalid details', async
   assert.equal(bad.status,503)
   assert.equal(bad.url,undefined)
 })
+
+test('published article exposes editorial image and alt text to no-JS readers and previews', async () => {
+  const storage = env.VITE_SUPABASE_URL + '/storage/v1/object/public/arnite-blog-covers/v1/half-tone.webp'
+  const cover = 'https://www.arnite.me/media/blog/' + id + '/half-tone.webp'
+  const result = await run('/blog/' + id, [{ ...post, cover_url:storage, cover_alt:'Line art & "light"' }])
+  assert.match(result.url.searchParams.get('select'), /cover_url,cover_alt/)
+  assert.ok(result.html.includes('<img src="' + cover + '" alt="Line art &amp; &quot;light&quot;"'))
+  assert.ok(result.html.includes('property="og:image" content="' + cover + '"'))
+  assert.match(result.html, /content="summary_large_image"/)
+  const schema = JSON.parse(result.html.split('application/ld+json">')[1].split('</script>')[0])
+  assert.deepEqual(schema.image, [cover])
+})
+
+test('unsupported, signed, and cross-origin cover URLs stay out of no-JS markup', async () => {
+  const prefix = env.VITE_SUPABASE_URL + '/storage/v1/object/public/arnite-blog-covers/v1/'
+  for (const cover_url of [prefix + 'bad.svg', prefix + 'bad.webp?token=secret',
+    'https://outside.example/bad.webp', prefix + '../bad.webp',
+    prefix + 'bad.webp#payload', prefix + 'bad.webp" onclick="bad()']) {
+    const result = await run('/blog/' + id, [{ ...post, cover_url, cover_alt:'hidden image' }])
+    assert.doesNotMatch(result.html, /<img|hidden image|outside\.example|token=secret/)
+    assert.match(result.html, /www\.arnite\.me\/logo\.png/)
+  }
+})

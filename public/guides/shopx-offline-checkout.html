@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ShopX TRP Solo: offline checkout checklist | Arnav Agarwal</title>
+  <meta name="description" content="A practical checklist for rehearsing an offline ShopX TRP Solo sale, identifying where records live, and validating stock after checkout.">
+  <link rel="canonical" href="https://www.arnite.me/guides/shopx-offline-checkout.html">
+  <link rel="icon" href="/favicon-48.png" type="image/png">
+  <link rel="stylesheet" href="/videos/watch.css">
+</head>
+<body>
+  <header class="site-bar"><a href="/">The Studio ArnX</a><a href="/#projects">Projects</a></header>
+  <main>
+    <p class="eyebrow">Arnav Agarwal · ShopX TRP Solo guide</p>
+    <h1>Offline checkout checklist</h1>
+    <p class="intro">A short practice run for anyone setting up the account-free Solo web app. Use sample data and an isolated browser profile so practice receipts do not end up in your real books.</p>
+    <section aria-labelledby="before">
+      <h2 id="before">Before disconnecting</h2>
+      <p>Open the app online once, on the browser and device you intend to use, and wait for it to report “Ready offline”. Confirm you are in the intended company and add two sample products with stock on hand.</p>
+    </section>
+    <section aria-labelledby="rehearse">
+      <h2 id="rehearse">Rehearse one ordinary sale</h2>
+      <ol>
+        <li>Disconnect from the network and reload the same app in the same browser profile. A different browser profile won’t share its local records.</li>
+        <li>Add sample items and check the total before issuing the test receipt. In the demo, one ₹145 item plus one ₹65 item totals ₹210.</li>
+        <li>Open inventory and confirm each item fell by the quantity sold. Keep the receipt and stock count together when investigating any discrepancy.</li>
+      </ol>
+    </section>
+    <section aria-labelledby="keep">
+      <h2 id="keep">Know where the records live</h2>
+      <p>The Solo browser app does not synchronise company records across devices. An offline-ready screen is not a backup. Export an encrypted backup before moving device or clearing site data; verify recovery into a separate test workspace first. For shared company access, Solo is not a hosted Team server.</p>
+    </section>
+    <nav aria-label="Related ShopX resources"><a href="/videos/shopx-trp.html">Watch the sample checkout</a><a href="https://shopx-trp.vercel.app/">Open ShopX TRP Solo</a></nav>
+  </main>
+  <footer><a href="/">More from Arnav Agarwal</a> · <a href="/privacy">Privacy</a></footer>
+</body>
+</html>
