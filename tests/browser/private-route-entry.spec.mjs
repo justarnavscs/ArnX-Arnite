@@ -36,7 +36,9 @@ test('pasting staff URLs while signed out redirects to sign-in, not a staff scre
   await page.goto('/forgot')
   await expect(page.getByRole('heading',{name:'Reset password'})).toBeVisible()
   await page.goto('/reset')
-  await expect(page.getByRole('heading',{name:'Choose a new password'})).toBeVisible()
+  await expect(page.getByRole('heading',{name:'Verify password reset'})).toBeVisible()
+  await expect(page.getByRole('button',{name:'Verify reset',exact:true})).toBeVisible()
+  await expect(page.getByLabel('New password',{exact:true})).toHaveCount(0)
   expect(f.unexpectedPrivateReads).toEqual([])
 })
 
