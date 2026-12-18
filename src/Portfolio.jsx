@@ -256,7 +256,7 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
               <a href="/browser-notifications" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-white">Browser notifications</a>
               <a href="/terms" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-white">Terms of Use</a>
             </nav>
-            <p>{text("built-and-run-by-arnav-agarwal")}</p>
+            <p>© {new Date().getUTCFullYear()} The Studio ArnX. {text("built-and-run-by-arnav-agarwal")}</p>
           </div>
         </div>
       </footer>
