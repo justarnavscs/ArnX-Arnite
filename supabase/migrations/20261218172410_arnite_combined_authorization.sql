@@ -2,14 +2,16 @@
 -- #57 live verified sessions. Prerequisites keep their activation flags off.
 begin;
 create function arnite_private.live_verified_account_session(actor uuid, session_ref uuid)
-returns boolean language sql stable security definer set search_path = '' as $$
-  select not arnite_private.account_is_restricted(actor) and exists (
+returns boolean language plpgsql stable security definer set search_path = '' as $$
+begin
+  return not arnite_private.account_is_restricted(actor) and exists (
     select 1 from auth.sessions s join auth.users u on u.id=s.user_id
     where s.id=session_ref and s.user_id=actor
       and (s.not_after is null or s.not_after>statement_timestamp())
       and u.email_confirmed_at is not null and u.deleted_at is null
       and (u.banned_until is null or u.banned_until<=statement_timestamp())
   );
+end;
 $$;
 revoke all on function arnite_private.live_verified_account_session(uuid,uuid)
   from public, anon, authenticated, service_role;
