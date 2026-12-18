@@ -44,8 +44,10 @@ test('read a published post, and keep the editor behind sign-in', async ({ page 
 
 test('an admin can write and publish from the visual editor', async ({ page }) => {
   let written
+  let releaseWrite
+  const waitForWrite = new Promise((resolve) => { releaseWrite = resolve })
   const user = { id: '2a777e91-8678-4251-8fff-c6ea0d753d81', email: 'admin@example.com', aud: 'authenticated' }
-  await page.route('https://arnite-test.example/**', (route) => {
+  await page.route('https://arnite-test.example/**', async (route) => {
     const request = route.request()
     if (request.url().includes('/token')) {
       return route.fulfill({ json: { user, access_token: 'test-access-token', refresh_token: 'test-refresh-token', expires_in: 3600 } })
@@ -57,6 +59,7 @@ test('an admin can write and publish from the visual editor', async ({ page }) =
     if (request.url().includes('/arnite_posts')) {
       if (request.method() === 'GET') return route.fulfill({ json: [] })
       written = request.postDataJSON()
+      await waitForWrite
       return route.fulfill({ json: { ...post, ...written } })
     }
     return route.abort()
@@ -83,7 +86,15 @@ test('an admin can write and publish from the visual editor', async ({ page }) =
   await expect(preview.getByRole('link', { name: 'A bold line' })).toHaveAttribute('href', 'https://example.com/source')
   await page.getByLabel('Publish on the blog').check()
   await page.getByRole('button', { name: 'Publish changes' }).click()
+  try {
+    await expect(page.getByRole('button', { name: 'Publishing…' })).toBeDisabled()
+    await expect(page.getByLabel('Title', { exact: true })).toBeDisabled()
+    await expect(page.getByText('Post published.')).toHaveCount(0)
+  } finally {
+    releaseWrite()
+  }
   await expect(page.getByText('Post published.')).toBeVisible()
+  await expect(page.getByLabel('Title', { exact: true })).toBeEnabled()
   expect(written.body_html).toContain('<strong>')
   expect(written.body_html).toContain('https://example.com/source')
   expect(written.published).toBe(true)

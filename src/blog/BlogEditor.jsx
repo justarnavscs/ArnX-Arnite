@@ -1,8 +1,9 @@
 import { EditorContent, useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from '../components/Link'
 import { authResult, supabase } from '../lib/supabase'
+import { Check, CloudUpload, LoaderCircle } from 'lucide-react'
 import { Alert, Field, Shell } from '../auth/ui'
 import { cleanArticle, postFields, safeCover } from './content'
 import { validateField } from '../editor/fields'
@@ -14,16 +15,19 @@ function PostForm({ post, onSave }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
+  const saving = useRef(false)
   const [preview, setPreview] = useState(false)
   const editor = useEditor({
     extensions: [StarterKit.configure({ heading: { levels: [2, 3] }, link: { openOnClick: false } })],
     content: cleanArticle(post.body_html || ''),
+    onUpdate: () => setSaved(false),
     editorProps: { attributes: { class: 'arnite-article min-h-52 p-4 outline-none', 'aria-label': 'Article body', role: 'textbox', 'aria-multiline': 'true' } },
   })
   const field = (key) => ({ value: form[key] || '', onChange: (e) => { setSaved(false); setForm({ ...form, [key]: e.target.value }) } })
 
   async function save(event) {
     event.preventDefault()
+    if (saving.current || !editor) return
     setError('')
     setSaved(false)
     const title = form.title.trim()
@@ -35,8 +39,11 @@ function PostForm({ post, onSave }) {
       title, summary, published: Boolean(form.published), body_html: cleanArticle(editor.getHTML()),
       cover_url: coverUrl || null, cover_alt: form.cover_alt?.trim() || '',
     }
+    saving.current = true
     setBusy(true)
+    const wasEditable = editor.isEditable
     try {
+      editor.setEditable(false, false)
       const table = supabase.from('arnite_posts')
       const query = form.id ? table.update(values).eq('id', form.id) : table.insert(values)
       const next = authResult(await query.select(postFields).single())
@@ -46,6 +53,8 @@ function PostForm({ post, onSave }) {
     } catch {
       setError('Couldn’t save the article. Check your permissions and article length.')
     } finally {
+      if (!editor.isDestroyed) editor.setEditable(wasEditable, false)
+      saving.current = false
       setBusy(false)
     }
   }
@@ -79,7 +88,7 @@ function PostForm({ post, onSave }) {
   return (
     <form className="space-y-4" onSubmit={save}>
       <Alert>{error}</Alert>
-      {saved && <Alert kind="info">{form.published ? 'Post published.' : 'Draft saved.'}</Alert>}
+      <fieldset className="min-w-0 space-y-4 border-0 p-0" disabled={busy}>
       <Field id="title" label="Title" required maxLength={160} {...field('title')} />
       <label className="block text-sm font-semibold" htmlFor="summary">Short description</label>
       <textarea id="summary" required maxLength={500} rows={3} className="w-full rounded-xl border border-black/15 bg-white p-3" {...field('summary')} />
@@ -118,7 +127,18 @@ function PostForm({ post, onSave }) {
         <input type="checkbox" checked={Boolean(form.published)} onChange={(e) => { setSaved(false); setForm({ ...form, published: e.target.checked }) }} />
         Publish on the blog
       </label>
-      <button className={button} disabled={busy || !editor}>{busy ? 'Saving…' : form.published ? 'Publish changes' : 'Save draft'}</button>
+      </fieldset>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="submit" aria-busy={busy} disabled={busy || !editor}
+          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#123651] px-5 py-2 text-sm font-bold text-white hover:bg-[#1a5074] disabled:cursor-wait disabled:opacity-70">
+          {busy ? <LoaderCircle size={17} aria-hidden="true" className="motion-safe:animate-spin" />
+            : saved ? <Check size={17} aria-hidden="true" /> : <CloudUpload size={17} aria-hidden="true" />}
+          {busy ? (form.published ? 'Publishing…' : 'Saving draft…') : form.published ? 'Publish changes' : 'Save draft'}
+        </button>
+        <p role="status" className="min-h-5 text-sm font-medium text-[#385570]">
+          {saved ? (form.published ? 'Post published.' : 'Draft saved.') : ''}
+        </p>
+      </div>
       {form.id && form.published && <Link className="ml-4 underline" href={`/blog/${form.id}`}>View live post</Link>}
     </form>
   )
