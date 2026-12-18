@@ -66,25 +66,25 @@ export function SignInMethods({ registration = false, consent = true }) {
 
   let status
   if (!redirectTo) status = <span>Social sign-in is available in a regular browser on <a className="font-semibold underline" href={LIVE_SIGN_IN_URL}>live Arnite</a>.</span>
-  else if (state.status === 'loading') status = 'Checking Google and GitHub availability…'
+  else if (state.status === 'loading') status = 'Checking other sign-in methods…'
   else if (state.status === 'error') status = 'Couldn’t check social sign-in. Email and password are still available.'
-  else if (!available('google') && !available('github')) status = 'Google and GitHub sign-in aren’t configured yet. Use email and password.'
-  else if (!available('google')) status = 'Google sign-in isn’t configured yet.'
-  else if (!available('github')) status = 'GitHub sign-in isn’t configured yet.'
+  else if (!SOCIAL_PROVIDERS.some(available)) status = 'Email and password are the available sign-in method.'
+  else if (busy && busy !== 'passkey') status = `Opening ${PROVIDER_LABELS[busy]}…`
+  else if (registration && !consent) status = 'Accept the account policies above to continue with a provider.'
 
   return (
     <div className="mt-5 space-y-3">
       <Alert>{error}</Alert>
       <p id="provider-sign-in-status" className="text-sm text-[#68645e]" aria-live="polite">{status}</p>
-      {redirectTo && (state.status === 'error' || (state.status === 'ready' && SOCIAL_PROVIDERS.some(p => !available(p)))) && (
+      {redirectTo && state.status === 'error' && (
         <button type="button" className="text-sm font-semibold text-[#806342] underline" onClick={() => {
           setState({ status: 'loading' })
           setAttempt((value) => value + 1)
         }}>Check social sign-in again</button>
       )}
-      {SOCIAL_PROVIDERS.map((provider) => (
+      {SOCIAL_PROVIDERS.filter(available).map((provider) => (
         <Button key={provider} variant="secondary" busy={busy === provider}
-          disabled={Boolean(busy) || !consent || !available(provider)} aria-describedby="provider-sign-in-status"
+          disabled={Boolean(busy) || !consent} aria-describedby="provider-sign-in-status"
           onClick={() => void signIn(provider)}>{registration ? 'Continue' : 'Sign in'} with {PROVIDER_LABELS[provider]}</Button>
       ))}
       {!registration && passkeysEnabled && <Button variant="secondary" busy={busy === 'passkey'} disabled={Boolean(busy)} onClick={() => void signIn('passkey')}>Sign in with a passkey</Button>}
