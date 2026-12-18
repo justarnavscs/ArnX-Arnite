@@ -217,6 +217,35 @@ a:focus-visible,button:focus-visible,summary:focus-visible {outline:3px solid #2
 [data-glass-press] {scale:.973}
 [data-glass-press]::before {box-shadow:inset 0 0 0 1px #d2edff92,inset 0 2px 7px #204d7336}
 [data-glass-press="held"]::before {box-shadow:inset 0 0 0 2px #8bbcdf,inset 0 0 0 5px #e4f3fe43}
+
+/* Smoked optical feedback is an edge, not a progress claim or an action.
+   Only the existing press/cancel logic controls this decorative state. */
+.topbar [data-glass-lit]::before {
+  background:radial-gradient(ellipse 76px 48px at var(--glass-x,50%) var(--glass-y,50%),
+    #e9faff73, #96c5e233 54%, transparent 100%);
+  box-shadow:inset 0 1px 0 #e2f5ff66,inset 0 -1px 0 #091d346b;
+}
+:is(.topbar .circle,.slide-controls button,.app-shell button.rounded-full)[data-glass-press]::after {
+  content:"";
+  position:absolute;
+  pointer-events:none;
+  bottom:4px;
+  left:28%;
+  right:28%;
+  height:2px;
+  border-radius:999px;
+  background:#b8e5ff;
+  transform-origin:center;
+  animation:arnite-press-edge .24s cubic-bezier(.18,.82,.28,1) both;
+}
+@keyframes arnite-press-edge {
+  from {transform:scaleX(.2);opacity:.45}
+  to {transform:scaleX(1);opacity:1}
+}
+:root:is(.pref-reduced,.pref-solid) [data-glass-press]::after {display:none}
+@media (prefers-reduced-motion:reduce), (prefers-reduced-transparency:reduce), (forced-colors:active) {
+  [data-glass-press]::after {display:none !important}
+}
 :is(.topbar,.studio,.preferences,.app-shell) button[aria-busy="true"] {cursor:progress}
 :is(.topbar,.studio,.preferences,.app-shell) button:disabled:not([aria-busy="true"]) {cursor:not-allowed}
 .pref-reduced [data-glass-press] {scale:none}
