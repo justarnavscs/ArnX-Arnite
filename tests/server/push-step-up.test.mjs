@@ -63,11 +63,16 @@ function fixture() {
 test('push requires verified authenticator claims, never claims or delivers without them', async () => {
   const f = fixture()
   for (const claims of [{ aal: 'aal1' }, { amr: ['totp'] }, { amr: [{ method: 'otp', timestamp: now }] },
-    { sub: session }, { session_id: undefined }, { client_id: 'third-party-client' },
-    { is_anonymous: true }, { amr: [{ method: 'totp', timestamp: String(now) }] }]) {
+    { amr: [{ method: 'totp', timestamp: String(now) }] }]) {
     const outcome = await f.request({ claims })
     assert.equal(outcome.status, 428)
     assert.equal(outcome.data.stepUpRequired, true)
+  }
+  for (const claims of [{ sub: session }, { session_id: undefined }, { client_id: 'third-party-client' },
+    { is_anonymous: true }]) {
+    const outcome = await f.request({ claims })
+    assert.equal(outcome.status, 403)
+    assert.equal(outcome.data.stepUpRequired, undefined)
   }
   assert.equal((await f.request({ authError: true })).status, 503)
   assert.equal(f.rpc.length, 0)
