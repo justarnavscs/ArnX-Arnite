@@ -311,7 +311,7 @@ export function Account() {
         {staff && <Link href="/admin" className="inline-flex w-full items-center justify-center rounded-full bg-[#252421] px-6 py-3.5 text-sm font-bold text-white transition hover:bg-[#98764e]">Open admin panel</Link>}
         <AddPasskey />
         {isIdleStaffRole(role) && <StaffIdleSettings />}
-        {role === 'owner' && <OwnerAuthenticator key={user.id} userId={user.id} />}
+        {(role === 'owner' || role === 'admin') && <OwnerAuthenticator key={user.id} userId={user.id} />}
         <Button variant="secondary" onClick={logout}>Sign out</Button>
       </div>
     </Shell>
