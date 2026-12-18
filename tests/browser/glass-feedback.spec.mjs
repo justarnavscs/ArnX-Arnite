@@ -4,7 +4,10 @@ async function home(page) {
   await page.goto('/')
   const skip = page.getByRole('button', { name: 'Skip', exact: true })
   await skip.waitFor({ state: 'visible', timeout: 2800 }).catch(() => {})
-  if (await skip.isVisible()) await skip.click()
+  // Reduced motion may finish between discovery and the click. Waiting for
+  // the real modal to close keeps the next action from racing its timer.
+  await skip.click({ timeout: 1200 }).catch(() => {})
+  await expect(page.locator('.startup-intro:modal')).toHaveCount(0)
   await expect(page.locator('nav.desk-nav')).toBeAttached()
 }
 
