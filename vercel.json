@@ -248,5 +248,10 @@
         }
       ]
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "codex/arnite-provider-integration": false
+    }
+  }
 }
