@@ -27,25 +27,48 @@ export async function readOwnerAuthenticator(auth, ownerId) {
   return { level, verified }
 }
 
+function safeAuthenticatorQr(raw) {
+  if (typeof raw !== 'string' || !raw.startsWith(svgPrefix) || raw.length > 1_500_000) return null
+  try {
+    // Native GoTrue/SVGo starts with an XML declaration and a generator comment.
+    // Parse the XML document rather than assuming the SVG root is the first text.
+    const payload = raw.slice(svgPrefix.length).trim()
+    const markup = /^%3c/i.test(payload) ? decodeURIComponent(payload) : payload
+    if (/<!\s*(?:DOCTYPE|ENTITY)\b|<\?(?!xml\s)/i.test(markup)) return null
+    const svgDoc = new DOMParser().parseFromString(markup, 'image/svg+xml')
+    const root = svgDoc.documentElement
+    const elements = Array.from(svgDoc.getElementsByTagName('*'))
+    if (svgDoc.doctype || root.localName !== 'svg' || elements.length > 16_000 ||
+      elements.some((element) =>
+        element.namespaceURI !== 'http://www.w3.org/2000/svg' || !allowedSvgElements.has(element.localName) ||
+        Array.from(element.attributes).some(({ localName, value }) =>
+          /^(?:on|href$|src$)/i.test(localName) || /url\s*\(/i.test(value) ||
+          (localName === 'style' && !/^fill:(?:black|white);stroke:none;?$/.test(value))))) return null
+    // Retain only the validated root as an encoded image. Never put SVG markup
+    // in the DOM as HTML or fetch a QR from a third party.
+    return 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(root))
+  } catch {
+    return null
+  }
+}
+
 export function safeEnrollmentDisplay(data) {
-  const raw = data?.totp?.qr_code
-  if (typeof raw !== 'string' || !raw.startsWith(svgPrefix) || raw.length > 1_500_000 ||
-    !factorIdPattern.test(data?.id) || data?.type !== 'totp') return null
-  const svg = raw.slice(svgPrefix.length).replace(/^\s*<\?xml[^?]*\?>\s*/i, '').trim()
-  if (!svg.startsWith('<svg') || !svg.endsWith('</svg>') || /<!DOCTYPE|<!ENTITY/i.test(svg)) return null
-  const document = new DOMParser().parseFromString(svg, 'image/svg+xml')
-  const elements = Array.from(document.getElementsByTagName('*'))
-  if (document.documentElement.localName !== 'svg' || elements.length > 16_000 ||
-    elements.some((element) =>
-      element.namespaceURI !== 'http://www.w3.org/2000/svg' || !allowedSvgElements.has(element.localName) ||
-      Array.from(element.attributes).some(({ localName, value }) =>
-        /^(?:on|href$|src$)/i.test(localName) || /url\s*\(/i.test(value) ||
-        (localName === 'style' && !/^fill:(?:black|white);stroke:none;?$/.test(value))))) return null
-  return {
-    id: data.id,
-    // An encoded, validated image only. Never insert SVG markup into the page DOM.
-    qr: 'data:image/svg+xml,' + encodeURIComponent(svg),
-    setupKey: /^[A-Z2-7]{16,128}={0,7}$/i.test(data.totp.secret) ? data.totp.secret : '',
+  if (typeof data?.id !== 'string' || !factorIdPattern.test(data.id) || data?.type !== 'totp') return null
+  const secret = data.totp?.secret
+  const setupKey = typeof secret === 'string' && /^[A-Z2-7]{16,128}={0,7}$/i.test(secret) ? secret : ''
+  const qr = safeAuthenticatorQr(data.totp?.qr_code)
+  // An authenticated enrollment with a valid setup key can proceed even if
+  // the provider's optional QR format is missing or unsupported.
+  return qr || setupKey ? { id: data.id, qr, setupKey } : null
+}
+
+export async function confirmAuthenticatorEnrollmentSession(auth, ownerId) {
+  try {
+    await readOwnerAssurance(auth, ownerId)
+  } catch {
+    // Do not reveal or use enrollment material after a session change or an
+    // unverifiable session. Do not return the SDK's raw error in the UI.
+    throw enrollmentError('arnite_mfa_enrollment_session_changed')
   }
 }
 
@@ -68,6 +91,10 @@ export function ownerAuthenticatorMessage(error, fallback) {
       return 'Arnite has reached the authenticator limit for this account. No existing factor was changed.'
     case 'arnite_mfa_session_changed':
       return 'We couldn’t confirm this account session. Log in again before changing authenticator settings.'
+    case 'arnite_mfa_enrollment_session_changed':
+      return 'We couldn’t confirm the same signed-in account after setup. Log in again before starting another authenticator setup.'
+    case 'arnite_mfa_setup_details_unavailable':
+      return 'Setup started, but Arnite couldn’t get a usable QR code or setup key. No authenticator was verified. Close this panel and try again in a regular browser.'
     default:
       return fallback
   }
