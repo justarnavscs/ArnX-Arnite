@@ -8,6 +8,7 @@ import { readLastSignInMethod, rememberSignInMethod, SIGN_IN_METHOD_LABELS } fro
 import { Alert, Button, Field, Shell } from './ui'
 import { AddPasskey, SignInMethods } from './AuthMethods'
 import PasswordHelp from './PasswordHelp'
+import OwnerAuthenticator from './OwnerAuthenticator'
 import { PolicyCheck, PolicyLinks } from './PolicyLinks'
 import VerifyEmail from './VerifyEmail'
 import { passwordProblem } from './passwords'
@@ -303,6 +304,7 @@ export function Account() {
       <div className="mt-6 space-y-4">
         {staff && <Link href="/admin" className="inline-flex w-full items-center justify-center rounded-full bg-[#252421] px-6 py-3.5 text-sm font-bold text-white transition hover:bg-[#98764e]">Open admin panel</Link>}
         <AddPasskey />
+        {role === 'owner' && <OwnerAuthenticator key={user.id} userId={user.id} />}
         <Button variant="secondary" onClick={logout}>Sign out</Button>
       </div>
     </Shell>
