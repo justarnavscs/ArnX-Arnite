@@ -5,7 +5,7 @@ async function home(page) {
   const skip = page.getByRole('button', { name: 'Skip', exact: true })
   await skip.waitFor({ state: 'visible', timeout: 2800 }).catch(() => {})
   if (await skip.isVisible()) await skip.click()
-  await expect(page.getByRole('navigation', { name: 'Main' })).toBeAttached()
+  await expect(page.locator('nav.desk-nav')).toBeAttached()
 }
 
 test('nearby pointer light tracks toward toolbar without moving hit target', async ({ page }) => {
@@ -24,6 +24,7 @@ test('nearby pointer light tracks toward toolbar without moving hit target', asy
   expect(await install.boundingBox()).toEqual(box)
   await page.mouse.move(12, 250)
   await expect(install).not.toHaveAttribute('data-glass-lit')
+  await page.keyboard.press('Tab')
   await install.focus()
   await expect(install).toBeFocused()
   await expect(install).toHaveCSS('outline-style', 'solid')
@@ -94,4 +95,24 @@ test('install waits visibly for the real browser prompt and preserves its result
   await page.evaluate(() => window.dispatchEvent(new Event('test-dismiss-install')))
   await expect(page.getByText('You can install later from your browser menu.')).toBeVisible()
   await expect(pending).toHaveCount(0)
+})
+
+test('narrow Android viewport has no page-level horizontal spill across public entry points', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 320, height: 800 }, hasTouch: true, isMobile: true })
+  try {
+    const page = await context.newPage()
+    for (const route of ['/', '/settings', '/install', '/signin', '/signup', '/forgot', '/verify',
+      '/browser-notifications', '/notifications', '/privacy', '/terms', '/blog', '/projects/jarvis.html']) {
+      const response = await page.goto(route)
+      expect(response?.ok(), route).toBe(true)
+      await expect(page.locator('h1').first(), route).toBeVisible()
+      await expect.poll(() => page.evaluate(() => document.scrollingElement.scrollWidth - document.documentElement.clientWidth), { message: route }).toBeLessThanOrEqual(1)
+    }
+    await home(page)
+    await page.getByRole('button', { name: 'Open navigation' }).tap()
+    const nav = page.getByRole('navigation', { name: 'Portfolio' })
+    await expect(nav).toBeVisible()
+    await nav.getByRole('link', { name: 'Settings', exact: true }).tap()
+    await expect(page).toHaveURL(/\/settings$/)
+  } finally { await context.close() }
 })
