@@ -14,6 +14,7 @@ async function home(page) {
 test('nearby pointer light tracks toward toolbar without moving hit target', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await home(page)
+  await expect(page.locator('.topbar')).toHaveCSS('backdrop-filter', /blur\(/)
   const install = page.getByRole('link', { name: 'Install Arnite', exact: true })
   const box = await install.boundingBox()
   expect(box).not.toBeNull()
@@ -40,6 +41,7 @@ test('Android-sized touch hold brightens feedback without opening until release;
   try {
     const page = await context.newPage()
     await home(page)
+    await expect(page.locator('.topbar')).toHaveCSS('backdrop-filter', 'none')
     const nav = page.getByRole('button', { name: 'Open navigation' })
     const box = await nav.boundingBox()
     expect(box.width).toBeGreaterThanOrEqual(44)
@@ -61,7 +63,13 @@ test('Android-sized touch hold brightens feedback without opening until release;
     const close = page.getByRole('button', { name: 'Close navigation' })
     await expect(close).toHaveAttribute('aria-expanded', 'true')
     await expect(close).not.toHaveAttribute('data-glass-press')
-    await expect(page.getByRole('navigation', { name: 'Portfolio' })).toBeVisible()
+    const menu = page.getByRole('navigation', { name: 'Portfolio' })
+    await expect(menu).toBeVisible()
+    await expect(menu).toHaveCSS('backdrop-filter', 'none')
+    await menu.getByRole('link', { name: /books on google play/i }).tap()
+    await expect(page).toHaveURL(/#books$/)
+    await expect(menu).toHaveCount(0)
+    await expect(page.locator('#books')).toBeInViewport()
   } finally { await context.close() }
 })
 

@@ -71,7 +71,7 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
             onClick={() => setMenuOpen(open => !open)}>{menuOpen ? <X/> : <Menu size={21}/>}</button>
         </div>
         {menuOpen && <nav className="phone-nav frost" aria-label="Portfolio">
-          {[...links, ['expertise','#expertise'], ['my-interests','#interests'], ['faq','#faq'], ...(signedIn ? [] : [['sign-in','/signin']])].map(([label,href]) =>
+          {[...links, ['books-on-google-play','#books'], ['expertise','#expertise'], ['my-interests','#interests'], ['faq','#faq'], ...(signedIn ? [] : [['sign-in','/signin']])].map(([label,href]) =>
             <a key={href} href={href} onClick={() => setMenuOpen(false)}>{text(label)}</a>)}
           <a href="/settings">Settings</a><a href="/install">Install app</a>
         </nav>}
@@ -98,7 +98,7 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
                 </section>
                 <Spotlight value={value}/>
               </div>
-              <section aria-labelledby="profile-books-heading" className="shelf">
+              <section id="books" aria-labelledby="profile-books-heading" className="shelf">
                 <h2 id="profile-books-heading"><BookOpen size={17}/>{text("books-on-google-play")}</h2>
                 <ul>{bookFields.map(book => <li key={book.url}><a href={value(book.url)} target="_blank" rel="noopener noreferrer">{text(book.title)}<ArrowUpRight size={15}/></a></li>)}</ul>
               </section>
