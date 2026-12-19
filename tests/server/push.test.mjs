@@ -79,9 +79,15 @@ test('owner-only API sends only a verified article or a same-origin studio updat
     await send({ method, headers, body: data }, { setHeader() {}, status(status) { code = status; return this }, json(body) { value = body } })
     return { code, value }
   }
-  const headers = { origin, 'content-type': 'application/json', authorization: 'Bearer test-token' }
+  const headers = { origin, 'content-type': 'application/json', authorization: 'Bearer test-token',
+    'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' }
   const data = { action: 'broadcast', requestId: who, kind: 'update', title: note.title, body: note.body, path: 'https://unrelated.test/' }
   assert.equal((await call({ headers: { ...headers, origin: 'https://unrelated.test' }, data })).code, 403)
+  assert.equal((await call({ headers: { ...headers, origin: undefined }, data })).code, 403)
+  for (const site of ['same-site', 'cross-site', 'none']) {
+    assert.equal((await call({ headers: { ...headers, 'sec-fetch-site': site }, data })).code, 403)
+  }
+  assert.equal((await call({ headers: { ...headers, 'sec-fetch-mode': 'navigate' }, data })).code, 403)
   assert.equal((await call({ headers: { ...headers, authorization: '' }, data })).code, 401)
   assert.equal((await call({ headers, data: { ...data, kind: 'post', postId: who } })).code, 400)
   const res = await call({ headers, data })

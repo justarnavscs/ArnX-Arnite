@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { motion } from 'framer-motion';
 import {
   ArrowUpRight, Code2, ShieldCheck, BookOpen, Lightbulb,
   Terminal, GraduationCap, PenLine, Cpu, Layers3, Menu, X, ArrowDown, Settings2, Download, Camera, UserRound, GitBranch
@@ -7,6 +6,7 @@ import {
 import { Spotlight } from './components/Spotlight';
 import { Mark } from './components/Mark';
 import { StartupIntro } from './components/StartupIntro';
+import { useHomepageAccount } from './auth/useHomepageAccount';
 import { homeFields, resolveField } from './editor/fields';
 
 const socialFields = [{"name":"social-profile-label-linkedin","href":"social-profile-destination-linkedin","shortLabel":"social-profile-label-linkedin"},{"name":"social-profile-label-github","href":"social-profile-destination-github","shortLabel":"social-profile-label-github"},{"name":"social-profile-label-x","href":"social-profile-destination-x","shortLabel":"social-profile-label-x"},{"name":"social-profile-label-instagram-studio-arnet","href":"social-profile-destination-instagram-studio-arne","shortLabel":"compact-social-label-instagram-studio-arnet"},{"name":"social-profile-label-instagram-personal","href":"social-profile-destination-instagram-personal","shortLabel":"compact-social-label-instagram-personal"}];
@@ -44,6 +44,7 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
     }
   }
   const [menuOpen, setMenuOpen] = useState(false);
+  const signedIn = useHomepageAccount(!preview && !editing);
 
   const links = [
     ['home','#home'], ['about-me','#about'], ['projects','#projects'], ['writing','#writing'], ['blog','/blog'], ['connect','#contact']
@@ -52,7 +53,7 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
     <div className={'studio ' + (preview ? 'preview' : '')} onClickCapture={preview ? handleEditClick : undefined}>
       {!preview && <StartupIntro />}
       <a className="skip-link" href="#home">Skip to content</a>
-      <header className="topbar frost" onKeyDown={e => { if (e.key === 'Escape') setMenuOpen(false) }}>
+      <header className={`topbar frost${signedIn ? ' topbar--signed-in' : ''}`} onKeyDown={e => { if (e.key === 'Escape') setMenuOpen(false) }}>
         <a href="#home" className="wordmark" onClick={() => setMenuOpen(false)}>
           {value('logo-png') === '/logo.png' && !editing ? <Mark/> : <img src={value("logo-png")} data-arnite-field={editing ? "logo-png" : undefined} alt={value("brand-image-description")} referrerPolicy="no-referrer" />}
           <span>{text('the-studio-arnx')}</span>
@@ -61,14 +62,16 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
           {links.map(([label, href]) => <a key={href} href={href}>{text(label)}</a>)}
         </nav>
         <div className="tools">
-          <a href="/settings" aria-label="Settings" title="Settings" className="circle"><Settings2 size={20}/></a>
-          <a className="desk-sign" href="/signin">{text('sign-in')}</a>
+          <a href="/settings" aria-label="Settings" title="Settings" className="circle toolbar-settings"><Settings2 size={20}/></a>
+          {signedIn
+            ? <a className="circle profile-shortcut" href="/account" aria-label="Your account" title="Your account"><UserRound size={20} aria-hidden="true" /></a>
+            : <a className="desk-sign" href="/signin">{text('sign-in')}</a>}
           <a href="/install" className="install-button" aria-label="Install Arnite"><Download size={17}/><span>Install</span></a>
           <button aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} className="nav-toggle circle" aria-expanded={menuOpen}
             onClick={() => setMenuOpen(open => !open)}>{menuOpen ? <X/> : <Menu size={21}/>}</button>
         </div>
         {menuOpen && <nav className="phone-nav frost" aria-label="Portfolio">
-          {[...links, ['expertise','#expertise'], ['my-interests','#interests'], ['faq','#faq'], ['sign-in','/signin']].map(([label,href]) =>
+          {[...links, ['expertise','#expertise'], ['my-interests','#interests'], ['faq','#faq'], ...(signedIn ? [] : [['sign-in','/signin']])].map(([label,href]) =>
             <a key={href} href={href} onClick={() => setMenuOpen(false)}>{text(label)}</a>)}
           <a href="/settings">Settings</a><a href="/install">Install app</a>
         </nav>}
@@ -123,12 +126,12 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
               <p className="max-w-sm text-sm leading-7 text-[#68645e]">{text("a-snapshot-of-the-fields-i-m-exploring-and-devel")}</p>
             </div>
             <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {skills.map(({icon:Icon,title,text:copyKey},i)=>(
-                <motion.article key={title} initial={{opacity:0,y:18}} whileInView={{opacity:1,y:0}} viewport={{once:true}} transition={{delay:i*.08}} className="rounded-2xl border border-black/10 bg-[#f8f6f2] p-7 transition hover:-translate-y-1 hover:shadow-xl">
+              {skills.map(({icon:Icon,title,text:copyKey})=>(
+                <article key={title} className="rounded-2xl border border-black/10 bg-[#f8f6f2] p-7">
                   <div className="mb-8 flex h-12 w-12 items-center justify-center rounded-xl bg-[#e7dac8] text-[#806342]"><Icon size={23}/></div>
                   <h3 className="text-lg font-extrabold">{text(title)}</h3>
                   <p className="mt-3 text-sm leading-7 text-[#68645e]">{text(copyKey)}</p>
-                </motion.article>
+                </article>
               ))}
             </div>
           </div>
@@ -175,6 +178,7 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
                 <p className="text-xs font-bold uppercase tracking-[.18em] text-[#806342]">{text("featured-repository")}</p>
                 <h3 id="shopx-title" className="mt-3 text-2xl font-black sm:text-3xl">{text("shopx-trp")}</h3>
                 <p className="mt-3 text-sm leading-7 text-[#68645e]">{text("open-source-retail-billing-inventory-and-bookkee")}</p>
+                <a href="/videos/shopx-trp.html" className="mt-1 inline-flex min-h-11 items-center rounded-md text-sm font-bold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#806342]">Watch the offline checkout demo</a>
               </div>
               <div className="flex w-full flex-wrap gap-2 md:w-auto md:shrink-0 md:flex-col">
                 <a href={value("https-shopx-trp-vercel-app")} className="inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-full bg-[#252421] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#6d5438] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#806342] sm:px-6">{text("open-solo-web-app")}{" "}<ArrowUpRight aria-hidden="true" size={16} className="shrink-0" /></a>
@@ -252,7 +256,7 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
               <a href="/browser-notifications" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-white">Browser notifications</a>
               <a href="/terms" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-white">Terms of Use</a>
             </nav>
-            <p>{text("built-and-run-by-arnav-agarwal")}</p>
+            <p>© {new Date().getUTCFullYear()} The Studio ArnX. {text("built-and-run-by-arnav-agarwal")}</p>
           </div>
         </div>
       </footer>

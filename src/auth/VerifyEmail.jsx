@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import Link from '../components/Link'
 import { authResult, authUrl, supabase, verifyEmailCredential } from '../lib/supabase'
 import { Alert, Button, Field, Shell } from './ui'
-import { authMessage, isAuthRateLimited } from './errors'
+import { authMessage, isAuthRateLimited, isExistingSignup } from './errors'
+import { rememberSignInMethod } from '../lib/sign-in-history.js'
 
 export default function VerifyEmail({ initialEmail = '', purpose = 'signup', onVerified }) {
   const [email, setEmail] = useState(initialEmail)
@@ -34,6 +35,7 @@ export default function VerifyEmail({ initialEmail = '', purpose = 'signup', onV
     setNotice('')
     try {
       const data = await verifyEmailCredential(email.trim(), value.trim(), purpose)
+      if (!recovery) rememberSignInMethod('email', data?.session)
       if (data?.session) onVerified?.()
     } catch (error) {
       if (error.code === 'invalid_confirmation_input') {
@@ -70,8 +72,13 @@ export default function VerifyEmail({ initialEmail = '', purpose = 'signup', onV
       setNotice(recovery ? 'If an account uses this address, a new reset email is on its way.'
         : 'If this account needs confirmation, a new email is on its way.')
     } catch (error) {
-      if (isAuthRateLimited(error)) startCooldown()
-      setError(authMessage(error))
+      if (!recovery && (isExistingSignup(error) || error?.code === 'user_not_found')) {
+        startCooldown()
+        setNotice('If this account needs confirmation, a new email is on its way.')
+      } else {
+        if (isAuthRateLimited(error)) startCooldown()
+        setError(authMessage(error))
+      }
     } finally {
       setBusy('')
     }
@@ -80,7 +87,8 @@ export default function VerifyEmail({ initialEmail = '', purpose = 'signup', onV
   return (
     <Shell title={recovery ? "Verify password reset" : "Verify your email"} subtitle="Enter the code from your email, or paste the original link from the email here.">
       <form className="space-y-4" onSubmit={verify} noValidate>
-        {initialEmail && !notice && <Alert kind="info">If this address is new or still unverified: Check your inbox and spam folder for the verification email from Arnite Accounts. An already verified address won’t receive another signup code.</Alert>}
+        {initialEmail && !notice && <Alert kind="info">If this address is new or still unverified: Check your inbox and spam folder for the verification email from Arnite Accounts.</Alert>}
+        {!recovery && <p className="text-sm leading-6">Already verified your email? You won’t receive another signup code. <Link href="/signin" className="font-semibold underline">Log in</Link> or <Link href="/forgot" className="font-semibold underline">reset your password</Link>.</p>}
         <Alert>{error}</Alert>
         <Alert kind="info">{notice}</Alert>
         <Field id="verify-email" label="Email address" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -91,10 +99,7 @@ export default function VerifyEmail({ initialEmail = '', purpose = 'signup', onV
           {cooldown ? `Resend in ${cooldown}s` : recovery ? 'Resend reset email' : 'Resend verification email'}
         </Button>
       </form>
-      <p className="mt-6 text-sm">
-        <Link href="/signin" className="font-semibold underline">Back to sign in</Link>
-        {!recovery && <> · <Link href="/forgot" className="font-semibold underline">Forgot your password?</Link></>}
-      </p>
+      {recovery && <p className="mt-6 text-sm"><Link href="/signin" className="font-semibold underline">Back to log in</Link></p>}
     </Shell>
   )
 }

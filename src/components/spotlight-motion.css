@@ -1,0 +1,19 @@
+.spotlight-viewport {
+  overflow: hidden;
+  overflow: clip;
+  touch-action: pan-y pinch-zoom;
+}
+.spotlight-track {
+  display: flex;
+  width: 100%;
+  transform: translate3d(var(--feature-offset, 0%), 0, 0);
+}
+.spotlight-slide { flex: 0 0 100%; min-width: 0; }
+.spotlight-slide a { padding-inline: 3px; border-radius: 14px; -webkit-user-drag: none; }
+.spotlight-slide a > span:nth-child(2) { min-width: 0; }
+.spotlight-slide a:focus-visible { outline-offset: -3px; }
+@media (hover: hover) and (pointer: fine) {
+  .spotlight-viewport a { cursor: grab; }
+  .spotlight-viewport[data-dragging], .spotlight-viewport[data-dragging] a { cursor: grabbing; }
+  .spotlight-viewport[data-dragging] { user-select: none; }
+}

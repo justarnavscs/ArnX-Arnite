@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { isAndroidApp } from '../lib/android'
 import Link from '../components/Link'
 import { authResult, supabase } from '../lib/supabase'
+import { coverOrigin, crawlableCoverPath, editorialCover } from '../lib/published-media.mjs'
 import { useAuth } from '../auth/authContext'
 import { NewsletterSignup } from '../newsletter/Newsletter'
 import { Alert, Shell } from '../auth/ui'
@@ -10,9 +11,14 @@ import { cleanArticle, commentFields, contributors, editors, moderators, postFie
 const input = 'w-full rounded-xl border border-black/15 bg-white p-3'
 const action = 'rounded-lg border border-black/15 px-4 py-2 text-sm font-semibold disabled:opacity-50'
 
-function Cover({ post }) {
-  const url = safeCover(post.cover_url)
-  return url && <img src={url} referrerPolicy="no-referrer" alt={post.cover_alt} className="mb-5 aspect-video w-full rounded-xl object-cover" />
+const coverStorageOrigin = coverOrigin(import.meta.env.VITE_SUPABASE_URL)
+
+function Cover({ post, eager = false }) {
+  // The native app has no /media/blog server; keep images within its reviewed storage origin.
+  const url = isAndroidApp
+    ? editorialCover(post.cover_url, coverStorageOrigin)
+    : crawlableCoverPath(post.id, post.cover_url, coverStorageOrigin) || safeCover(post.cover_url)
+  return url && <img src={url} referrerPolicy="no-referrer" alt={post.cover_alt || ''} loading={eager ? 'eager' : 'lazy'} decoding="async" className="mb-5 aspect-video w-full rounded-xl object-cover" />
 }
 
 export default function Blog({ id }) {
@@ -102,7 +108,7 @@ export default function Blog({ id }) {
   return (
     <Shell title={post.title} subtitle={post.summary} wide>
       <Link className="mb-5 inline-block underline" href="/blog">All posts</Link>
-      <Cover post={post} />
+      <Cover post={post} eager />
       <div className="arnite-article" dangerouslySetInnerHTML={{ __html: cleanArticle(post.body_html) }} />
       <section className="mt-10 space-y-4 border-t border-black/10 pt-6">
         <Alert>{error}</Alert>

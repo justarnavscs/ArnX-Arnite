@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { ArrowLeft, ArrowUpRight, Bell, Check, ChevronRight, Download, Laptop, RotateCcw, ShieldCheck, Smartphone, UserRound, Wifi, WifiOff, type LucideIcon } from 'lucide-react'
 import { defaults, readPreferences, savePreferences, type Preferences } from './preferences'
+import { supportsTouchVibration } from './touch-feedback'
 import { canPrompt, promptInstall } from './install'
 import { isAndroidApp } from './lib/android.js'
 import { Mark } from './components/Mark'
@@ -16,6 +17,7 @@ function Row({ href, label, Icon }: { href:string, label:string, Icon:LucideIcon
 }
 function Install() {
   const [ready, setReady] = useState(canPrompt)
+  const [promptPending, setPromptPending] = useState(false)
   const [installed, setInstalled] = useState(() => matchMedia('(display-mode: standalone)').matches ||
     (navigator as Navigator & { standalone?: boolean }).standalone === true || document.referrer.startsWith('android-app://me.arnite.studio'))
   const [notice, setNotice] = useState('')
@@ -30,11 +32,13 @@ function Install() {
     }
   }, [])
   async function install() {
-    setReady(false)
+    if (promptPending) return
+    setPromptPending(true)
     try {
       const result = await promptInstall()
       setNotice(result === 'accepted' ? 'Installation requested.' : 'You can install later from your browser menu.')
     } catch { setNotice('Use the browser menu to install instead.') }
+    finally { setReady(canPrompt()); setPromptPending(false) }
   }
   if (isAndroidApp) return <section>
       <h2><Smartphone/> Arnite for Android</h2>
@@ -53,7 +57,7 @@ function Install() {
     <section>
       <h2><Laptop/> Install from your browser</h2>
       {installed ? <p className="inline-status"><Check/> Running as an app</p> : <>
-        {ready && <button className="solid-btn" onClick={install}><Download size={18}/>Install web app</button>}
+        {ready && <button className="solid-btn" type="button" disabled={promptPending} aria-busy={promptPending} onClick={install}><Download size={18}/>{promptPending ? 'Waiting for browser…' : 'Install web app'}</button>}
         <p>On Android or desktop, open the browser menu and choose <strong>Install app</strong> or <strong>Add to Home screen</strong> where supported.</p>
         <p>On iPhone or iPad, open Safari, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</p>
       </>}
@@ -101,8 +105,15 @@ export default function Settings({ install }: { install:boolean }) {
           <input type="checkbox" role="switch" checked={prefs[key]} aria-label={label}
             onChange={event => change({ ...prefs, [key]:event.target.checked })}/>
         </label>)}
-        <button onClick={() => change({...defaults, ads:prefs.ads})} className="reset"><RotateCcw size={16}/> Reset appearance</button>
+        <button onClick={() => change({...defaults, ads:prefs.ads, haptics:prefs.haptics})} className="reset"><RotateCcw size={16}/> Reset appearance</button>
         <p role="status">{notice}</p>
+      </section>
+      <section><h2>Touch feedback</h2>
+        {supportsTouchVibration() ? <label className="setting-row">
+          <span>Vibration feedback<small>Give supported touch controls a short pulse. Off by default.</small></span>
+          <input type="checkbox" role="switch" aria-label="Vibration feedback" checked={prefs.haptics}
+            onChange={event => change({ ...prefs, haptics:event.target.checked })}/>
+        </label> : <p>This browser doesn’t offer touch vibration. Visual feedback is still available.</p>}
       </section>
       <section><h2>Account &amp; privacy</h2>
         {!isAndroidApp && <label className="setting-row">

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { isBlogPath, navigate, usePath } from '../lib/route'
 import { supabase } from '../lib/supabase'
 import AdminPanel from './AdminPanel'
@@ -10,6 +10,8 @@ import { Account, Forgot, LoadError, ResetPassword, SignIn, SignUp } from './pag
 import { NewsletterPreferences } from '../newsletter/Newsletter'
 import { Shell } from './ui'
 import PermissionReminder from '../push/PermissionReminder'
+import { StaffIdleGate } from './StaffIdleSession'
+import { isIdleStaffRole } from './staff-idle.js'
 
 const Blog = lazy(() => import('../blog/Blog'))
 const BlogEditor = lazy(() => import('../blog/BlogEditor'))
@@ -17,6 +19,7 @@ const NewsletterAdmin = lazy(() => import('../newsletter/NewsletterAdmin'))
 const SiteEditor = lazy(() => import('../editor/SiteEditor'))
 const PushPreferences = lazy(() => import('../push/PushPreferences'))
 const PushEditor = lazy(() => import('../push/PushEditor'))
+const AccountActivity = lazy(() => import('./SecurityActivity'))
 
 const PUBLIC_PATHS = ['/signin', '/signup', '/forgot', '/verify']
 
@@ -25,8 +28,15 @@ function Redirect({ to }) {
   return null
 }
 
+function SignInWithIdleNotice({ idleExpired, clearNotice }) {
+  const [show] = useState(idleExpired)
+  useEffect(() => { if (show) clearNotice(false) }, [clearNotice, show])
+  return <SignIn idleExpired={show} />
+}
+
 function Routes({ path }) {
   const { status, user, role, acknowledged } = useAuth()
+  const [idleExpired, setIdleExpired] = useState(false)
   if (isBlogPath(path)) return (
     <Suspense fallback={<Shell title="Blog">Loading…</Shell>}>
       {(status === 'out' || status === 'ready') && <PermissionReminder reviewPolicy={Boolean(user && !acknowledged)} />}
@@ -44,13 +54,21 @@ function Routes({ path }) {
     if (path === '/verify') return <VerifyEmail />
     if (path === '/signup') return <SignUp />
     if (path === '/forgot') return <Forgot />
-    if (path === '/signin') return <SignIn />
+    if (path === '/signin') return <SignInWithIdleNotice idleExpired={idleExpired} clearNotice={setIdleExpired} />
     return <Redirect to="/signin" />
   }
   if (status === 'error') return <LoadError />
   if (PUBLIC_PATHS.includes(path)) return <Redirect to="/account" />
+  const workspace = <PrivateWorkspace path={path} user={user} role={role} acknowledged={acknowledged} />
+  return isIdleStaffRole(role)
+    ? <StaffIdleGate key={user.id} userId={user.id} onExpired={setIdleExpired}>{workspace}</StaffIdleGate>
+    : workspace
+}
+
+function PrivateWorkspace({ path, user, role, acknowledged }) {
   if (path === '/browser-notifications') return <Suspense fallback={<Shell title="Browser notifications">Loading…</Shell>}><PushPreferences key={user.id} canEnable={acknowledged} /></Suspense>
   if (!acknowledged) return <AccountAgreement key={user.id} />
+  if (path === '/account-activity') return <Suspense fallback={<Shell title="Security activity">Loading…</Shell>}><AccountActivity key={user.id} userId={user.id} /></Suspense>
   if (path === '/newsletter-admin') {
     if (role !== 'owner') return <Shell title="Not authorised" subtitle="Only the site owner can send email updates." />
     return <Suspense fallback={<Shell title="Email campaigns">Loading…</Shell>}><NewsletterAdmin key={user.id} /></Suspense>

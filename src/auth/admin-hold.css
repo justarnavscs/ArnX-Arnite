@@ -1,0 +1,66 @@
+.admin-hold {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .8rem;
+  width: 100%;
+  min-height: 58px;
+  overflow: hidden;
+  padding: .7rem 1rem;
+  border: 1px solid #7f9bb7;
+  border-radius: 999px;
+  background: linear-gradient(175deg, #304c66, #132a41 66%);
+  box-shadow: inset 0 1px 0 #ffffff76, inset 0 -2px 0 #08172d55, 0 4px 12px #10294221;
+  color: white;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.admin-hold:hover { border-color: #9fcde9; }
+.admin-hold > :not(.admin-hold__fill) { position: relative; }
+.admin-hold > svg { flex: none; }
+.admin-hold__labels { display: grid; gap: .125rem; min-width: 0; text-align: left; }
+.admin-hold__labels strong { font-size: .94rem; line-height: 1.25; }
+.admin-hold__labels small { color: #e3f1fb; font-size: .78rem; line-height: 1.2; }
+.admin-hold__fill {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, #2d536e 18%, #386582 90%, #547b98);
+  box-shadow: inset 0 1px 0 #cbeaffb3, inset 0 -1px 0 #20445c, inset -1px 0 #cdeaff80;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 120ms ease-out;
+}
+.admin-hold:is([data-hold-phase="holding"],[data-hold-phase="armed"]) .admin-hold__fill {
+  transform: scaleX(1);
+  transition: transform var(--admin-hold-duration) linear;
+}
+.admin-entry__note { margin: .4rem 0 0; color: var(--muted); font-size: .83rem; }
+.admin-entry__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: .83rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.pref-reduced .admin-hold__fill { transition: none !important; }
+.pref-reduced .admin-hold[data-hold-phase="holding"] .admin-hold__fill { transform: scaleX(.16); }
+.pref-solid .admin-hold { background: #183650; box-shadow: none; }
+.pref-solid .admin-hold__fill { background: #305c79; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) {
+  .admin-hold .admin-hold__fill { transition: none !important; }
+  .admin-hold[data-hold-phase="holding"] .admin-hold__fill { transform: scaleX(.16); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .admin-hold { background: #183650; box-shadow: none; }
+  .admin-hold__fill { background: #305c79; box-shadow: none; }
+}
+@media (forced-colors: active) {
+  .admin-hold { border-color: ButtonText; }
+  .admin-hold[data-hold-phase="armed"] { outline: 2px solid Highlight; outline-offset: 3px; }
+}

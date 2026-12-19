@@ -54,7 +54,7 @@ async function signIn(page) {
   await page.goto('/signin')
   await page.getByLabel('Email', { exact: true }).fill(owner.email)
   await page.getByLabel('Password', { exact: true }).fill('Test-password-123!')
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('button', { name: 'Log in', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible()
 }
 
@@ -104,7 +104,7 @@ test('owner can preview and save privately, then explicitly publish to the actua
 test('anonymous and admin accounts cannot open the homepage editor', async ({ page, context }) => {
   const api = await fixture(context, 'admin')
   await page.goto('/site-editor')
-  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Log in', exact: true })).toBeVisible()
   await signIn(page)
   await page.goto('/site-editor')
   await expect(page.getByRole('heading', { name: 'Not authorised' })).toBeVisible()

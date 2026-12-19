@@ -2,6 +2,10 @@ export function isAuthRateLimited(error) {
   return error?.status === 429 || ['over_email_send_rate_limit', 'over_request_rate_limit'].includes(error?.code)
 }
 
+export function isExistingSignup(error) {
+  return ['user_already_exists', 'email_exists', 'email_already_confirmed'].includes(error?.code)
+}
+
 export function authMessage(error) {
   if (isAuthRateLimited(error)) return 'Too many attempts. Please wait a few minutes and try again.'
   switch (error?.code) {

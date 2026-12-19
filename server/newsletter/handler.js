@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { senderStatus } from './readiness.mjs'
+import { ARNITE_ORIGIN, configuredBrowserOrigin, isWebsiteJsonRequest } from '../browser-origin.mjs'
 import { ACCOUNT_POLICY_VERSION } from '../../src/config/account-policy.js'
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
@@ -8,9 +9,9 @@ const EMAIL = /^[a-z0-9.!#$%&'+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[
 const MAX_BODY = 12000
 const RESEND_URL = 'https://api.resend.com/emails'
 
-const json = (value, status = 200) => Response.json(value, {
+const json = (value, status = 200, extraHeaders = {}) => Response.json(value, {
   status,
-  headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow' },
+  headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow', ...extraHeaders },
 })
 
 function parseUrl(value) {
@@ -19,7 +20,8 @@ function parseUrl(value) {
 
 function configFor(env) {
   const source = parseUrl(env.SUPABASE_URL || env.VITE_SUPABASE_URL)
-  const origin = parseUrl(env.ARNITE_SITE_ORIGIN || 'https://www.arnite.me')
+  const origin = parseUrl(env.ARNITE_SITE_ORIGIN || ARNITE_ORIGIN)
+  const site = configuredBrowserOrigin(env.ARNITE_SITE_ORIGIN || ARNITE_ORIGIN, env)
   const ownedSite = origin && (origin.protocol === 'https:' || (env.NODE_ENV === 'test' && origin.hostname === '127.0.0.1'))
   const trustedDatabase = source?.protocol === 'https:' && source.href === source.origin + '/'
     && (env.NODE_ENV !== 'production' || /^[a-z0-9]+\.supabase\.co$/i.test(source.host))
@@ -31,8 +33,8 @@ function configFor(env) {
   const validSender = sender.length <= 200 && /^([^<>\x00-\x1f\x7f]{1,80} <)?[^\s<>,\x00-\x1f\x7f]+@[^\s<>,\x00-\x1f\x7f]+>?$/.test(sender)
   const validPostal = postal.length >= 8 && postal.length <= 350 && !/[\u0000-\u0009\u000b-\u001f\u007f]/u.test(postal)
   const enabled = env.ARNITE_NEWSLETTER_ENABLED === 'true'
-  const ready = Boolean(database && enabled && env.RESEND_API_KEY && validSender && validPostal)
-  return { database, ready, setup: { validSender, validPostal, enabled }, sender, postal, site: origin?.origin, source: source?.origin,
+  const ready = Boolean(database && site && enabled && env.RESEND_API_KEY && validSender && validPostal)
+  return { database, ready, setup: { validSender, validPostal, enabled }, sender, postal, site, source: source?.origin,
     apiKey: env.SUPABASE_SECRET_KEY, publicKey: env.VITE_SUPABASE_PUBLISHABLE_KEY,
     providerKey: env.RESEND_API_KEY, tokenKey: env.ARNITE_NEWSLETTER_TOKEN_KEY }
 }
@@ -153,7 +155,7 @@ export function createNewsletterHandler({ env = process.env, fetcher = fetch, pa
     const requestUrl = parseUrl(req.url)
     const action = requestUrl?.searchParams.get('action') || ''
     if (req.method === 'GET' && !action) return json({ available: c.ready })
-    if (req.method !== 'POST') return json({ error: 'Method not allowed.' }, 405)
+    if (req.method !== 'POST') return json({ error: 'Method not allowed.' }, 405, { Allow: action ? 'POST' : 'GET, POST' })
     if (!c.database) return json({ error: 'Email preferences are temporarily unavailable.' }, 503)
     if (action === 'one-click') {
       // RFC 8058 permits an unauthenticated form POST with this unguessable, purpose-specific token.
@@ -172,7 +174,7 @@ export function createNewsletterHandler({ env = process.env, fetcher = fetch, pa
       catch { return json({ error: 'Could not save unsubscribe. Retry.' }, 503) }
     }
     if (action) return json({ error: 'Not found.' },404)
-    if (req.headers.get('origin') !== c.site || req.headers.get('content-type')?.split(';')[0].trim() !== 'application/json')
+    if (!isWebsiteJsonRequest(req.headers, c.site))
       return json({ error: 'Request not allowed.' }, 403)
     let data
     try { data = JSON.parse(await bounded(req) || '') } catch { return json({ error: 'Invalid request.' },400) }

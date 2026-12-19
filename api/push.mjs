@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { configuredBrowserOrigin, isWebsiteJsonRequest } from '../server/browser-origin.mjs'
 import { composePayload, loadSettings, safeEndpoint, safeSubscription, sendBatch, uuid } from '../server/browser-push.mjs'
 
 function makeBackend(env) {
@@ -48,7 +49,7 @@ export function pushHandler({ backend, settings, delivery } = {}) {
       return reply(405, { error: 'Method not allowed.' })
     }
     if (!backend || !settings?.origin) return reply(503, { error: 'Browser notifications are not configured.' })
-    if (req.headers.origin !== settings.origin || String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase() !== 'application/json') {
+    if (!isWebsiteJsonRequest(req.headers, settings.origin)) {
       return reply(403, { error: 'Request must come from this site.' })
     }
     const token = /^Bearer ([A-Za-z0-9_.-]{1,6000})$/u.exec(req.headers.authorization || '')?.[1]
@@ -121,7 +122,9 @@ export function pushHandler({ backend, settings, delivery } = {}) {
 }
 
 export function createConfiguredPushHandler(env = process.env) {
-  return pushHandler({ backend: makeBackend(env), settings: loadSettings(env) })
+  const settings = loadSettings(env)
+  const approved = configuredBrowserOrigin(settings.origin, env)
+  return pushHandler({ backend: makeBackend(env), settings: approved ? settings : { origin: '', vapid: undefined } })
 }
 
 export default createConfiguredPushHandler()

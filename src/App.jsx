@@ -9,6 +9,26 @@ import { loadAndroidPublicContent, loadPublicContent } from './editor/public-con
 const AndroidBlog = lazy(() => import('./blog/AndroidBlog'))
 const AuthApp = lazy(() => import('./auth/AuthApp'))
 
+const accountTitles = Object.freeze({
+  "settings": "Settings",
+  "install": "Install Arnite",
+  "signin": "Log in",
+  "signup": "Create an account",
+  "verify": "Verify your email",
+  "forgot": "Reset password request",
+  "reset": "Set a new password",
+  "account": "Your account",
+  "account-activity": "Security activity",
+  "admin": "Admin",
+  "editor": "Blog editor",
+  "site-editor": "Site editor",
+  "notifications": "Email updates",
+  "newsletter-admin": "Newsletter sender",
+  "browser-notifications": "Browser notifications",
+  "push-editor": "Browser notification sender"
+}
+)
+
 function PublicPortfolio() {
   const [content, setContent] = useState({})
   useEffect(() => {
@@ -29,6 +49,14 @@ function PublicPortfolio() {
 
 export default function App() {
   const path = usePath()
+  useEffect(() => {
+    const label = Object.hasOwn(accountTitles, path.slice(1)) ? accountTitles[path.slice(1)] : null
+    if (!label) return
+    const previous = document.title
+    const title = `${label} | Arnite`
+    document.title = title
+    return () => { if (document.title === title) document.title = previous }
+  }, [path])
   if (path === '/settings' || path === '/install') return <Settings install={path === '/install'} />
   if (isAndroidApp && isBlogPath(path)) return <Suspense fallback={<p>Loading blog…</p>}><AndroidBlog key={path} id={path.split('/')[2]} /></Suspense>
   if (isAuthPath(path)) {

@@ -76,7 +76,7 @@ test('owner must preview exact text, confirm audience, and explicitly approve a 
   await page.goto('/signin')
   await page.getByLabel('Email',{exact:true}).fill(owner.email)
   await page.getByLabel('Password',{exact:true}).fill('Password-test!')
-  await page.getByRole('button',{name:'Sign in',exact:true}).click()
+  await page.getByRole('button',{name:'Log in',exact:true}).click()
   await expect(page.getByRole('heading',{name:'Your account'})).toBeVisible()
   await page.goto('/newsletter-admin')
   await page.getByLabel('Subject',{exact:true}).fill('Preview test')

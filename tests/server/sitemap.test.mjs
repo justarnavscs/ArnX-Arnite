@@ -33,7 +33,7 @@ test('sitemap reads only safe public fields using a publishable key', async () =
   const handle = sitemapHandler({ env, request: async (url, options) => {
     reads += 1
     assert.equal(url.searchParams.get('published'), 'eq.true')
-    assert.equal(url.searchParams.get('select'), 'id,published')
+    assert.equal(url.searchParams.get('select'), 'id,published,cover_url')
     assert.equal(options.redirect, 'error')
     assert.equal(options.credentials, 'omit')
     assert.deepEqual(options.headers, { apikey: env.VITE_SUPABASE_PUBLISHABLE_KEY })
@@ -67,4 +67,31 @@ test('sitemap outages return a retryable response; secret credentials are reject
   await wrongKey({ method: 'GET' }, rejected)
   assert.equal(rejected.code, 503)
   assert.equal(read, false)
+})
+
+test('only published, unsigned public raster covers enter the image sitemap', () => {
+  const prefix = env.VITE_SUPABASE_URL + '/storage/v1/object/public/arnite-blog-covers/v1/'
+  const accepted = { id:publishedId, published:true, cover_url:prefix + 'approved-cover.webp' }
+  const rejected = [
+    { id:draftId, published:false, cover_url:prefix + 'private-article.webp' },
+    { id:'d853777b-43f5-4fe7-ac2d-49899908b128', published:true, cover_url:'https://untrusted.example/copy.webp' },
+    { id:'d601356d-43f5-4fe7-ac2d-49899908b129', published:true, cover_url:prefix + 'signed.webp?token=not-public' },
+    { id:'d601356d-43f5-4fe7-ac2d-49899908b130', published:true, cover_url:prefix + 'not-raster.svg' },
+  ]
+  const xml = sitemapDocument([accepted, accepted, ...rejected], env.VITE_SUPABASE_URL)
+  assert.match(xml, /xmlns:image="http:\/\/www\.google\.com\/schemas\/sitemap-image\/1\.1"/)
+  assert.ok(xml.includes('<image:image><image:loc>' + 'https://www.arnite.me/media/blog/' + publishedId + '/approved-cover.webp' + '</image:loc></image:image>'))
+  assert.equal(xml.match(/<image:image>/g).length, 1)
+  assert.doesNotMatch(xml, /private-article|untrusted|not-public|not-raster/)
+  assert.doesNotMatch(xml, new RegExp(draftId, 'u'))
+})
+
+test('video discovery metadata is attached to its own canonical watch page', () => {
+  const xml = sitemapDocument([])
+  assert.match(xml, /xmlns:video="http:\/\/www\.google\.com\/schemas\/sitemap-video\/1\.1"/)
+  assert.match(xml, /<url><loc>https:\/\/www\.arnite\.me\/videos\/shopx-trp\.html<\/loc><video:video>/)
+  assert.match(xml, /<video:duration>35<\/video:duration>/)
+  assert.equal(xml.match(/<video:video>/g).length,1)
+  assert.match(xml, /<loc>https:\/\/www\.arnite\.me\/guides\/shopx-offline-checkout\.html<\/loc>/)
+  assert.doesNotMatch(xml, /<video:publication_date>/)
 })
