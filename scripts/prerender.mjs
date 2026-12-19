@@ -32,6 +32,18 @@ console.log('Prerendered portfolio HTML into dist/index.html');
 const digest = bytes => createHash('sha384').update(bytes).digest('base64');
 const assets = await fs.readdir(path.join(distDir, 'assets'));
 if (assets.some(file => file.endsWith('.map'))) throw new Error('Unexpected production source map');
+const vercel = JSON.parse(await fs.readFile(path.join(root, 'vercel.json'), 'utf8'));
+const immutableRule = vercel.headers.find(({ headers }) => headers.some(({ key, value }) =>
+  key.toLowerCase() === 'cache-control' && value === 'public, max-age=31536000, immutable'));
+if (!immutableRule) throw new Error('Missing immutable cache for fingerprinted assets');
+const immutablePath = new RegExp('^' + immutableRule.source + '$');
+for (const file of assets.filter(name => /\.(js|css|woff2)$/.test(name))) {
+  if (!immutablePath.test('/assets/' + file)) throw new Error('Static asset lacks a versioned cache URL: ' + file);
+}
+for (const sensitive of ['/admin', '/signin', '/account', '/api/newsletter', '/sw.js',
+  '/downloads/Arnite.apk', '/manifest.webmanifest', '/assets/runtime.json', '/assets/logo.js']) {
+  if (immutablePath.test(sensitive)) throw new Error('Mutable route would be cached as immutable: ' + sensitive);
+}
 const hashes = new Map();
 for (const file of assets) {
   const data = await fs.readFile(path.join(distDir, 'assets', file));
