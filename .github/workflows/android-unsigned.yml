@@ -1,0 +1,91 @@
+name: Verify standalone Android packaging
+
+on:
+  push:
+    branches: [codex/arnite-rust-android]
+    paths:
+      - .github/workflows/android-unsigned.yml
+      - android/standalone/**
+      - src-tauri/**
+      - src/**
+      - package-lock.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arnite-private-unsigned-android
+  cancel-in-progress: true
+
+jobs:
+  verify-arm64:
+    if: github.repository == 'justarnavscs/ArnX-Arnite' && github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    env:
+      RUSTUP_TOOLCHAIN: 1.94.0
+      VITE_SUPABASE_URL: https://qitdgnsojjjlbjnhmxif.supabase.co
+      # A publishable browser key, not a service or signing credential.
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_b5Vp0GlWqbcruqKRsfVBbA_m6VAmk5A
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - name: Install and check the Android toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -x "$JAVA_HOME_21_X64/bin/javac"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          javac -version
+          sdkmanager --install 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;28.2.13676358'
+          echo "NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          rustup toolchain install 1.94.0 --profile minimal --target aarch64-linux-android
+      - name: Package the unsigned arm64 APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --fund=false
+          bash android/standalone/init.sh --skip-targets-install
+          npx --no-install tauri android build --apk --target aarch64 --ci
+      - name: Inspect manifest, ABI, signer and alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*-unsigned.apk')
+          test "${#files[@]}" -eq 1
+          apk="${files[0]}"
+          bt="$ANDROID_HOME/build-tools/37.0.0"
+          "$bt/aapt2" dump badging "$apk" > "$RUNNER_TEMP/arnite-package.txt"
+          grep -Eq "^package: name='me\.arnite\.studio' versionCode='2' versionName='1\.1\.0'" "$RUNNER_TEMP/arnite-package.txt"
+          grep -Fx "sdkVersion:'26'" "$RUNNER_TEMP/arnite-package.txt"
+          grep -Ex "native-code: 'arm64-v8a'[[:space:]]*" "$RUNNER_TEMP/arnite-package.txt"
+          "$bt/aapt2" dump xmltree "$apk" --file AndroidManifest.xml > "$RUNNER_TEMP/arnite-manifest.txt"
+          grep -Eq 'android:allowBackup.*=(\(type 0x12\))?(0x0|false)$' "$RUNNER_TEMP/arnite-manifest.txt"
+          grep -Eq 'android:usesCleartextTraffic.*=(\(type 0x12\))?(0x0|false)$' "$RUNNER_TEMP/arnite-manifest.txt"
+          if grep -Eq 'android:debuggable.*=(\(type 0x12\))?(0xffffffff|true)$' "$RUNNER_TEMP/arnite-manifest.txt"; then
+            echo "The unsigned release build is unexpectedly debuggable."
+            exit 1
+          fi
+          unzip -p "$apk" lib/arm64-v8a/libarnite_lib.so > "$RUNNER_TEMP/libarnite_lib.so"
+          readelf -lW "$RUNNER_TEMP/libarnite_lib.so" | awk '$1=="LOAD"{print "ELF LOAD alignment:",$NF; if ($NF!="0x4000") bad=1; count++} END{exit bad||!count}'
+          "$bt/zipalign" -c -P 16 4 "$apk"
+          if "$bt/apksigner" verify "$apk" > "$RUNNER_TEMP/arnite-signature.txt" 2>&1; then
+            echo "The unsigned probe unexpectedly contains a valid signature."
+            exit 1
+          fi
+          grep -Eiq 'No signature|Missing META-INF/MANIFEST.MF' "$RUNNER_TEMP/arnite-signature.txt"
+          mkdir -p android-probe
+          cp "$apk" android-probe/Arnite-arm64-unsigned.apk
+          (cd android-probe && sha256sum Arnite-arm64-unsigned.apk > Arnite-arm64-unsigned.apk.sha256)
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: arnite-arm64-unsigned-probe
+          path: android-probe/
+          if-no-files-found: error
+          retention-days: 1
