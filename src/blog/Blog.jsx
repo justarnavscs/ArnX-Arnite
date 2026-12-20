@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
+import { isAndroidApp } from '../lib/android'
 import Link from '../components/Link'
 import { authResult, supabase } from '../lib/supabase'
-import { coverOrigin, crawlableCoverPath } from '../lib/published-media.mjs'
+import { coverOrigin, crawlableCoverPath, editorialCover } from '../lib/published-media.mjs'
 import { useAuth } from '../auth/authContext'
 import { NewsletterSignup } from '../newsletter/Newsletter'
 import { Alert, Shell } from '../auth/ui'
@@ -13,7 +14,10 @@ const action = 'rounded-lg border border-black/15 px-4 py-2 text-sm font-semibol
 const coverStorageOrigin = coverOrigin(import.meta.env.VITE_SUPABASE_URL)
 
 function Cover({ post, eager = false }) {
-  const url = crawlableCoverPath(post.id, post.cover_url, coverStorageOrigin) || safeCover(post.cover_url)
+  // The native app has no /media/blog server; keep images within its reviewed storage origin.
+  const url = isAndroidApp
+    ? editorialCover(post.cover_url, coverStorageOrigin)
+    : crawlableCoverPath(post.id, post.cover_url, coverStorageOrigin) || safeCover(post.cover_url)
   return url && <img src={url} referrerPolicy="no-referrer" alt={post.cover_alt || ''} loading={eager ? 'eager' : 'lazy'} decoding="async" className="mb-5 aspect-video w-full rounded-xl object-cover" />
 }
 
@@ -82,7 +86,9 @@ export default function Blog({ id }) {
     <Shell title="Blog" wide>
       {acknowledged && editors.includes(role) && <Link className="mb-5 inline-block font-semibold underline" href="/editor">Open blog editor</Link>}
       {acknowledged && role === 'owner' && <Link className="mb-5 ml-4 inline-block font-semibold underline" href="/newsletter-admin">Email campaigns</Link>}
-      <NewsletterSignup />
+      {isAndroidApp
+        ? <p className="mb-5"><a className="font-semibold underline" href="https://www.arnite.me/blog">Open the website to sign in or manage updates</a></p>
+        : <NewsletterSignup />}
       {!state.posts?.length && <p>No posts have been published yet.</p>}
       <div className="grid gap-5 sm:grid-cols-2">
         {state.posts?.map((post) => (

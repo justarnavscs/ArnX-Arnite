@@ -257,5 +257,10 @@
         }
       ]
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "codex/arnite-rust-android": false
+    }
+  }
 }

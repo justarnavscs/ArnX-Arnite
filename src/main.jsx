@@ -9,13 +9,14 @@ import { listenForInstall } from './install'
 import { listenForGlassFeedback } from './glass-feedback'
 import { listenForTouchFeedback } from './touch-feedback'
 import App from './App.jsx'
+import { isAndroidApp } from './lib/android'
 
 applyPreferences(readPreferences())
-listenForInstall()
+if (!isAndroidApp) listenForInstall()
 listenForGlassFeedback()
 listenForTouchFeedback()
 // Never load ad scripts on an account, editor, callback or blog document.
-if (location.pathname === '/' && !location.search && readPreferences().ads && navigator.globalPrivacyControl !== true) {
+if (!isAndroidApp && location.pathname === '/' && !location.search && readPreferences().ads && navigator.globalPrivacyControl !== true) {
   const ad = document.createElement('script')
   ad.async = true
   ad.crossOrigin = 'anonymous'
@@ -33,7 +34,7 @@ const app = (
 if (container.hasChildNodes()) hydrateRoot(container, app)
 else createRoot(container).render(app)
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+if (!isAndroidApp && 'serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch((error) => {
       console.warn('Offline support could not be started.', error)
