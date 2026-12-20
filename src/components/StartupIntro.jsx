@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import coinArtwork from './startup-coin.webp';
 import './startup-intro.css';
 
 export function StartupIntro() {
@@ -67,11 +68,11 @@ export function StartupIntro() {
           <div className="startup-intro__coin-spin">
             <div className="startup-intro__edge" />
             <div className="startup-intro__face startup-intro__face--front">
-              <img src="/logo.png" alt="" />
+              <img src={coinArtwork} alt="" />
               <span className="startup-intro__sheen" />
             </div>
             <div className="startup-intro__face startup-intro__face--back">
-              <img src="/logo.png" alt="" />
+              <img src={coinArtwork} alt="" />
               <span className="startup-intro__sheen" />
             </div>
           </div>

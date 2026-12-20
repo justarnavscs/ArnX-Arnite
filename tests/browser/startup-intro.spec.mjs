@@ -9,7 +9,10 @@ test('the original gold coin uses its historical logo, rotation and wordmark bef
   await expect(skip).toBeFocused()
   await expect(intro(page).getByText('THE STUDIO ARNX', { exact: true })).toBeAttached()
   await expect(intro(page).getByText('Logic in every layer.', { exact: true })).toBeAttached()
-  await expect(intro(page).locator('.startup-intro__face img[src="/logo.png"]')).toHaveCount(2)
+  const faces = intro(page).locator('.startup-intro__face img')
+  await expect(faces).toHaveCount(2)
+  await expect(faces.first()).toHaveAttribute('src', /startup-coin[^/]*\.webp$/)
+  expect(await faces.last().getAttribute('src')).toBe(await faces.first().getAttribute('src'))
   await expect.poll(() => intro(page).locator('.startup-intro__face img').first().evaluate(img => img.naturalWidth)).toBeGreaterThan(0)
   const motion = await intro(page).locator('.startup-intro__coin-spin').evaluate(spin => ({
     timing: getComputedStyle(spin).animationDuration,
@@ -68,8 +71,30 @@ test('the startup intro does not cover the existing settings or sign-in flows', 
 })
 
 test('if the original art is unavailable the portfolio stays usable without a substitute', async ({ page }) => {
-  await page.route('**/logo.png', route => route.abort())
+  await page.route('**/startup-coin*.webp', route => route.abort())
   await page.goto('/')
   await expect(page.locator('.startup-intro')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Arnav Agarwal', level: 1 })).toBeVisible()
+})
+
+test('the optimized coin preserves every decoded RGBA channel', async ({ page }) => {
+  await page.goto('/')
+  const source = await intro(page).locator('.startup-intro__face img').first().getAttribute('src')
+  const checked = await page.evaluate(async (optimized) => {
+    const read = async (url) => {
+      const img = new Image()
+      img.src = url
+      await img.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = img.naturalWidth
+      canvas.height = img.naturalHeight
+      const painter = canvas.getContext('2d')
+      painter.drawImage(img, 0, 0)
+      return { width: canvas.width, height: canvas.height, rgba: painter.getImageData(0, 0, canvas.width, canvas.height).data }
+    }
+    const [a, b] = await Promise.all([read('/logo.png'), read(optimized)])
+    return { width: b.width, height: b.height,
+      exact: a.width === b.width && a.height === b.height && a.rgba.every((value, i) => value === b.rgba[i]) }
+  }, source)
+  expect(checked).toEqual({ width: 1024, height: 1024, exact: true })
 })

@@ -37,7 +37,7 @@ const immutableRule = vercel.headers.find(({ headers }) => headers.some(({ key, 
   key.toLowerCase() === 'cache-control' && value === 'public, max-age=31536000, immutable'));
 if (!immutableRule) throw new Error('Missing immutable cache for fingerprinted assets');
 const immutablePath = new RegExp('^' + immutableRule.source + '$');
-for (const file of assets.filter(name => /\.(js|css|woff2)$/.test(name))) {
+for (const file of assets.filter(name => /\.(js|css|woff2|webp)$/.test(name))) {
   if (!immutablePath.test('/assets/' + file)) throw new Error('Static asset lacks a versioned cache URL: ' + file);
 }
 for (const sensitive of ['/admin', '/signin', '/account', '/api/newsletter', '/sw.js',
