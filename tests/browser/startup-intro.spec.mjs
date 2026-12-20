@@ -77,24 +77,47 @@ test('if the original art is unavailable the portfolio stays usable without a su
   await expect(page.getByRole('heading', { name: 'Arnav Agarwal', level: 1 })).toBeVisible()
 })
 
-test('the optimized coin preserves every decoded RGBA channel', async ({ page }) => {
+test('the optimized coin preserves shape, opacity and composited colors', async ({ page }) => {
   await page.goto('/')
   const source = await intro(page).locator('.startup-intro__face img').first().getAttribute('src')
   const checked = await page.evaluate(async (optimized) => {
-    const read = async (url) => {
+    const decode = async (url) => {
       const img = new Image()
       img.src = url
       await img.decode()
+      return img
+    }
+    const [a, b] = await Promise.all([decode('/logo.png'), decode(optimized)])
+    if (a.naturalWidth !== b.naturalWidth || a.naturalHeight !== b.naturalHeight) return { sameSize: false }
+    const read = (img, background) => {
       const canvas = document.createElement('canvas')
       canvas.width = img.naturalWidth
       canvas.height = img.naturalHeight
-      const painter = canvas.getContext('2d')
-      painter.drawImage(img, 0, 0)
-      return { width: canvas.width, height: canvas.height, rgba: painter.getImageData(0, 0, canvas.width, canvas.height).data }
+      const ctx = canvas.getContext('2d')
+      if (background) {
+        ctx.fillStyle = background
+        ctx.fillRect(0, 0, canvas.width, canvas.height)
+      }
+      ctx.drawImage(img, 0, 0)
+      return ctx.getImageData(0, 0, canvas.width, canvas.height).data
     }
-    const [a, b] = await Promise.all([read('/logo.png'), read(optimized)])
-    return { width: b.width, height: b.height,
-      exact: a.width === b.width && a.height === b.height && a.rgba.every((value, i) => value === b.rgba[i]) }
+    // Canvas round-trips unassociated RGB through premultiplied alpha, and its
+    // decoding paths can round translucent channels differently by format.
+    // Check alpha exactly and compare the visible colors on both endpoints.
+    const rgba1 = read(a), rgba2 = read(b)
+    let alphaDelta = 0, opaqueDelta = 0, compositeDelta = 0
+    for (let i = 3; i < rgba1.length; i += 4) {
+      alphaDelta = Math.max(alphaDelta, Math.abs(rgba1[i] - rgba2[i]))
+      if (rgba1[i] === 255 && rgba2[i] === 255) {
+        for (let j = 1; j <= 3; j++) opaqueDelta = Math.max(opaqueDelta, Math.abs(rgba1[i - j] - rgba2[i - j]))
+      }
+    }
+    for (const bg of ['#000', '#fff']) {
+      const x = read(a, bg), y = read(b, bg)
+      for (let i = 0; i < x.length; i++) compositeDelta = Math.max(compositeDelta, Math.abs(x[i] - y[i]))
+    }
+    return { sameSize: true, width: b.naturalWidth, height: b.naturalHeight, alphaDelta, opaqueDelta, compositeDelta }
   }, source)
-  expect(checked).toEqual({ width: 1024, height: 1024, exact: true })
+  expect(checked).toMatchObject({ sameSize: true, width: 1024, height: 1024, alphaDelta: 0, opaqueDelta: 0 })
+  expect(checked.compositeDelta).toBeLessThanOrEqual(1)
 })
