@@ -38,7 +38,7 @@ function Routes({ path }) {
   const { status, user, role, acknowledged } = useAuth()
   const [idleExpired, setIdleExpired] = useState(false)
   if (isBlogPath(path)) return (
-    <Suspense fallback={<Shell title="Blog">Loading…</Shell>}>
+    <Suspense fallback={document.getElementById('public-reading') ? null : <Shell title="Blog"><p role="status">Loading articles…</p></Shell>}>
       {(status === 'out' || status === 'ready') && <PermissionReminder reviewPolicy={Boolean(user && !acknowledged)} />}
       <Blog key={path} id={path.split('/')[2]} />
     </Suspense>

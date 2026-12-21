@@ -99,3 +99,71 @@ test('an admin can write and publish from the visual editor', async ({ page }) =
   expect(written.body_html).toContain('https://example.com/source')
   expect(written.published).toBe(true)
 })
+
+test('blog search filters loaded articles without sending the query', async ({ page }) => {
+  const requests = []
+  await page.route('https://arnite-test.example/**', route => {
+    const url = new URL(route.request().url())
+    if (!url.pathname.endsWith('/arnite_posts')) return route.abort()
+    requests.push(url.toString())
+    return route.fulfill({ json: [post, { ...post, id: 'ea76fc3d-1859-46c5-a498-c49b317c953f', title: 'Inventory', summary: 'Quick stock guide' }] })
+  })
+  await page.goto('/blog')
+  const search = page.getByLabel('Search titles and descriptions')
+  await expect(search).toBeHidden()
+  await page.getByText('Find an article', { exact: true }).click()
+  const bootstrapRequests = [...requests]
+  expect(bootstrapRequests.length).toBeGreaterThan(0)
+  await search.fill('QUICK inventory')
+  await expect(page.getByRole('status').filter({ hasText: '1 matching article' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Inventory', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Studio Notes', exact: true })).toHaveCount(0)
+  await search.fill('does not exist')
+  await expect(page.getByRole('status').filter({ hasText: 'No matching articles.' })).toBeVisible()
+  await page.getByRole('button', { name: 'Clear search' }).click()
+  await expect(search).toBeFocused()
+  await expect(page.getByRole('link', { name: 'Studio Notes', exact: true })).toBeVisible()
+  expect(requests).toEqual(bootstrapRequests)
+})
+
+test('like feedback waits for the real save and reconciles with the article count', async ({ page }) => {
+  let liked = false
+  let allowSave
+  const saving = new Promise(resolve => { allowSave = resolve })
+  const user = { id: '2a777e91-8678-4251-8fff-c6ea0d753d81', email: 'reader@example.com', aud: 'authenticated' }
+  await page.route('https://arnite-test.example/**', async route => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (path.endsWith('/token')) return route.fulfill({ json: { user, access_token: 'test-access-token', refresh_token: 'test-refresh-token', expires_in: 3600 } })
+    if (path.endsWith('/arnite_account_acknowledgments')) return route.fulfill({ json: [{ policy_version: '2026-12-14' }] })
+    if (path.endsWith('/arnite_profiles')) return route.fulfill({ json: { role: 'commenter', display_name: 'Reader' } })
+    if (path.endsWith('/arnite_posts')) return route.fulfill({ json: { ...post, like_count: Number(liked) } })
+    if (path.endsWith('/arnite_comments')) return route.fulfill({ json: [] })
+    if (path.endsWith('/arnite_likes')) {
+      if (request.method() === 'POST') {
+        await saving
+        liked = true
+        return route.fulfill({ status: 201, body: '' })
+      }
+      return route.fulfill({ json: liked ? { post_id: post.id } : null })
+    }
+    return route.abort()
+  })
+  await page.goto('/signin')
+  await page.getByLabel('Email', { exact: true }).fill(user.email)
+  await page.getByLabel('Password', { exact: true }).fill('Test-password-123!')
+  await page.getByRole('button', { name: 'Log in', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible()
+  await page.goto('/blog/' + post.id)
+  const reaction = page.getByRole('button', { name: /^Like article,/ })
+  try {
+    await reaction.click()
+    await expect(reaction).toBeDisabled()
+    await expect(reaction).toHaveAttribute('aria-busy', 'true')
+    await expect(reaction).toHaveAttribute('aria-pressed', 'false')
+  } finally {
+    allowSave()
+  }
+  await expect(reaction).toHaveAttribute('aria-pressed', 'true')
+  await expect(reaction).toHaveAccessibleName('Like article, 1 like')
+})

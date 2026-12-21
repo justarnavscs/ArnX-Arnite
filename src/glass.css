@@ -91,9 +91,14 @@ a:focus-visible,button:focus-visible,summary:focus-visible {outline:3px solid #2
 .preferences header {justify-content:space-between;font-size:.92rem;font-weight:700}
 .preferences header>* {gap:7px;min-height:44px}
 .preferences h1 {font-size:clamp(2.75rem,7vw,4.5rem);line-height:1;letter-spacing:-.06em;font-weight:750;margin:34px 0 24px}
-.switcher {padding:5px;backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);background:#f4fbffaa;border:var(--line);box-shadow:var(--shimmer);border-radius:40px;gap:4px}
+.switcher {position:relative;isolation:isolate;padding:5px;backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);background:#f4fbffaa;border:var(--line);box-shadow:var(--shimmer);border-radius:40px;gap:4px}
 .switcher a {text-align:center;flex:1;border-radius:30px;padding:.7rem;font-weight:700}
-.switcher [aria-current] {background:var(--navy);color:white}
+.switcher-pill {position:absolute;z-index:-1;inset:5px auto 5px 5px;width:calc((100% - 14px)/2);border-radius:30px;background:#e9f5ff;box-shadow:inset 0 0 0 1px #4e779955;transition:transform .24s cubic-bezier(.22,.72,.22,1);pointer-events:none}
+.switcher[data-active="install"] .switcher-pill {transform:translateX(calc(100% + 4px))}
+.switcher [aria-current] {color:#173650}
+@media (forced-colors:active) {
+  .switcher [aria-current] {outline:2px solid Highlight;outline-offset:-3px}
+}
 .preferences section {padding:clamp(20px,5vw,32px);margin-top:20px}
 .preferences h2 {font-size:1.5rem;font-weight:750;letter-spacing:-.04em;gap:12px;margin-bottom:8px}
 .preferences p,.setting-row small {color:var(--muted);font-weight:500;line-height:1.55}
@@ -104,9 +109,11 @@ a:focus-visible,button:focus-visible,summary:focus-visible {outline:3px solid #2
 .setting-row {border-bottom:1px solid #163a581c;min-height:56px;padding:14px 0;font-weight:700;gap:12px}
 .setting-row small {display:block;font-size:.9rem}
 .setting-row input {appearance:none;cursor:pointer;width:50px;height:30px;border-radius:30px;background:#60758b;display:flex;align-items:center;padding:3px}
-.setting-row input:before {content:'';background:white;border-radius:50%;height:24px;width:24px;box-shadow:0 2px 6px #10294255;transition:transform .25s}
+.setting-row input:before {content:'';background:white;border-radius:50%;height:24px;width:24px;box-shadow:0 2px 6px #10294255;transition:transform .22s cubic-bezier(.22,.72,.22,1)}
+.setting-row input:active:before {transform:scaleX(1.12) scaleY(.91)}
 .setting-row input:checked {background:#006db9}
 .setting-row input:checked:before {transform:translateX(20px)}
+.setting-row input:checked:active:before {transform:translateX(20px) scaleX(1.12) scaleY(.91)}
 .reset,.inline-status {gap:9px;color:var(--accent);font-weight:700;margin-top:18px;min-height:44px}
 .solid-btn {width:fit-content;min-height:50px;margin-top:21px}
 .solid-btn:disabled {opacity:.65}
@@ -275,4 +282,16 @@ a:focus-visible,button:focus-visible,summary:focus-visible {outline:3px solid #2
   :root:not(.pref-solid) .topbar {
     background: linear-gradient(145deg, #20445f, #102d49 76%);
   }
+}
+
+/* This surface opens from its trigger. No resize/layout animation or scroll listener. */
+@media (prefers-reduced-motion:no-preference) {
+  .phone-nav {transform-origin:calc(100% - 24px) top;animation:arnite-phone-nav-in .16s ease-out both}
+  @keyframes arnite-phone-nav-in {
+    from {opacity:0;transform:translateY(-3px) scale(.99)}
+    to {opacity:1;transform:translateY(0) scale(1)}
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  .switcher-pill,.setting-row input:before {transition:none}
 }
