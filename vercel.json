@@ -1,4 +1,5 @@
 {
+  "git": { "deploymentEnabled": { "codex/arnite-reel-interactions": false } },
   "functions": {
     "api/newsletter.js": {
       "maxDuration": 45

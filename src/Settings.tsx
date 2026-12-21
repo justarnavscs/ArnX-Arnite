@@ -4,6 +4,7 @@ import { defaults, readPreferences, savePreferences, type Preferences } from './
 import { supportsTouchVibration } from './touch-feedback'
 import { canPrompt, promptInstall } from './install'
 import { Mark } from './components/Mark'
+import Link from './components/Link'
 
 const options: [keyof Preferences, string, string][] = [
   ['solid', 'Reduce transparency', 'Use opaque panels instead of glass.'],
@@ -87,9 +88,10 @@ export default function Settings({ install }: { install:boolean }) {
   return <div className="portal"><main className="preferences">
     <header><a href="/"><ArrowLeft size={17}/> Portfolio</a><Mark/><span>{online ? <Wifi size={17}/> : <WifiOff size={17}/>}{online ? 'Online':'Offline'}</span></header>
     <h1>{install ? 'Install Arnite' : 'Settings'}</h1>
-    <nav className="switcher" aria-label="App options">
-      <a href="/settings" aria-current={!install ? 'page':undefined}>Settings</a>
-      <a href="/install" aria-current={install ? 'page':undefined}>Install</a>
+    <nav className="switcher" data-active={install ? 'install' : 'settings'} aria-label="App options">
+      <span className="switcher-pill" aria-hidden="true" />
+      <Link href="/settings" aria-current={!install ? 'page':undefined}>Settings</Link>
+      <Link href="/install" aria-current={install ? 'page':undefined}>Install</Link>
     </nav>
     {install ? <Install/> : <>
       <section><h2>Appearance</h2>
@@ -119,7 +121,7 @@ export default function Settings({ install }: { install:boolean }) {
         <Row Icon={ShieldCheck} label="Privacy & data collection" href="/privacy"/>
       </section>
       <section><h2>Updates</h2><p>After the first successful online visit, the installed web app can open the public portfolio offline. Sign-in, blog posts and live edits need a connection.</p>
-        <button className="solid-btn" onClick={refresh} disabled={!online || updating}>{updating ? 'Refreshing…' : 'Refresh portfolio'}<ArrowUpRight size={17}/></button>
+        <button className="solid-btn" onClick={refresh} disabled={!online || updating} aria-busy={updating}>{updating ? 'Refreshing…' : 'Refresh portfolio'}<ArrowUpRight size={17}/></button>
       </section>
     </>}
   </main></div>

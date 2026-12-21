@@ -34,3 +34,17 @@ test('install links point at the release and browser prompts require user intera
   await page.getByRole('button',{name:'Install web app'}).click()
   await expect(page.getByRole('status')).toHaveText('Installation requested.')
 })
+
+test('the Settings and Install links move one pill and support browser Back', async ({ page }) => {
+  await page.goto('/settings')
+  const pill = page.locator('.switcher-pill')
+  await pill.evaluate(element => { element.setAttribute('data-preserved', 'yes') })
+  await page.getByRole('link', { name: 'Install', exact: true }).click()
+  await expect(page).toHaveURL(/\/install$/)
+  await expect(page.getByRole('link', { name: 'Install', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(pill).toHaveAttribute('data-preserved', 'yes')
+  await page.goBack()
+  await expect(page.getByRole('link', { name: 'Settings', exact: true })).toHaveAttribute('aria-current', 'page')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(pill).toHaveCSS('transition-property', 'none')
+})
