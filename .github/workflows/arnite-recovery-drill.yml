@@ -1,0 +1,26 @@
+name: Verify synthetic Arnite recovery
+on:
+  push:
+    branches: [codex/arnite-recovery-drill]
+permissions:
+  contents: read
+jobs:
+  drill:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Get verified age release
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --proto '=https' --tlsv1.2 -fsSL --max-time 45 https://github.com/FiloSottile/age/releases/download/v1.3.1/age-v1.3.1-linux-amd64.tar.gz -o arnite-age.tar.gz
+          echo 'bdc69c09cbdd6cf8b1f333d372a1f58247b3a33146406333e30c0f26e8f51377  arnite-age.tar.gz' | sha256sum --check -
+          tar -xzf arnite-age.tar.gz
+          echo "$RUNNER_TEMP/age" >> "$GITHUB_PATH"
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+      - name: Verify logical backup and restore with synthetic records
+        run: bash scripts/recovery/synthetic-drill.sh
