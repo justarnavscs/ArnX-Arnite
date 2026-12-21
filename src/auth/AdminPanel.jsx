@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from '../components/Link'
+import AdminAccountControls from './AdminAccountControls'
 import NotificationActivity from '../admin/NotificationActivity'
 import { SecurityActivityList } from './SecurityActivity'
 import { authResult, supabase } from '../lib/supabase'
@@ -10,8 +11,9 @@ async function fetchDirectory() {
   try {
     const rows = authResult(await supabase.from('arnite_profiles')
       .select('id, email, display_name, created_at, role').order('created_at', { ascending: false }).limit(200))
+    const controls = await supabase.rpc('arnite_account_control_status').then(result => result.error ? null : result.data).catch(() => null)
     return {
-      status: 'ready',
+      status: 'ready', controls,
       users: rows.map((row) => ({
         uid: row.id, email: row.email, displayName: row.display_name, createdAt: row.created_at, role: row.role,
       })),
@@ -141,7 +143,9 @@ export default function AdminPanel() {
                   <td className="px-4 py-3 text-[#68645e]">{new Date(u.createdAt).toLocaleDateString('en-IN')}</td>
                   <td className="px-4 py-3"><span className={`rounded-full px-3 py-1 text-xs font-bold ${PILL[u.role] ?? PILL.user}`}>{LABEL[u.role]}</span></td>
                   <td className="px-4 py-3 text-right">
-                    {u.uid !== user.id && u.role !== 'owner' && (isOwner || u.role !== 'admin') && (
+                    {data.controls?.enabled ? <AdminAccountControls key={u.uid + ':' + u.role} actor={user} actorRole={role}
+                      isCreator={data.controls.creator===true} target={u} restriction={data.controls.restrictions?.find(row => row.id===u.uid)}
+                      onUpdated={() => setReload(n => n + 1)} /> : u.uid !== user.id && u.role !== 'owner' && (isOwner || u.role !== 'admin') && (
                       <select aria-label={`Role for ${u.displayName}`} value={u.role} disabled={busyUid !== null}
                         className="rounded-lg border border-black/20 bg-white px-2 py-1"
                         onChange={(event) => {

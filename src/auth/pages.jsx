@@ -312,7 +312,7 @@ export function Account() {
         {staff && <AdminHoldButton />}
         <AddPasskey />
         {isIdleStaffRole(role) && <StaffIdleSettings />}
-        {role === 'owner' && <OwnerAuthenticator key={user.id} userId={user.id} />}
+        {(role === 'owner' || role === 'admin') && <OwnerAuthenticator key={user.id} userId={user.id} />}
         <Button variant="secondary" onClick={logout}>Sign out</Button>
       </div>
     </Shell>
