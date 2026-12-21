@@ -35,6 +35,8 @@ test('article metadata and plain text are safe without JavaScript', async () => 
   assert.equal(schema.headline,post.title)
   assert.equal(schema['@type'],'BlogPosting')
   assert.match(result.headers['Cache-Control'], /no-store/)
+  assert.equal(result.headers['X-Arnite-Public-Reading'], 'v1')
+  assert.match(result.html, /<!--arnite-public-reading:v1--><main id="public-reading"/)
 })
 
 test('index lists public articles and rejects private or invalid details', async () => {
@@ -50,6 +52,7 @@ test('index lists public articles and rejects private or invalid details', async
   assert.equal((await run('/blog', [post], 'HEAD')).html,undefined)
   const bad = await run('/blog', [post], 'GET', { ...env, VITE_SUPABASE_PUBLISHABLE_KEY:'sb_secret_fixture' })
   assert.equal(bad.status,503)
+  assert.equal(bad.headers['X-Arnite-Public-Reading'],undefined)
   assert.equal(bad.url,undefined)
 })
 

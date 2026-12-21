@@ -59,7 +59,7 @@ export function renderBlog(template, posts, id, storageOrigin) {
       '<article><h2><a href="/blog/' + entry.id + '">' + encode(entry.title) + '</a></h2><p>' + encode(entry.summary) + '</p></article>').join('')
   const reading = '<main id="public-reading" class="arnite-article" style="max-width:48rem;margin:auto;padding:2rem;overflow-wrap:anywhere"><nav><a href="/">Arnav Agarwal</a> · <a href="/blog">Blog</a></nav>' + content + '</main>'
   return template.replace(/<title>[^<]*<\/title>/, () => head)
-    .replace('<div id="root"></div>', () => reading + '<div id="root"></div>')
+    .replace('<div id="root"></div>', () => '<!--arnite-public-reading:v1-->' + reading + '<!--/arnite-public-reading:v1--><div id="root"></div>')
 }
 
 async function fetchPosts(env, request, id) {
@@ -109,7 +109,10 @@ export function articleHandler({ env = process.env, request = fetch,
       template = await shell()
       const posts = await fetchPosts(env, request, id)
       if (id && !posts.length) return send(404, failure(404))
-      return send(200, renderBlog(template, posts, id, new URL(env.VITE_SUPABASE_URL).origin))
+      const html = renderBlog(template, posts, id, new URL(env.VITE_SUPABASE_URL).origin)
+      // Only this anonymous, publication-filtered projection may be saved by the worker.
+      res.setHeader('X-Arnite-Public-Reading', 'v1')
+      return send(200, html)
     } catch {
       return send(503, template || failure(503))
     }
