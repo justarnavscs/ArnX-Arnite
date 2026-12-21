@@ -33,6 +33,22 @@ try {
     await page.goto(path)
     await page.locator('h1').first().waitFor()
   }
+  const crawler = await browser.newContext({baseURL, javaScriptEnabled:false})
+  try {
+    const plain = await crawler.newPage()
+    await plain.goto('/')
+    await plain.getByRole('link',{name:'Books by Arnav Agarwal',exact:true}).click()
+    assert.equal(new URL(plain.url()).pathname,'/books.html')
+    assert.equal(await plain.getByRole('heading',{level:1}).textContent(),'Books by Arnav Agarwal')
+    assert.equal(await plain.locator('link[rel="canonical"]').getAttribute('href'),'https://www.arnite.me/books.html')
+    const list = plain.locator('main li a')
+    const catalog = JSON.parse(await plain.locator('script[type="application/ld+json"]').textContent())
+    const published = await list.evaluateAll(items => items.map(a => [a.textContent,a.href]))
+    assert.equal(published.length,10)
+    assert.deepEqual(published,catalog.mainEntity.itemListElement.map(({item})=>[item.name,item.url]))
+  } finally {
+    await crawler.close()
+  }
   const paths = await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async k =>
     (await (await caches.open(k)).keys()).map(r=>new URL(r.url).pathname)))).flat())
   assert(paths.includes('/') && paths.some(p=>p.endsWith('.js')) && paths.every(p => p === '/' || /^\/(assets\/|icons\/|manifest\.|alpine\.|favicon-)/.test(p)))

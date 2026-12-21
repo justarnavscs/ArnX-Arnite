@@ -2,7 +2,7 @@ import { crawlableCoverPath, escapeMarkup } from '../src/lib/published-media.mjs
 
 const origin = 'https://www.arnite.me'
 const watchPath = '/videos/shopx-trp.html'
-const permanentPaths = ['/', '/blog', '/projects/jarvis.html', watchPath, '/guides/shopx-offline-checkout.html']
+const permanentPaths = ['/', '/books.html', '/blog', '/projects/jarvis.html', watchPath, '/guides/shopx-offline-checkout.html']
 const videoSitemap = '<video:video>' +
   '<video:thumbnail_loc>' + origin + '/videos/shopx-trp-solo-thumbnail.jpg</video:thumbnail_loc>' +
   '<video:title>ShopX TRP Solo: Offline Checkout Demo</video:title>' +
