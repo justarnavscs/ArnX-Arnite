@@ -26,6 +26,11 @@ clean initdb -D "$parent/pgdata" -A trust -U arnite_fixture --no-locale -E UTF8 
 clean pg_ctl -D "$parent/pgdata" -l "$parent/server.log" -o "-h '' -k $parent/socket -p $port" -w start >/dev/null
 sock=(-h "$parent/socket" -p "$port" -U arnite_fixture)
 clean createdb "${sock[@]}" arnite_fixture_source
+# Exercise the exact pending rate-limit migration in another empty fixture DB.
+clean createdb "${sock[@]}" arnite_fixture_rates
+clean psql -X -v ON_ERROR_STOP=1 "${sock[@]}" arnite_fixture_rates -f "$script_dir/../../tests/db/write-rate-limits.sql" >/dev/null
+echo "PostgreSQL rate regression passed with synthetic actors only."
+
 clean createdb "${sock[@]}" arnite_fixture_restore
 # Only this newly created, isolated target has its empty template public schema
 # removed. RESTRICT aborts if it is not empty. Never do this on a hosted database.
