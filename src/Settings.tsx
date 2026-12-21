@@ -90,8 +90,8 @@ export default function Settings({ install }: { install:boolean }) {
     <h1>{install ? 'Install Arnite' : 'Settings'}</h1>
     <nav className="switcher" data-active={install ? 'install' : 'settings'} aria-label="App options">
       <span className="switcher-pill" aria-hidden="true" />
-      <Link href="/settings" aria-current={!install ? 'page':undefined}>Settings</Link>
-      <Link href="/install" aria-current={install ? 'page':undefined}>Install</Link>
+      <Link href="/settings" onClick={undefined} aria-current={!install ? 'page':undefined}>Settings</Link>
+      <Link href="/install" onClick={undefined} aria-current={install ? 'page':undefined}>Install</Link>
     </nav>
     {install ? <Install/> : <>
       <section><h2>Appearance</h2>
