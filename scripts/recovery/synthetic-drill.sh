@@ -27,6 +27,9 @@ clean pg_ctl -D "$parent/pgdata" -l "$parent/server.log" -o "-h '' -k $parent/so
 sock=(-h "$parent/socket" -p "$port" -U arnite_fixture)
 clean createdb "${sock[@]}" arnite_fixture_source
 clean createdb "${sock[@]}" arnite_fixture_restore
+# Only this newly created, isolated target has its empty template public schema
+# removed. RESTRICT aborts if it is not empty. Never do this on a hosted database.
+clean psql -X -v ON_ERROR_STOP=1 "${sock[@]}" arnite_fixture_restore -c 'drop schema public restrict' >/dev/null
 clean psql -X -v ON_ERROR_STOP=1 "${sock[@]}" arnite_fixture_source >/dev/null <<'SQL'
 create role arnite_fixture_reader;
 create schema arnite_private;
