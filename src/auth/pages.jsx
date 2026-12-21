@@ -259,7 +259,6 @@ export function LoadError() {
         <Alert>{error}</Alert>
         <Button busy={busy} onClick={retry}>Try again</Button>
         <Button variant="secondary" onClick={logout}>Sign out</Button>
-        <DeleteAccount key={user.id} userId={user.id} role={role} logout={logout} />
       </div>
     </Shell>
   )
@@ -316,6 +315,7 @@ export function Account() {
         {isIdleStaffRole(role) && <StaffIdleSettings />}
         {role === 'owner' && <OwnerAuthenticator key={user.id} userId={user.id} />}
         <Button variant="secondary" onClick={logout}>Sign out</Button>
+        <DeleteAccount key={user.id} userId={user.id} role={role} logout={logout} />
       </div>
     </Shell>
   )
