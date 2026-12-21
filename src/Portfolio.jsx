@@ -100,6 +100,7 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
               </div>
               <section id="books" aria-labelledby="profile-books-heading" className="shelf">
                 <h2 id="profile-books-heading"><BookOpen size={17}/>{text("books-on-google-play")}</h2>
+                <p className="pb-2 text-sm"><a className="underline underline-offset-4" href="/books.html">Books by Arnav Agarwal</a></p>
                 <ul>{bookFields.map(book => <li key={book.url}><a href={value(book.url)} target="_blank" rel="noopener noreferrer">{text(book.title)}<ArrowUpRight size={15}/></a></li>)}</ul>
               </section>
             </div>
