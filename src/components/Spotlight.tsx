@@ -11,6 +11,7 @@ type Gesture = {
   origin: number
   interrupted: boolean
   horizontal: boolean
+  tilt: number | null
   vertical: boolean
   samples: GestureSample[]
 }
@@ -84,6 +85,7 @@ export function Spotlight({ value }: { value: (key: string) => string }) {
     gesture.current = null
     const element = viewport.current
     element?.removeAttribute('data-dragging')
+    element?.style.removeProperty('--feature-tilt')
     if (g && element?.hasPointerCapture(g.id)) element.releasePointerCapture(g.id)
     return g
   }
@@ -115,6 +117,7 @@ export function Spotlight({ value }: { value: (key: string) => string }) {
       origin: position.current,
       interrupted,
       horizontal: false,
+      tilt: null,
       vertical: false,
       samples: [{ time: event.timeStamp, position: position.current }],
     }
@@ -133,7 +136,16 @@ export function Spotlight({ value }: { value: (key: string) => string }) {
     }
     const next = featurePosition(g.origin - dx / g.width, last)
     recordFeatureSample(g.samples, event.timeStamp, next)
-    if (!reducedMotion()) present(next)
+    if (!reducedMotion()) {
+      present(next)
+      // Reuse the drag's cached width and skip sub-quarter-degree updates.
+      // This has no geometry reads, frame loop, or vertical-scroll effect.
+      const tilt = Math.round(Math.max(-8, Math.min(8, dx / g.width * 19)) * 4) / 4
+      if (g.tilt !== tilt) {
+        g.tilt = tilt
+        event.currentTarget.style.setProperty('--feature-tilt', `${tilt}deg`)
+      }
+    }
   }
   function onMove(event: PointerEvent<HTMLDivElement>) {
     const g = gesture.current
