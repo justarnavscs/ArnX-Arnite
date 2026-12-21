@@ -112,6 +112,8 @@ test('blog search filters loaded articles without sending the query', async ({ p
   const search = page.getByLabel('Search titles and descriptions')
   await expect(search).toBeHidden()
   await page.getByText('Find an article', { exact: true }).click()
+  const bootstrapRequests = [...requests]
+  expect(bootstrapRequests.length).toBeGreaterThan(0)
   await search.fill('QUICK inventory')
   await expect(page.getByRole('status').filter({ hasText: '1 matching article' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Inventory', exact: true })).toBeVisible()
@@ -121,7 +123,7 @@ test('blog search filters loaded articles without sending the query', async ({ p
   await page.getByRole('button', { name: 'Clear search' }).click()
   await expect(search).toBeFocused()
   await expect(page.getByRole('link', { name: 'Studio Notes', exact: true })).toBeVisible()
-  expect(requests).toHaveLength(1)
+  expect(requests).toEqual(bootstrapRequests)
 })
 
 test('like feedback waits for the real save and reconciles with the article count', async ({ page }) => {
