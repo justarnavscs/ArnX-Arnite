@@ -11,7 +11,8 @@ test('book and social links sit directly after the name on mobile', async ({ pag
   const books = linksUnderName.getByRole('region', { name: 'Books on Google Play' })
   const socials = linksUnderName.getByRole('region', { name: 'Find me online' })
 
-  await expect(books.getByRole('link')).toHaveCount(10)
+  await expect(books.getByRole('list').getByRole('link')).toHaveCount(10)
+  await expect(books.getByRole('link', { name: 'Books by Arnav Agarwal', exact: true })).toHaveAttribute('href', '/books.html')
   await expect(socials.getByRole('link')).toHaveCount(5)
   for (const { title, url } of PUBLISHED_BOOKS) {
     const link = books.getByRole('link', { name: title, exact: true })
