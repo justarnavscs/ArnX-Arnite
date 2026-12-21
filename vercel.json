@@ -1,5 +1,5 @@
 {
-  "git": { "deploymentEnabled": { "codex/arnite-reel-interactions": false, "codex/arnite-public-reading-fallback": false } },
+  "git": { "deploymentEnabled": { "codex/arnite-home-tactile-depth": false, "codex/arnite-reel-interactions": false, "codex/arnite-public-reading-fallback": false } },
   "functions": {
     "api/newsletter.js": {
       "maxDuration": 45

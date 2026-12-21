@@ -295,3 +295,17 @@ a:focus-visible,button:focus-visible,summary:focus-visible {outline:3px solid #2
 @media (prefers-reduced-motion:reduce) {
   .switcher-pill,.setting-row input:before {transition:none}
 }
+
+/* Wide pill buttons compress vertically but keep their layout,
+   readable labels and existing localized Liquid Glass press light. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.pref-reduced) .studio .actions a:is(:active, [data-glass-press]) {
+    scale: .975 .93;
+  }
+  :root:not(.pref-reduced) .studio .actions a svg {
+    transition: translate .2s cubic-bezier(.2,.75,.3,1);
+  }
+  :root:not(.pref-reduced) .studio .actions a:is(:active, [data-glass-press]) svg {
+    translate: -2px 1px;
+  }
+}
