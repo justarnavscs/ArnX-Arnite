@@ -2,6 +2,29 @@ import { createClient } from '@supabase/supabase-js'
 import { configuredBrowserOrigin, isWebsiteJsonRequest } from '../server/browser-origin.mjs'
 import { composePayload, loadSettings, safeEndpoint, safeSubscription, sendBatch, uuid } from '../server/browser-push.mjs'
 
+function configuredPrivateSessionCheck(env) {
+  if (env.ARNITE_VERIFY_PRIVATE_API_SESSIONS !== 'true') return undefined
+  const key = env.VITE_SUPABASE_PUBLISHABLE_KEY
+  let source
+  try {
+    source = new URL(env.ARNITE_PUSH_SUPABASE_URL || env.VITE_SUPABASE_URL)
+  } catch { return async () => false }
+  if (!key || source.protocol !== 'https:' || !/^[a-z0-9]+\.supabase\.co$/u.test(source.host) ||
+      source.href !== source.origin + '/') return async () => false
+  return async (token, actor) => {
+    try {
+      // Send the user bearer, not the service key. PostgREST independently
+      // verifies the token and binds the expected actor to that live session.
+      const response = await fetch(new URL('/rest/v1/rpc/arnite_verified_api_session', source), {
+        method: 'POST', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(4500),
+        headers: { apikey: key, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expected_actor: actor }),
+      })
+      return response.ok && (await response.json())===true
+    } catch { return false }
+  }
+}
+
 function makeBackend(env) {
   try {
     const url = new URL(env.ARNITE_PUSH_SUPABASE_URL || env.VITE_SUPABASE_URL)
@@ -34,7 +57,7 @@ function responseFor(error) {
   return [503, 'The server could not confirm the change.']
 }
 
-export function pushHandler({ backend, settings, delivery } = {}) {
+export function pushHandler({ backend, settings, delivery, verifyPrivateSession } = {}) {
   return async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, max-age=0')
     res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -80,6 +103,9 @@ export function pushHandler({ backend, settings, delivery } = {}) {
       const role = await backend.from('arnite_profiles').select('role').eq('id', actor).maybeSingle()
       if (role.error) throw role.error
       if (role.data?.role !== 'owner') return reply(403, { error: 'Only the site owner can send browser notifications.' })
+      if (verifyPrivateSession && !await verifyPrivateSession(token, actor)) {
+        return reply(403, { error: 'A verified, active Arnite sign-in is required.' })
+      }
       let post
       if (input.kind === 'post') {
         if (typeof input.postId !== 'string' || !uuid.test(input.postId)) return reply(400, { error: 'Select a published article.' })
@@ -124,7 +150,8 @@ export function pushHandler({ backend, settings, delivery } = {}) {
 export function createConfiguredPushHandler(env = process.env) {
   const settings = loadSettings(env)
   const approved = configuredBrowserOrigin(settings.origin, env)
-  return pushHandler({ backend: makeBackend(env), settings: approved ? settings : { origin: '', vapid: undefined } })
+  return pushHandler({ backend: makeBackend(env), settings: approved ? settings : { origin: '', vapid: undefined },
+    verifyPrivateSession: configuredPrivateSessionCheck(env) })
 }
 
 export default createConfiguredPushHandler()
