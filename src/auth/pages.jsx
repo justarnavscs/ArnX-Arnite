@@ -10,6 +10,7 @@ import { AddPasskey, SignInMethods } from './AuthMethods'
 import PasswordHelp from './PasswordHelp'
 import OwnerAuthenticator from './OwnerAuthenticator'
 import AdminHoldButton from './AdminHoldButton'
+import DeleteAccount from './DeleteAccount'
 import { StaffIdleSettings } from './StaffIdleSession'
 import { isIdleStaffRole } from './staff-idle.js'
 import { PolicyCheck, PolicyLinks } from './PolicyLinks'
@@ -314,6 +315,7 @@ export function Account() {
         {isIdleStaffRole(role) && <StaffIdleSettings />}
         {role === 'owner' && <OwnerAuthenticator key={user.id} userId={user.id} />}
         <Button variant="secondary" onClick={logout}>Sign out</Button>
+        <DeleteAccount key={user.id} userId={user.id} role={role} logout={logout} />
       </div>
     </Shell>
   )

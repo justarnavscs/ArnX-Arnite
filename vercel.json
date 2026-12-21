@@ -1,5 +1,12 @@
 {
-  "git": { "deploymentEnabled": { "codex/arnite-home-tactile-depth": false, "codex/arnite-reel-interactions": false, "codex/arnite-public-reading-fallback": false } },
+  "git": {
+    "deploymentEnabled": {
+      "codex/arnite-home-tactile-depth": false,
+      "codex/arnite-reel-interactions": false,
+      "codex/arnite-public-reading-fallback": false,
+      "codex/arnite-account-deletion-rehearsal": false
+    }
+  },
   "functions": {
     "api/newsletter.js": {
       "maxDuration": 45

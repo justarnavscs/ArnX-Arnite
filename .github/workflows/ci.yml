@@ -29,3 +29,8 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      - name: Rehearse enabled deletion UI with synthetic routes
+        if: github.head_ref == 'codex/arnite-account-deletion-rehearsal'
+        run: npx playwright test tests/browser/account-deletion.spec.mjs
+        env:
+          VITE_ARNITE_ACCOUNT_DELETION: 'true'
