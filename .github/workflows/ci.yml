@@ -25,6 +25,9 @@ jobs:
       - run: npm run build
       - run: npm run test:newsletter
       - run: npm run test:push
+      - name: Test private account recovery boundary
+        if: github.head_ref == 'codex/arnite-account-deletion-rehearsal'
+        run: node --test tests/server/account-deletion-recovery.test.mjs
       - run: node --test tests/server/security-activity.test.mjs tests/server/articles.test.mjs tests/server/public-reading.test.mjs
       - run: npm audit --omit=dev --audit-level=high
       - run: npx playwright install --with-deps chromium
