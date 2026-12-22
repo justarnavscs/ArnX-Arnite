@@ -64,7 +64,7 @@ export default function AdminPanel() {
   }
 
   async function setRole(uid, newRole) {
-    if (!isOwner || uid === user.id || !assignableRoles.includes(newRole)) return
+    if (!isStaff || uid === user.id || !assignableRoles.includes(newRole) || (!isOwner && newRole === 'writer')) return
     setBusyUid(uid)
     setMessage('')
     setSuccess('')
@@ -120,7 +120,7 @@ export default function AdminPanel() {
       )}
 
       <h2 className="mt-12 text-xl font-black">Users</h2>
-      <p className="mt-2 text-sm text-[#68645e]">{isOwner ? 'Only the owner can assign roles. The owner account is locked.' : 'Only the site owner can change roles.'}</p>
+      <p className="mt-2 text-sm text-[#68645e]">Only the owner can grant or revoke Writer. The owner account is locked.</p>
       <details className="mt-4 max-w-2xl rounded-2xl border border-black/10 bg-white/60 p-4 text-sm">
         <summary className="cursor-pointer font-semibold">What each role can do</summary>
         <dl className="mt-3 space-y-2">
@@ -144,29 +144,29 @@ export default function AdminPanel() {
         <div className="overflow-x-auto rounded-2xl border border-black/10 bg-white/60">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="border-b border-black/10 text-xs uppercase tracking-[.12em] text-[#806342]">
-              <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Joined</th><th className="px-4 py-3">Role</th>{isOwner && <th className="px-4 py-3 text-right">Change role</th>}</tr>
+              <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Joined</th><th className="px-4 py-3">Role</th><th className="px-4 py-3 text-right">Change role</th></tr>
             </thead>
             <tbody>
-              {data.status === 'loading' && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={isOwner ? 5 : 4}>Loading…</td></tr>}
-              {data.status === 'ready' && rows.length === 0 && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={isOwner ? 5 : 4}>No users found.</td></tr>}
+              {data.status === 'loading' && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={5}>Loading…</td></tr>}
+              {data.status === 'ready' && rows.length === 0 && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={5}>No users found.</td></tr>}
               {rows.map((u) => (
                 <tr key={u.uid} className="border-b border-black/5 last:border-0">
                   <td className="px-4 py-3 font-semibold">{u.displayName}</td>
                   <td className="px-4 py-3 text-[#68645e]">{u.email}</td>
                   <td className="px-4 py-3 text-[#68645e]">{new Date(u.createdAt).toLocaleDateString('en-IN')}</td>
                   <td className="px-4 py-3"><span className={`rounded-full px-3 py-1 text-xs font-bold ${Object.hasOwn(PILL, u.role) ? PILL[u.role] : PILL.user}`}>{roleName(u.role)}</span></td>
-                  {isOwner && <td className="px-4 py-3 text-right">
-                    {u.uid !== user.id && u.role !== 'owner' && assignableRoles.includes(u.role) && (
+                  <td className="px-4 py-3 text-right">
+                    {u.uid !== user.id && u.role !== 'owner' && assignableRoles.includes(u.role) && (isOwner || !['admin', 'writer'].includes(u.role)) && (
                       <select aria-label={`Role for ${u.displayName}`} value={u.role} disabled={busyUid !== null}
                         className="rounded-lg border border-black/20 bg-white px-2 py-1"
                         onChange={(event) => {
                           const next = event.target.value
                           if (window.confirm(`Change ${u.displayName} to ${roleName(next)}?\n\n${roleSummary(next)}`)) void setRole(u.uid, next)
                         }}>
-                        {assignableRoles.map((value) => <option key={value} value={value}>{roleName(value)}</option>)}
+                        {assignableRoles.filter((value) => isOwner || value !== 'writer').map((value) => <option key={value} value={value}>{roleName(value)}</option>)}
                       </select>
                     )}
-                  </td>}
+                  </td>
                 </tr>
               ))}
             </tbody>
