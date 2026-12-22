@@ -65,4 +65,35 @@ revoke all on function arnite_private.schedule_account_erasure(uuid),
 -- direct erasure grant. The unfinished grace path must never coexist with an
 -- immediately callable finalizer.
 revoke execute on function public.arnite_finalize_self_deletion(uuid,uuid,uuid) from service_role;
+
+-- Disposable rehearsal only. No role, route, scheduler or API can invoke this.
+-- Config -> user -> profile is the same lock order as the original transaction.
+create function arnite_private.finalize_due_account_erasure(actor_id uuid)
+returns boolean language plpgsql set search_path = '' as $
+declare
+  profile_role text;
+begin
+  if not exists (
+    select 1 from arnite_private.deleted_account_cooldown_config
+    where singleton and enforcing and self_deletion_enabled for share
+  ) then return false; end if;
+  if not arnite_private.lock_due_account_erasure(actor_id) then return false; end if;
+  select p.role into profile_role from public.arnite_profiles p where p.id=actor_id for update;
+  if not found or profile_role is null or profile_role not in ('commenter','viewer') then return false; end if;
+  if exists (select 1 from arnite_private.account_deletion_holds h where h.user_id=actor_id)
+    or pg_catalog.to_regclass('storage.objects') is null
+    or exists (select 1 from storage.objects o where o.owner=actor_id or o.owner_id=actor_id::text)
+  then return false; end if;
+
+  perform arnite_private.reserve_deleted_account_claims(actor_id);
+  delete from public.arnite_comments c where c.user_id=actor_id;
+  delete from auth.sessions s where s.user_id=actor_id;
+  delete from auth.users u where u.id=actor_id;
+  if not found then raise exception 'Account deletion unavailable' using errcode = '42501'; end if;
+  return true;
+end;
+$;
+revoke all on function arnite_private.finalize_due_account_erasure(uuid)
+  from public, anon, authenticated, service_role, supabase_auth_admin;
+
 commit;
