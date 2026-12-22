@@ -10,7 +10,7 @@ import { validateField } from '../editor/fields'
 
 const button = 'rounded-lg border border-black/20 bg-white px-3 py-2 text-sm font-semibold disabled:opacity-50 aria-pressed:bg-[#e7dac8]'
 
-function PostForm({ post, onSave }) {
+function PostForm({ post, onSave, canPublish }) {
   const [form, setForm] = useState(post)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -32,12 +32,12 @@ function PostForm({ post, onSave }) {
     setSaved(false)
     const title = form.title.trim()
     const summary = form.summary.trim()
-    const coverUrl = safeCover(form.cover_url)
     if (!title || !summary || !editor.getText().trim()) return setError('Add a title, short description and article body.')
-    if (form.cover_url && !coverUrl) return setError('Use an HTTPS URL for the cover image.')
-    const values = {
-      title, summary, published: Boolean(form.published), body_html: cleanArticle(editor.getHTML()),
-      cover_url: coverUrl || null, cover_alt: form.cover_alt?.trim() || '',
+    const values = { title, summary, body_html: cleanArticle(editor.getHTML()) }
+    if (canPublish) {
+      const coverUrl = safeCover(form.cover_url)
+      if (form.cover_url && !coverUrl) return setError('Use an HTTPS URL for the cover image.')
+      Object.assign(values, { published: Boolean(form.published), cover_url: coverUrl || null, cover_alt: form.cover_alt?.trim() || '' })
     }
     saving.current = true
     setBusy(true)
@@ -92,8 +92,10 @@ function PostForm({ post, onSave }) {
       <Field id="title" label="Title" required maxLength={160} {...field('title')} />
       <label className="block text-sm font-semibold" htmlFor="summary">Short description</label>
       <textarea id="summary" required maxLength={500} rows={3} className="w-full rounded-xl border border-black/15 bg-white p-3" {...field('summary')} />
-      <Field id="cover" label="Cover image URL" type="url" maxLength={2048} {...field('cover_url')} />
-      <Field id="cover-alt" label="Cover image description" maxLength={200} {...field('cover_alt')} />
+      {canPublish && <>
+        <Field id="cover" label="Cover image URL" type="url" maxLength={2048} {...field('cover_url')} />
+        <Field id="cover-alt" label="Cover image description" maxLength={200} {...field('cover_alt')} />
+      </>}
       <div className="flex gap-2">
         <button className={button} type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>Compose</button>
         <button className={button} type="button" aria-pressed={preview} onClick={() => setPreview(true)} disabled={!editor}>Article preview</button>
@@ -102,13 +104,13 @@ function PostForm({ post, onSave }) {
         <article aria-label="Unpublished article preview" className="rounded-xl border border-black/15 bg-[#f5f3ef] p-5 sm:p-7">
           <h2 className="text-3xl font-black tracking-tight">{form.title || 'Untitled article'}</h2>
           {form.summary && <p className="mb-8 mt-2 text-sm leading-6 text-[#68645e]">{form.summary}</p>}
-          {safeCover(form.cover_url) && <img src={safeCover(form.cover_url)} referrerPolicy="no-referrer" alt={form.cover_alt} className="mb-5 aspect-video w-full rounded-xl object-cover" />}
+          {canPublish && safeCover(form.cover_url) && <img src={safeCover(form.cover_url)} referrerPolicy="no-referrer" alt={form.cover_alt} className="mb-5 aspect-video w-full rounded-xl object-cover" />}
           <div className="arnite-article" onClickCapture={(event) => {
             if (event.target.closest('a')) event.preventDefault()
           }} dangerouslySetInnerHTML={{ __html: cleanArticle(editor?.getHTML() || '') }} />
         </article>
       )}
-      {!preview && safeCover(form.cover_url) && <img className="max-h-48 rounded-xl object-cover" src={safeCover(form.cover_url)} referrerPolicy="no-referrer" alt={form.cover_alt || ''} />}
+      {canPublish && !preview && safeCover(form.cover_url) && <img className="max-h-48 rounded-xl object-cover" src={safeCover(form.cover_url)} referrerPolicy="no-referrer" alt={form.cover_alt || ''} />}
       <div hidden={preview} className="overflow-hidden rounded-xl border border-black/15 bg-white">
         <div role="toolbar" aria-label="Article formatting" className="flex flex-wrap gap-2 border-b border-black/10 p-2">
           {commands.map(([label, type, run]) => (
@@ -123,10 +125,10 @@ function PostForm({ post, onSave }) {
         </div>
         <EditorContent editor={editor} />
       </div>
-      <label className="flex items-center gap-2 text-sm font-semibold">
+      {canPublish && <label className="flex items-center gap-2 text-sm font-semibold">
         <input type="checkbox" checked={Boolean(form.published)} onChange={(e) => { setSaved(false); setForm({ ...form, published: e.target.checked }) }} />
         Publish on the blog
-      </label>
+      </label>}
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" aria-busy={busy} disabled={busy || !editor}
@@ -139,14 +141,14 @@ function PostForm({ post, onSave }) {
           {saved ? (form.published ? 'Post published.' : 'Draft saved.') : ''}
         </p>
       </div>
-      {form.id && form.published && <Link className="ml-4 underline" href={`/blog/${form.id}`}>View live post</Link>}
+      {canPublish && form.id && form.published && <Link className="ml-4 underline" href={`/blog/${form.id}`}>View live post</Link>}
     </form>
   )
 }
 
 const blank = { title: '', summary: '', body_html: '', cover_url: '', cover_alt: '', published: false }
 
-export default function BlogEditor() {
+export default function BlogEditor({ canPublish }) {
   const [posts, setPosts] = useState(null)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState(null)
@@ -155,38 +157,42 @@ export default function BlogEditor() {
     let active = true
     async function load() {
       try {
-        const data = authResult(await supabase.from('arnite_posts').select(postFields).order('created_at', { ascending: false }).limit(100))
+        const query = supabase.from('arnite_posts').select(postFields)
+        const data = authResult(await (canPublish ? query : query.eq('published', false))
+          .order('created_at', { ascending: false }).limit(100))
         if (active) setPosts(data)
       } catch {
-        if (active) setError('Couldn’t load posts. Refresh to try again.')
+        if (active) setError(canPublish ? 'Couldn’t load posts. Refresh to try again.' : 'Couldn’t load drafts. Refresh to try again.')
       }
     }
     void load()
     return () => { active = false }
-  }, [])
+  }, [canPublish])
   function choose(post) {
     setSelected(post)
     setFormKey((key) => key + 1)
   }
   return (
-    <Shell title="Blog editor" wide>
-      <div className="mb-5 flex gap-4">
-        <Link className="underline" href="/admin">Admin panel</Link>
+    <Shell title={canPublish ? 'Blog editor' : 'My drafts'} wide
+      subtitle={canPublish ? undefined : 'Your drafts are private to you and the editors. An admin or the owner adds cover images and publishes.'}>
+      <div className="mb-5 flex flex-wrap gap-4">
+        {canPublish ? <Link className="underline" href="/admin">Admin panel</Link>
+          : <Link className="underline" href="/account">Your account</Link>}
         <Link className="underline" href="/blog">Public blog</Link>
       </div>
       <Alert>{error}</Alert>
-      {!posts && !error && <p>Loading posts…</p>}
+      {!posts && !error && <p>{canPublish ? 'Loading posts…' : 'Loading drafts…'}</p>}
       {posts && (
         <div className="grid gap-8 md:grid-cols-[14rem_1fr]">
           <aside className="space-y-3">
-            <button className={button} onClick={() => choose(null)}>New post</button>
+            <button className={button} onClick={() => choose(null)}>{canPublish ? 'New post' : 'New draft'}</button>
             {posts.map((post) => (
               <button type="button" key={post.id} onClick={() => choose(post)} className="block text-left underline">
                 {post.title} <span className="text-sm text-black/60">· {post.published ? 'Published' : 'Draft'}</span>
               </button>
             ))}
           </aside>
-          <PostForm key={formKey} post={selected || blank} onSave={(post) => {
+          <PostForm key={formKey} post={selected || blank} canPublish={canPublish} onSave={(post) => {
             setSelected(post)
             setPosts((items) => items.some((item) => item.id === post.id)
               ? items.map((item) => item.id === post.id ? post : item)
