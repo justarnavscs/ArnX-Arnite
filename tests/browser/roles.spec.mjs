@@ -29,7 +29,7 @@ async function login(page, role, rest) {
   await page.goto('/signin')
   await page.getByLabel('Email', { exact: true }).fill(user.email)
   await page.getByLabel('Password', { exact: true }).fill('Test-password-123!')
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByRole('button', { name: 'Log in', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible()
 }
 
@@ -109,7 +109,7 @@ for (const role of ['owner', 'admin']) {
       }
       return route.abort()
     })
-    await page.getByRole('link', { name: 'Open admin panel' }).click()
+    await page.getByRole('link', { name: 'Open admin panel without holding', exact: true }).click()
     await expect(page.getByText('Fixture member')).toBeVisible()
     await page.getByText('What each role can do').click()
     await expect(page.getByText(/Creates and edits own unpublished drafts/)).toBeVisible()
@@ -117,7 +117,7 @@ for (const role of ['owner', 'admin']) {
     const select = page.getByLabel('Role for Fixture member')
     if (role === 'admin') {
       await expect(select).toBeVisible()
-      await expect(select.getByRole('option', { name: 'Writer' })).toHaveCount(0)
+      await expect(select.locator('option[value="writer"]')).toHaveCount(0)
       page.once('dialog', dialog => dialog.accept())
       await select.selectOption('viewer')
       await expect(select).toHaveValue('viewer')
