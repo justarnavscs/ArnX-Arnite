@@ -4,7 +4,7 @@ alter table public.arnite_profiles add constraint arnite_profiles_role_check
   check (role in ('owner', 'admin', 'writer', 'moderator', 'commenter', 'viewer'));
 
 -- Both public setter endpoints already delegate here. Keep their signatures so
--- cached clients work for the owner, and reject role changes from every other role.
+-- cached clients retain legacy controls, but only the owner can change Writer.
 create or replace function arnite_private.set_role(target uuid, new_role text)
 returns void language plpgsql security definer set search_path = '' as $$
 declare
@@ -16,15 +16,18 @@ begin
     raise exception 'Only the site owner can change another account role' using errcode = '42501';
   end if;
   select role into actor_role from public.arnite_profiles where id = actor for share;
-  if actor_role is distinct from 'owner' then
-    raise exception 'Only the site owner can change another account role' using errcode = '42501';
+  if actor_role is null or actor_role not in ('owner','admin') then
+    raise exception 'You cannot assign this role' using errcode = '42501';
   end if;
   if new_role is null or new_role not in ('admin', 'writer', 'moderator', 'commenter', 'viewer') then
     raise exception 'Invalid role' using errcode = '22023';
   end if;
   select role into target_role from public.arnite_profiles where id = target for update;
-  if target_role is null or target_role = 'owner' then
+  if target_role is null or target_role = 'owner' or (actor_role = 'admin' and target_role = 'admin') then
     raise exception 'You cannot change this account' using errcode = '42501';
+  end if;
+  if actor_role <> 'owner' and (target_role = 'writer' or new_role = 'writer') then
+    raise exception 'Only the site owner can change the Writer role' using errcode = '42501';
   end if;
   if target_role is distinct from new_role then
     update public.arnite_profiles set role = new_role where id = target;
