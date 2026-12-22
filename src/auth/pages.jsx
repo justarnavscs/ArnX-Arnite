@@ -3,6 +3,7 @@ import Link from '../components/Link'
 import { authResult, authUrl, exchangeCallback, supabase } from '../lib/supabase'
 import { navigate } from '../lib/route'
 import { useAuth } from './authContext'
+import { roleName, roleSummary } from './roles'
 import { authMessage, isExistingSignup } from './errors'
 import { readLastSignInMethod, rememberSignInMethod, SIGN_IN_METHOD_LABELS } from '../lib/sign-in-history.js'
 import { Alert, Button, Field, Shell } from './ui'
@@ -263,8 +264,6 @@ export function LoadError() {
   )
 }
 
-const ROLE_LABEL = { owner: 'Owner', admin: 'Admin', moderator: 'Moderator', commenter: 'Commenter', viewer: 'Viewer', user: 'Member' }
-
 export function Account() {
   const { user, role, profile, saveName, logout } = useAuth()
   const [name, setName] = useState(profile.displayName)
@@ -302,7 +301,9 @@ export function Account() {
       </form>
       <dl className="space-y-4 rounded-2xl border border-black/10 bg-white/60 p-6 text-sm">
         <div><dt className="text-xs font-bold uppercase tracking-[.15em] text-[#806342]">Email</dt><dd className="mt-1">{user.email}</dd></div>
-        <div><dt className="text-xs font-bold uppercase tracking-[.15em] text-[#806342]">Role</dt><dd className="mt-1">{ROLE_LABEL[role]}</dd></div>
+        <div><dt className="text-xs font-bold uppercase tracking-[.15em] text-[#806342]">Role</dt>
+          <dd className="mt-1">{roleName(role)}<span className="mt-1 block text-[#68645e]">{roleSummary(role)}</span></dd>
+        </div>
       </dl>
       <div className="my-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
         <Link href="/account-activity" className="inline-flex min-h-11 items-center font-semibold underline">Security activity</Link>
@@ -310,6 +311,8 @@ export function Account() {
       </div>
       <div className="mt-6 space-y-4">
         {staff && <AdminHoldButton />}
+        {role === 'writer' && <Link href="/editor" className="block text-sm font-semibold underline">Open my drafts</Link>}
+        {role === 'moderator' && <Link href="/blog" className="block text-sm font-semibold underline">Find comments to moderate</Link>}
         <AddPasskey />
         {isIdleStaffRole(role) && <StaffIdleSettings />}
         {role === 'owner' && <OwnerAuthenticator key={user.id} userId={user.id} />}

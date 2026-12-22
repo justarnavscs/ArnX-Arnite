@@ -6,6 +6,7 @@ import AccountAgreement from './AccountAgreement'
 import AuthProvider from './AuthProvider'
 import VerifyEmail from './VerifyEmail'
 import { useAuth } from './authContext'
+import { canPublishBlog, canWriteBlog } from './roles'
 import { Account, Forgot, LoadError, ResetPassword, SignIn, SignUp } from './pages'
 import { NewsletterPreferences } from '../newsletter/Newsletter'
 import { Shell } from './ui'
@@ -82,8 +83,8 @@ function PrivateWorkspace({ path, user, role, acknowledged }) {
     return <Suspense fallback={<Shell title="Visual site editor">Loading…</Shell>}><SiteEditor key={user.id} /></Suspense>
   }
   if (path === '/editor') {
-    if (!['owner', 'admin'].includes(role)) return <Shell title="Not authorised" subtitle="Only the owner and admins can edit the blog." />
-    return <Suspense fallback={<Shell title="Blog editor">Loading…</Shell>}><BlogEditor /></Suspense>
+    if (!canWriteBlog(role)) return <Shell title="Not authorised" subtitle="Blog drafts are only available to writers, admins and the owner." />
+    return <Suspense fallback={<Shell title="Blog editor">Loading…</Shell>}><BlogEditor key={`${user.id}:${role}`} canPublish={canPublishBlog(role)} /></Suspense>
   }
   return path === '/admin' ? <AdminPanel key={`${user.id}:${role}`} /> : <><PermissionReminder /><Account key={user.id} /></>
 }

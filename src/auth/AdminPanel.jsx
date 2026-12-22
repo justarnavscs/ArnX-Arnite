@@ -4,6 +4,7 @@ import NotificationActivity from '../admin/NotificationActivity'
 import { SecurityActivityList } from './SecurityActivity'
 import { authResult, supabase } from '../lib/supabase'
 import { useAuth } from './authContext'
+import { assignableRoles, roleName, roleSummary } from './roles'
 import { Alert, Shell } from './ui'
 
 async function fetchDirectory() {
@@ -24,10 +25,10 @@ async function fetchDirectory() {
 const PILL = {
   owner: 'bg-[#252421] text-white',
   admin: 'bg-[#e7dac8] text-[#806342]',
+  writer: 'bg-[#e8efe7] text-[#3b593b]',
+  moderator: 'bg-[#e8efef] text-[#3b5353]',
   user: 'bg-black/5 text-[#68645e]',
 }
-const LABEL = { owner: 'Owner', admin: 'Admin', moderator: 'Moderator', commenter: 'Commenter', viewer: 'Viewer' }
-const ASSIGNABLE = ['admin', 'moderator', 'commenter', 'viewer']
 
 export default function AdminPanel() {
   const { user, role } = useAuth()
@@ -39,6 +40,7 @@ export default function AdminPanel() {
   const [search, setSearch] = useState('')
   const [busyUid, setBusyUid] = useState(null)
   const [message, setMessage] = useState('')
+  const [success, setSuccess] = useState('')
 
   useEffect(() => {
     if (!isStaff) return undefined
@@ -62,10 +64,13 @@ export default function AdminPanel() {
   }
 
   async function setRole(uid, newRole) {
+    if (!isStaff || uid === user.id || !assignableRoles.includes(newRole) || (!isOwner && newRole === 'writer')) return
     setBusyUid(uid)
     setMessage('')
+    setSuccess('')
     try {
       authResult(await supabase.rpc('arnite_set_role', { target: uid, new_role: newRole }))
+      setSuccess(`Role updated to ${roleName(newRole)}.`)
       setReload((value) => value + 1)
     } catch (error) {
       setMessage(error?.code === 'PT429' ? 'Too many role changes. Wait a minute and try again.' : 'That role change was rejected. Refresh and check your permissions.')
@@ -77,7 +82,7 @@ export default function AdminPanel() {
   const adminCount = data.users.filter((item) => item.role === 'admin').length
 
   return (
-    <Shell wide title="Admin panel" subtitle={`Signed in as ${LABEL[role].toLowerCase()} · ${user.email}`}>
+    <Shell wide title="Admin panel" subtitle={`Signed in as ${roleName(role).toLowerCase()} · ${user.email}`}>
       <div className="mb-6 flex flex-wrap items-center gap-3 text-sm">
         <Link href="/account" className="font-semibold text-[#806342] underline">Your account</Link>
         {isOwner && <Link href="/site-editor" className="font-semibold text-[#806342] underline">Visual site editor</Link>}
@@ -88,7 +93,7 @@ export default function AdminPanel() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        {[['Recent profiles', data.users.length], ['Recent admins', adminCount], ['Your role', LABEL[role]]].map(([label, value]) => (
+        {[['Recent profiles', data.users.length], ['Recent admins', adminCount], ['Your role', roleName(role)]].map(([label, value]) => (
           <div key={label} className="rounded-2xl border border-black/10 bg-white/60 p-5">
             <p className="text-xs font-bold uppercase tracking-[.15em] text-[#806342]">{label}</p>
             <p className="mt-2 text-2xl font-black">{value}</p>
@@ -115,8 +120,18 @@ export default function AdminPanel() {
       )}
 
       <h2 className="mt-12 text-xl font-black">Users</h2>
+      <p className="mt-2 text-sm text-[#68645e]">Only the owner can grant or revoke Writer. The owner account is locked.</p>
+      <details className="mt-4 max-w-2xl rounded-2xl border border-black/10 bg-white/60 p-4 text-sm">
+        <summary className="cursor-pointer font-semibold">What each role can do</summary>
+        <dl className="mt-3 space-y-2">
+          {['owner', ...assignableRoles].map((value) => <div key={value}>
+            <dt className="font-bold">{roleName(value)}</dt><dd className="text-[#68645e]">{roleSummary(value)}</dd>
+          </div>)}
+        </dl>
+      </details>
       <div className="mt-4 space-y-4">
         <Alert>{message}</Alert>
+        {success && <Alert kind="info">{success}</Alert>}
         {data.status === 'error' && <Alert>Couldn’t load users. Refresh to try again.</Alert>}
         <input
           type="search"
@@ -139,16 +154,16 @@ export default function AdminPanel() {
                   <td className="px-4 py-3 font-semibold">{u.displayName}</td>
                   <td className="px-4 py-3 text-[#68645e]">{u.email}</td>
                   <td className="px-4 py-3 text-[#68645e]">{new Date(u.createdAt).toLocaleDateString('en-IN')}</td>
-                  <td className="px-4 py-3"><span className={`rounded-full px-3 py-1 text-xs font-bold ${PILL[u.role] ?? PILL.user}`}>{LABEL[u.role]}</span></td>
+                  <td className="px-4 py-3"><span className={`rounded-full px-3 py-1 text-xs font-bold ${Object.hasOwn(PILL, u.role) ? PILL[u.role] : PILL.user}`}>{roleName(u.role)}</span></td>
                   <td className="px-4 py-3 text-right">
-                    {u.uid !== user.id && u.role !== 'owner' && (isOwner || u.role !== 'admin') && (
+                    {u.uid !== user.id && u.role !== 'owner' && assignableRoles.includes(u.role) && (isOwner || !['admin', 'writer'].includes(u.role)) && (
                       <select aria-label={`Role for ${u.displayName}`} value={u.role} disabled={busyUid !== null}
                         className="rounded-lg border border-black/20 bg-white px-2 py-1"
                         onChange={(event) => {
                           const next = event.target.value
-                          if (window.confirm(`Change ${u.displayName} to ${LABEL[next]}?`)) void setRole(u.uid, next)
+                          if (window.confirm(`Change ${u.displayName} to ${roleName(next)}?\n\n${roleSummary(next)}`)) void setRole(u.uid, next)
                         }}>
-                        {ASSIGNABLE.map((value) => <option key={value} value={value}>{LABEL[value]}</option>)}
+                        {assignableRoles.filter((value) => isOwner || value !== 'writer').map((value) => <option key={value} value={value}>{roleName(value)}</option>)}
                       </select>
                     )}
                   </td>
