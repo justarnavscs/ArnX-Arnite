@@ -5,9 +5,10 @@ import Link from '../components/Link'
 import { authResult, supabase } from '../lib/supabase'
 import { coverOrigin, crawlableCoverPath } from '../lib/published-media.mjs'
 import { useAuth } from '../auth/authContext'
+import { canModerateComments, canWriteBlog } from '../auth/roles'
 import { NewsletterSignup } from '../newsletter/Newsletter'
 import { Alert, Shell } from '../auth/ui'
-import { cleanArticle, commentFields, contributors, editors, moderators, postFields, safeCover } from './content'
+import { cleanArticle, commentFields, contributors, postFields, safeCover } from './content'
 
 const input = 'w-full rounded-xl border border-black/15 bg-white p-3'
 const action = 'rounded-lg border border-black/15 px-4 py-2 text-sm font-semibold disabled:opacity-50'
@@ -116,7 +117,8 @@ export default function Blog({ id }) {
     }) : posts
     return (
     <Shell title="Blog" wide>
-      {acknowledged && editors.includes(role) && <Link className="mb-5 inline-block font-semibold underline" href="/editor">Open blog editor</Link>}
+      {acknowledged && canWriteBlog(role) && <Link className="mb-5 inline-block font-semibold underline" href="/editor">{role === 'writer' ? 'Open my drafts' : 'Open blog editor'}</Link>}
+      {acknowledged && role === 'moderator' && <p className="mb-5 text-sm text-[#68645e]">Open a published article to review comments and remove any that break the rules.</p>}
       {acknowledged && role === 'owner' && <Link className="mb-5 ml-4 inline-block font-semibold underline" href="/newsletter-admin">Email campaigns</Link>}
       <NewsletterSignup />
       {!posts.length && <p>No posts have been published yet.</p>}
@@ -181,9 +183,9 @@ export default function Blog({ id }) {
           <article key={comment.id} className="rounded-xl bg-white p-4">
             <p className="font-semibold">{comment.author_name}</p>
             <p className="mt-1 whitespace-pre-wrap break-words">{comment.body}</p>
-            {acknowledged && moderators.includes(role) && (
+            {acknowledged && canModerateComments(role) && (
               <button className="mt-2 text-sm underline" disabled={Boolean(busy)} onClick={() => {
-                if (window.confirm('Remove this comment?')) void change('remove', supabase.from('arnite_comments').delete().eq('id', comment.id))
+                if (window.confirm('Remove this comment?')) void change('remove', supabase.from('arnite_comments').delete().eq('post_id', id).eq('id', comment.id))
               }}>Remove comment</button>
             )}
           </article>
