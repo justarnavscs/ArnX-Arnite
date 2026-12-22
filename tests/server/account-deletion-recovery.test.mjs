@@ -83,7 +83,7 @@ test('real private grace and final erasure preserve recovered data and record co
   await db.query('delete from storage.objects where owner=$1',[fixture])
   await db.exec('create table synthetic_fk_hold (id uuid references auth.users(id) on delete restrict)')
   await db.query('insert into synthetic_fk_hold values ($1)',[fixture])
-  await assert.rejects(call('finalize_due_account_erasure'), { code: '23503' })
+  await assert.rejects(call('finalize_due_account_erasure'), error => ['23001', '23503'].includes(error.code) && error.constraint === 'synthetic_fk_hold_id_fkey')
   assert.equal(await claims(), 0, 'failed finalization rolls back the signup hold')
   assert.equal(await val("select body as value from public.arnite_comments where user_id=$1",[fixture]),'First')
   await db.query('delete from synthetic_fk_hold where id=$1',[fixture])
