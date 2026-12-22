@@ -69,7 +69,7 @@ revoke execute on function public.arnite_finalize_self_deletion(uuid,uuid,uuid) 
 -- Disposable rehearsal only. No role, route, scheduler or API can invoke this.
 -- Config -> user -> profile is the same lock order as the original transaction.
 create function arnite_private.finalize_due_account_erasure(actor_id uuid)
-returns boolean language plpgsql set search_path = '' as $
+returns boolean language plpgsql set search_path = '' as $arnite$
 declare
   profile_role text;
 begin
@@ -92,7 +92,7 @@ begin
   if not found then raise exception 'Account deletion unavailable' using errcode = '42501'; end if;
   return true;
 end;
-$;
+$arnite$;
 revoke all on function arnite_private.finalize_due_account_erasure(uuid)
   from public, anon, authenticated, service_role, supabase_auth_admin;
 
