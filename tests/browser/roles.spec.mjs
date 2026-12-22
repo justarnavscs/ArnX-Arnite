@@ -101,8 +101,8 @@ for (const role of ['owner', 'admin']) {
         { id: memberId, email: 'member@example.test', role: assigned, display_name: 'Fixture member', created_at: post.created_at },
       ] })
       if (url.pathname.endsWith('/rpc/arnite_set_role')) {
-        expect(role).toBe('owner')
         const change = route.request().postDataJSON()
+        if (change.new_role === 'writer') expect(role).toBe('owner')
         changes.push(change)
         assigned = change.new_role
         return route.fulfill({ json: null })
@@ -116,8 +116,12 @@ for (const role of ['owner', 'admin']) {
     await expect(page.getByLabel('Role for Fixture staff')).toHaveCount(0)
     const select = page.getByLabel('Role for Fixture member')
     if (role === 'admin') {
-      await expect(select).toHaveCount(0)
-      await expect(page.getByText('Only the site owner can change roles.')).toBeVisible()
+      await expect(select).toBeVisible()
+      await expect(select.getByRole('option', { name: 'Writer' })).toHaveCount(0)
+      page.once('dialog', dialog => dialog.accept())
+      await select.selectOption('viewer')
+      await expect(select).toHaveValue('viewer')
+      expect(changes).toEqual([{ target: memberId, new_role: 'viewer' }])
       return
     }
     page.once('dialog', dialog => dialog.dismiss())
