@@ -26,7 +26,7 @@ export default function AccountCardPreview({ name, draft }) {
     card.style.setProperty('--card-shine', ((x-.5)*24).toFixed(1)+'%')
   }
   return (
-    <section aria-label="Display name preview" className="account-preview-frame">
+    <section aria-label="Live profile card" className="account-preview-frame">
       <div className="account-preview-card" onPointerMove={follow} onPointerLeave={reset}
         onPointerDown={e=>e.currentTarget.setAttribute('data-card-held','')}
         onPointerUp={reset} onPointerCancel={reset}>
@@ -42,7 +42,7 @@ export default function AccountCardPreview({ name, draft }) {
           </div>
         </div>
         <footer className="account-preview-footer">
-          <span className="account-preview-state" role="status">{draft ? 'Unsaved changes' : 'Saved profile'}</span>
+          <span className="account-preview-state" aria-live="polite" aria-atomic="true">{draft ? 'Unsaved changes' : 'Saved profile'}</span>
           <span aria-hidden="true">THE STUDIO ARNX</span>
         </footer>
       </div>
