@@ -35,3 +35,6 @@ jobs:
         env:
           ARNITE_TEST_ADMIN_MFA_ONLY: 'true'
       - run: npx playwright test --config playwright.captcha.config.mjs
+      - run: npx playwright test tests/browser/managing-director.spec.mjs --grep 'MD disabled build'
+        env:
+          ARNITE_TEST_MD_OFF: 'true'

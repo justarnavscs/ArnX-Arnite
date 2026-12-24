@@ -6,7 +6,7 @@ import NotificationActivity from '../admin/NotificationActivity'
 import { SecurityActivityList } from './SecurityActivity'
 import { authResult, supabase } from '../lib/supabase'
 import { useAuth } from './authContext'
-import { assignableRoles, roleName, roleSummary, coownerFeatureEnabled, isCoowner } from './roles'
+import { assignableRoles, roleName, roleSummary, coownerFeatureEnabled, isCoowner, managingDirectorFeatureEnabled } from './roles'
 import { Alert, Shell } from './ui'
 
 const PAGE_SIZE = 25
@@ -249,6 +249,19 @@ export default function AdminPanel() {
     } finally { setBusyUid(null) }
   }
 
+  async function changeManagingDirector(target, promote) {
+    if (!managingDirectorFeatureEnabled || !isOwner || target.uid === user.id || target.role !== (promote ? 'admin' : 'managing_director')) return
+    if (!window.confirm((promote ? 'Assign Managing Director to ' : 'Revoke Managing Director from ') + target.displayName + '? The original Owner remains protected.')) return
+    setBusyUid(target.uid); setMessage(''); setSuccess('')
+    try {
+      authResult(await supabase.rpc('arnite_set_managing_director', { target:target.uid, expected_role:target.role, promote }))
+      setSuccess(promote ? 'Managing Director assigned.' : 'Managing Director revoked; Admin retained.')
+      refreshDirectory()
+    } catch(error) {
+      setMessage(error?.code === 'PT428' ? 'Verify a fresh owner authenticator, then review and confirm again.' : 'Managing Director change rejected. Check the account eligibility and refresh.')
+    } finally { setBusyUid(null) }
+  }
+
   async function setRole(uid, newRole) {
     if (!isStaff || uid === user.id || !assignableRoles.includes(newRole) || (!isOwner && !delegated && newRole === 'writer')) return
     setBusyUid(uid)
@@ -303,7 +316,7 @@ export default function AdminPanel() {
       <details className="mt-4 max-w-2xl rounded-2xl border border-black/10 bg-white/60 p-4 text-sm">
         <summary className="cursor-pointer font-semibold">What each role can do</summary>
         <dl className="mt-3 space-y-2">
-          {['owner', ...(coownerFeatureEnabled ? ['co_owner'] : []), ...assignableRoles].map((value) => <div key={value}>
+          {['owner', ...(coownerFeatureEnabled ? ['co_owner'] : []), ...(managingDirectorFeatureEnabled ? ['managing_director'] : []), ...assignableRoles].map((value) => <div key={value}>
             <dt className="font-bold">{roleName(value)}</dt><dd className="text-[#68645e]">{roleSummary(value)}</dd>
           </div>)}
         </dl>
@@ -316,7 +329,7 @@ export default function AdminPanel() {
           <label className="text-sm font-semibold">Filter by role
             <select aria-label="Filter by role" value={roleFilter} onChange={e => { setRoleFilter(e.target.value); setPage(0) }} className="mt-1 block min-h-11 w-full rounded-xl border border-black/15 bg-white px-3">
               <option value="all">All users</option>
-              {['owner', ...assignableRoles].map(value => <option key={value} value={value}>{roleName(value)}</option>)}
+              {['owner', ...(coownerFeatureEnabled ? ['co_owner'] : []), ...(managingDirectorFeatureEnabled ? ['managing_director'] : []), ...assignableRoles].map(value => <option key={value} value={value}>{roleName(value)}</option>)}
             </select>
           </label>
           <label className="text-sm font-semibold">Sort users
@@ -355,6 +368,7 @@ export default function AdminPanel() {
                   <td className="px-3 py-3"><span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${Object.hasOwn(PILL, u.role) ? PILL[u.role] : PILL.user}`}>{roleName(u.role)}</span></td>
                   <td className="px-3 py-3 text-right">
                     {coownerFeatureEnabled && isOwner && u.uid !== user.id && ['admin','co_owner'].includes(u.role) && <button type="button" className="mb-2 block rounded-xl border px-3 py-2 text-sm" disabled={busyUid!==null} onClick={() => void changeCoowner(u,u.role==='admin')}>{u.role==='admin'?'Assign Co-owner':'Revoke Co-owner'}</button>}
+                    {managingDirectorFeatureEnabled && isOwner && u.uid !== user.id && ['admin','managing_director'].includes(u.role) && <button type="button" className="mb-2 block rounded-xl border px-3 py-2 text-sm" disabled={busyUid!==null} onClick={() => void changeManagingDirector(u,u.role==='admin')}>{u.role==='admin'?'Assign Managing Director':'Revoke Managing Director'}</button>}
                     {u.uid !== user.id && u.role !== 'owner' && assignableRoles.includes(u.role) && (isOwner || delegated || !['admin', 'writer'].includes(u.role)) && (
                       <select aria-label={`Role for ${u.displayName}`} value={u.role} disabled={busyUid !== null}
                         className="min-h-11 w-full rounded-lg border border-black/20 bg-white px-2 text-sm"
