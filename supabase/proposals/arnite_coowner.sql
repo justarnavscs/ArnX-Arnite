@@ -1,7 +1,5 @@
 -- Private proposal, not a production migration. Existing owner singleton unchanged.
-alter table public.arnite_profiles drop constraint arnite_profiles_role_check;
-alter table public.arnite_profiles add constraint arnite_profiles_role_check
-  check(role in ('owner','co_owner','admin','writer','moderator','commenter','viewer'));
+-- Phase 1: additive, disabled metadata and helpers only.
 create table arnite_private.coowner_config(singleton boolean primary key default true check(singleton),
   creator uuid not null, enabled boolean not null default false);
 insert into arnite_private.coowner_config(singleton,creator)
@@ -30,6 +28,7 @@ declare claims jsonb:=auth.jwt(); sid text:=claims->>'session_id'; proof bigint;
 begin
   if actor is null or actor is distinct from auth.uid() or claims->>'sub' is distinct from actor::text
       or claims->>'role' is distinct from 'authenticated' or claims->>'aal' is distinct from 'aal2'
+      or claims->>'is_anonymous' is distinct from 'false' or claims->>'client_id' is not null
       or sid is null or sid !~* '^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$' then return false; end if;
   if fresh then
     select max(case when jsonb_typeof(e.value->'timestamp')='number'
@@ -39,8 +38,10 @@ begin
     if proof is null or proof<now_seconds-300 or proof>now_seconds+10 then return false; end if;
   end if;
   return exists(select 1 from auth.sessions s join auth.mfa_factors f on f.id=s.factor_id and f.user_id=s.user_id
-    join auth.users u on u.id=s.user_id where s.id=sid::uuid and s.user_id=actor and s.aal::text='aal2'
-    and (s.not_after is null or s.not_after>statement_timestamp()) and f.status::text='verified' and f.factor_type::text='totp'
+    join auth.users u on u.id=s.user_id join public.arnite_profiles p on p.id=u.id and p.email=u.email
+    where s.id=sid::uuid and s.user_id=actor and s.aal::text='aal2'
+    and s.oauth_client_id is null and (s.not_after is null or s.not_after>statement_timestamp()) and f.status::text='verified' and f.factor_type::text='totp'
+    and u.deleted_at is null and u.is_anonymous is false
     and u.email_confirmed_at is not null and (u.banned_until is null or u.banned_until<=statement_timestamp()));
 end $$;
 revoke all on function arnite_private.coowner_live_proof(uuid,boolean) from public,anon,authenticated,service_role;
@@ -60,6 +61,11 @@ create function arnite_private.coowner_access() returns boolean language sql sta
 $$;
 revoke all on function arnite_private.coowner_access() from public,anon,authenticated,service_role;
 grant execute on function arnite_private.coowner_access() to authenticated;
+
+-- Phase 2: role constraint, transition trigger, targeted assignment RPC and explicit policies.
+alter table public.arnite_profiles drop constraint arnite_profiles_role_check;
+alter table public.arnite_profiles add constraint arnite_profiles_role_check
+  check(role in ('owner','co_owner','admin','writer','moderator','commenter','viewer'));
 
 -- Protect every Co-owner transition, including legacy/direct writers. No
 -- deletion while privileged; original Owner must explicitly revoke first.
@@ -83,8 +89,9 @@ begin
  if new.role='co_owner' then
    if not coalesce(enabled,false) or old.role<>'admin' or not exists(
      select 1 from auth.users u join auth.mfa_factors f on f.user_id=u.id where u.id=old.id
+     and u.deleted_at is null and u.is_anonymous is false and u.email=old.email and u.email=new.email
      and u.email_confirmed_at is not null and (u.banned_until is null or u.banned_until<=statement_timestamp())
-     and f.status::text='verified' and f.factor_type::text='totp') then
+     and f.status::text='verified' and f.factor_type::text='totp' for share of u,f) then
      raise insufficient_privilege using message='Only verified non-banned Admin with authenticator is eligible'; end if;
  elsif old.role='co_owner' and new.role<>'admin' then raise insufficient_privilege; end if;
  insert into arnite_private.coowner_role_audit(actor,target,old_role,new_role) values(actor,old.id,old.role,new.role);
@@ -122,6 +129,7 @@ create policy arnite_coowner_blog_update on public.arnite_posts for update to au
 create policy arnite_coowner_comment_moderation on public.arnite_comments for delete to authenticated using ((select arnite_private.coowner_access()));
 create policy arnite_coowner_site_draft_read on public.arnite_site_versions for select to authenticated using (stage='draft' and (select arnite_private.coowner_access()));
 create policy arnite_coowner_site_draft_edit on public.arnite_site_versions for update to authenticated using (stage='draft' and (select arnite_private.coowner_access())) with check (stage='draft' and (select arnite_private.coowner_access()));
+-- Phase 3: independently review the existing setter replacement; no rollout if denied.
 create or replace function arnite_private.set_role(target uuid, new_role text)
 returns void language plpgsql security definer set search_path = '' as $$
 declare

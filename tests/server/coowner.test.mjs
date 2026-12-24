@@ -8,8 +8,8 @@ test('Co-owner proposal protects pinned owner, fresh assignment, restricted dele
  const db=new PGlite();t.after(()=>db.close())
  await db.exec(`
  create role anon;create role authenticated;create role service_role;create schema auth;
- create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb,banned_until timestamptz);
- create table auth.sessions(id uuid primary key,user_id uuid,aal text,not_after timestamptz,factor_id uuid);
+ create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb,banned_until timestamptz,deleted_at timestamptz,is_anonymous boolean not null default false);
+ create table auth.sessions(id uuid primary key,user_id uuid,aal text,not_after timestamptz,factor_id uuid,oauth_client_id uuid);
  create table auth.mfa_factors(id uuid primary key,user_id uuid,status text,factor_type text);
  create function auth.uid() returns uuid language sql stable as 'select nullif(current_setting(''fixture.actor'',true),'''')::uuid';
  create function auth.jwt() returns jsonb language sql stable as 'select coalesce(nullif(current_setting(''fixture.claims'',true),''''),''{}'')::jsonb';
@@ -27,7 +27,7 @@ test('Co-owner proposal protects pinned owner, fresh assignment, restricted dele
  for(const [u,s,f] of [[OWNER,OS,OF],[ADMIN,CS,CF]]){await q("insert into auth.mfa_factors values($1,$2,'verified','totp')",[f,u]);await q("insert into auth.sessions values($1,$2,'aal2',now()+interval '1 hour',$3)",[s,u,f])}
  await db.exec('update arnite_private.account_policy_config set enforce_account_access=true')
  await db.exec(await readFile('supabase/proposals/arnite_coowner.sql','utf8'))
- const subject=async(actor=OWNER,sid=OS,extra={})=>{await db.exec('reset role');await q("select set_config('fixture.actor',$1,false),set_config('fixture.claims',$2,false)",[actor,JSON.stringify({sub:actor,role:'authenticated',aal:'aal2',session_id:sid,amr:[{method:'totp',timestamp:Math.floor(Date.now()/1000)}],...extra})]);await db.exec('set role authenticated')}
+ const subject=async(actor=OWNER,sid=OS,extra={})=>{await db.exec('reset role');await q("select set_config('fixture.actor',$1,false),set_config('fixture.claims',$2,false)",[actor,JSON.stringify({sub:actor,role:'authenticated',is_anonymous:false,aal:'aal2',session_id:sid,amr:[{method:'totp',timestamp:Math.floor(Date.now()/1000)}],...extra})]);await db.exec('set role authenticated')}
  const grant=(target=ADMIN,promote=true)=>q('select public.arnite_set_coowner($1,$2,$3)',[target,promote?'admin':'co_owner',promote])
  const role=(target,next)=>q('select public.arnite_set_role($1,$2)',[target,next])
  await subject();await assert.rejects(grant(),e=>e.code==='42501')
@@ -35,6 +35,29 @@ test('Co-owner proposal protects pinned owner, fresh assignment, restricted dele
  await subject(OWNER,OS,{aal:'aal1'});await assert.rejects(grant(),e=>e.code==='PT428')
  await subject(ADMIN,CS);await assert.rejects(grant(OTHER),e=>e.code==='42501')
  await subject();await assert.rejects(grant(OTHER),e=>e.code==='42501')
+ for (const extra of [{is_anonymous:true},{is_anonymous:null},{client_id:id(20)},{role:'service_role'},{sub:ADMIN},{session_id:CS}]) {
+   await subject(OWNER,OS,extra);await assert.rejects(grant(),e=>e.code==='PT428')
+ }
+ for (const [column,bad,restore] of [
+   ['oauth_client_id',id(20),null],
+ ]) {
+   await db.exec('reset role');await q('update auth.sessions set '+column+'=$1 where id=$2',[bad,OS]);
+   await subject();await assert.rejects(grant(),e=>e.code==='PT428')
+   await db.exec('reset role');await q('update auth.sessions set '+column+'=$1 where id=$2',[restore,OS])
+ }
+ for (const [column,bad,restore] of [
+   ['is_anonymous',true,false],['deleted_at',new Date().toISOString(),null],['email','different@test.invalid',ADMIN+'@test.invalid']
+ ]) {
+   await db.exec('reset role');await q('update auth.users set '+column+'=$1 where id=$2',[bad,ADMIN]);
+   // Some schema versions sync Auth email to profile; explicitly mismatch the two.
+   if(column==='email') await q('update public.arnite_profiles set email=$1 where id=$2',[ADMIN+'@test.invalid',ADMIN])
+   await subject();await assert.rejects(grant(),e=>e.code==='42501')
+   await db.exec('reset role');await q('update auth.users set '+column+'=$1 where id=$2',[restore,ADMIN])
+ }
+ await db.exec('reset role');await q('update auth.users set deleted_at=now() where id=$1',[OWNER])
+ await subject();await assert.rejects(grant(),e=>e.code==='PT428')
+ await db.exec('reset role');await q('update auth.users set deleted_at=null where id=$1',[OWNER])
+ await subject();
  await grant();await assert.rejects(role(ADMIN,'viewer'),e=>e.code==='42501')
  await assert.rejects(q('select public.arnite_set_admin($1,false)',[ADMIN]),e=>e.code==='42501')
  // Even privileged account deletion or cascading auth.users deletion must
@@ -58,7 +81,10 @@ test('Co-owner proposal protects pinned owner, fresh assignment, restricted dele
  await assert.rejects(q('select public.arnite_owner_notification_activity()'),e=>e.code==='42501')
  await assert.rejects(q('select * from arnite_private.coowner_role_audit'),e=>e.code==='42501')
  await db.exec('reset role');await assert.rejects(q('delete from arnite_private.coowner_role_audit'),e=>e.code==='42501')
- await db.exec('update arnite_private.coowner_config set enabled=false')
+ // Ordinary Admin and Owner behavior still matches the existing setter.
+ await subject(OTHER,CS);await assert.rejects(role(TARGET,'viewer'),e=>e.code==='42501') // Admin cannot change Writer.
+ await subject();await role(TARGET,'viewer');await role(TARGET,'writer')
+ await db.exec('reset role');await db.exec('update arnite_private.coowner_config set enabled=false')
  await subject(ADMIN,CS);await assert.rejects(role(TARGET,'viewer'),e=>e.code==='42501')
  await subject();await grant(ADMIN,false)
  await db.exec('reset role')
