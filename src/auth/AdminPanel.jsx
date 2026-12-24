@@ -272,7 +272,7 @@ export default function AdminPanel() {
       )}
 
       <h2 className="mt-12 text-xl font-black">Users</h2>
-      {activeControls && <p className="mt-2 rounded-xl border border-amber-700/20 bg-amber-50 p-3 text-sm">Account controls are limited to three synthetic test accounts. Other users are not affected.</p>
+      {activeControls && <p className="mt-2 rounded-xl border border-amber-700/20 bg-amber-50 p-3 text-sm">Account controls are limited to three synthetic test accounts. Other users are not affected.</p>}
       <p className="mt-2 text-sm text-[#68645e]">Only the owner can grant or revoke Writer. The owner account is locked.</p>
       <details className="mt-4 max-w-2xl rounded-2xl border border-black/10 bg-white/60 p-4 text-sm">
         <summary className="cursor-pointer font-semibold">What each role can do</summary>
