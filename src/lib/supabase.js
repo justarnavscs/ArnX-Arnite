@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { isAndroidApp } from './android.js'
 import { finishSignInCallback, takePendingProvider } from './sign-in-history.js'
 
 const url = import.meta.env.VITE_SUPABASE_URL
@@ -8,7 +9,8 @@ export const passkeysEnabled = import.meta.env.VITE_SUPABASE_PASSKEYS === 'true'
   typeof window !== 'undefined' && window.isSecureContext && Boolean(window.PublicKeyCredential)
 
 export const supabase = url && key ? createClient(url, key, {
-  auth: { flowType: 'pkce', detectSessionInUrl: false, experimental: { passkey: passkeysEnabled } },
+  auth: { flowType: 'pkce', detectSessionInUrl: false, experimental: { passkey: passkeysEnabled },
+    ...(isAndroidApp ? { persistSession: false, autoRefreshToken: false } : {}) },
 }) : null
 
 export async function getAuthSettings(signal) {
