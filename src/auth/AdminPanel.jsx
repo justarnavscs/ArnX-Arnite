@@ -235,7 +235,7 @@ export default function AdminPanel() {
       setSuccess(`Role updated to ${roleName(newRole)}.`)
       refreshDirectory()
     } catch (error) {
-      setMessage(error?.code === 'PT429' ? 'Too many role changes. Wait a minute and try again.' : 'That role change was rejected. Refresh and check your permissions.')
+      setMessage(error?.code === 'PT429' ? 'Too many role changes. Wait a minute and try again.' : error?.code === 'PT428' ? 'Verify a fresh code in Your account → Manage authenticator app, then return and review this role change again. No role was changed.' : 'That role change was rejected. Refresh and check your permissions.')
     } finally {
       setBusyUid(null)
     }
