@@ -70,7 +70,7 @@ test('Android-sized touch hold brightens feedback without opening until release;
     await expect(page).toHaveURL(/\/books\.html$/)
     await expect(page.locator('.phone-nav')).toHaveCount(0)
     await expect(page.getByRole('heading', {name:'Books by Arnav Agarwal'})).toBeInViewport()
-    await expect(page.locator('.book-card')).toHaveCount(10)
+    await expect(page.locator('.book-card')).toHaveCount(11)
   } finally { await context.close() }
 })
 

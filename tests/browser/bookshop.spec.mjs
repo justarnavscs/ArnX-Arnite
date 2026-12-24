@@ -7,8 +7,8 @@ const coverInfo=JSON.parse(await readFile(new URL('../../docs/rollouts/arnite-bo
 const paths=coverInfo.covers
 
 test('all short links rewrite internally to exact canonical books; no duplicate sitemap entries',()=>{
-  expect(paths).toHaveLength(10)
-  expect(paths.map(x=>x.shortPath)).toEqual(Array.from({length:10},(_,i)=>'/b/'+(101+i)))
+  expect(paths).toHaveLength(11)
+  expect(paths.map(x=>x.shortPath)).toEqual(Array.from({length:11},(_,i)=>'/b/'+(101+i)))
   const xml=sitemapDocument([])
   for (const item of paths) {
     const destination=new URL(item.canonical).pathname
@@ -72,7 +72,7 @@ test('desktop shelf displays real covers in two columns with accessible direct P
   await page.setViewportSize({width:1280,height:900})
   await page.goto('/books.html')
   const cards=page.locator('.book-card')
-  await expect(cards).toHaveCount(10)
+  await expect(cards).toHaveCount(11)
   const a=await cards.nth(0).boundingBox(),b=await cards.nth(1).boundingBox()
   expect(b.x).toBeGreaterThan(a.x)
   expect(Math.abs(b.y-a.y)).toBeLessThan(2)
@@ -80,7 +80,7 @@ test('desktop shelf displays real covers in two columns with accessible direct P
     const cover=card.locator('img')
     await cover.scrollIntoViewIfNeeded()
     await expect.poll(()=>cover.evaluate(e=>e.naturalWidth)).toBe(420)
-    await expect(card.getByRole('link',{name:/Google Play Books/})).toHaveAttribute('href',/^https:\/\/play\.google\.com\/store\/books\/details\//)
+    await expect(card.getByRole('link',{name:/Google Play Books|Listen on Google Play/})).toHaveAttribute('href',/^https:\/\/play\.google\.com\/store\/(?:books|audiobooks)\/details\//)
   }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
   await page.goto('/books.html')

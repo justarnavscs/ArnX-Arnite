@@ -111,6 +111,20 @@
       "sha256": "98641d2ea0f664451d97430646d3f21e9723a60bc82e6d45fd43b3998d95fa4b",
       "width": 420,
       "height": 672
+    },
+    {
+      "shortPath": "/b/111",
+      "canonical": "https://www.arnite.me/books/the-only-protocol-audiobook.html",
+      "providerVolume": "AQAAAEBaXgceTM",
+      "title": "The Only Protocol (Audiobook)",
+      "source": "https://play-lh.googleusercontent.com/8RHmICnQi73OS2Q5ZPt5DZgXxP8wjVZOimuArTMQm2DFGU5hoxiKUiEXrM9diWHXN1Bdk771KcdP=w640",
+      "bytes": 31216,
+      "sha256": "95ecffea49acbc53d87d1059df4ec0d90eef6a163c696d93d428b3b0a804b2a7",
+      "width": 420,
+      "height": 420,
+      "edition": "audiobook",
+      "duration": "PT1H15M",
+      "narration": "AI-narrated by Madison (from Google)"
     }
   ]
 }
