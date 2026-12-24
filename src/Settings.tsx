@@ -100,7 +100,7 @@ export default function Settings({ install }: { install:boolean }) {
           <input type="checkbox" role="switch" checked={prefs[key]} aria-label={label}
             onChange={event => change({ ...prefs, [key]:event.target.checked })}/>
         </label>)}
-        <button onClick={() => change({...defaults, ads:prefs.ads, haptics:prefs.haptics})} className="reset"><RotateCcw size={16}/> Reset appearance</button>
+        <button onClick={() => change({...defaults, ads:prefs.ads, haptics:prefs.haptics, analytics:prefs.analytics})} className="reset"><RotateCcw size={16}/> Reset appearance</button>
         <p role="status">{notice}</p>
       </section>
       <section><h2>Touch feedback</h2>
@@ -111,6 +111,11 @@ export default function Settings({ install }: { install:boolean }) {
         </label> : <p>This browser doesn’t offer touch vibration. Visual feedback is still available.</p>}
       </section>
       <section><h2>Account &amp; privacy</h2>
+        <label className="setting-row">
+          <span>Share anonymous traffic analytics<small>Off by default. Allow only public reading page views when analytics is available; no sign-in pages or account details. <a className="underline" href="/privacy">Privacy details</a></small></span>
+          <input type="checkbox" role="switch" aria-label="Share anonymous traffic analytics" checked={prefs.analytics}
+            onChange={event => change({ ...prefs, analytics:event.target.checked })}/>
+        </label>
         <label className="setting-row">
           <span>Allow Google ads<small>Off by default. Google may receive browser data and use cookies on future homepage visits. <a className="underline" href="/privacy">Privacy details</a></small></span>
           <input type="checkbox" role="switch" aria-label="Allow Google ads" checked={prefs.ads}
