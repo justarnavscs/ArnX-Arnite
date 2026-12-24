@@ -61,7 +61,9 @@ export function useAuthCaptcha(needed = true) {
       widget = api.render(container.current, {
         sitekey,
         theme: 'auto',
-        size: 'flexible',
+        // Cloudflare's flexible widget has a 300px minimum. Use compact in the
+        // 320px layout, where the app's horizontal padding leaves less room.
+        size: container.current.clientWidth < 300 ? 'compact' : 'flexible',
         'response-field': false,
         'refresh-expired': 'never',
         retry: 'never',

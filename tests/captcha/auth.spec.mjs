@@ -109,3 +109,14 @@ test('unavailable provider script fails closed, retry does not submit protected 
   await expect(page.getByRole('button',{name:'Sign in with GitHub'})).toBeEnabled()
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
 })
+
+test('320px authentication shell selects compact provider widget and permits normal verification flow', async ({ page }) => {
+  await fixture(page)
+  await page.setViewportSize({ width:320, height:640 })
+  await page.goto('/signin')
+  await expect(page.getByText('Fixture challenge')).toBeVisible()
+  expect(await page.evaluate(()=>window.captchaFixture.size)).toBe('compact')
+  await challenge(page,'compact-fixture-proof')
+  await expect(page.getByRole('button',{name:'Log in',exact:true})).toBeEnabled()
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})
