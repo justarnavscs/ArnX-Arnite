@@ -1,7 +1,7 @@
 // Isolated phase2 provider adapter. Not a production route.
 const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u
 const TOKEN=/^Bearer ([A-Za-z0-9_.-]{1,18000})$/u
-const allowedHours=new Set([1,24,168])
+const allowedHours=hours=>Number.isSafeInteger(hours)&&hours>=1&&hours<=720
 function response(status,body){return new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'}})}
 function codeOf(e){return e?.code}
 function rpcFailure(error){
@@ -32,7 +32,7 @@ export function createCanaryPhase2Handler({backend,origin,now=()=>Math.floor(Dat
     if(!input||Array.isArray(input)||typeof input!=='object'||Object.keys(input).sort().join(',')!=='action,hours,requestId,target'||
        !UUID.test(input.target??'')||!UUID.test(input.requestId??'')||
        !['banned','suspended','cleared'].includes(input.action)||
-       (input.action==='suspended'?!allowedHours.has(input.hours):input.hours!==null))return response(400,{error:'Invalid account action.'})
+       (input.action==='suspended'?!allowedHours(input.hours):input.hours!==null))return response(400,{error:'Invalid account action.'})
     let actor,proof,prepared=false
     try{
       const auth=await backend.auth.getUser(token)

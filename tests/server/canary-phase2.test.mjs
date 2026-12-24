@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
+import { pushHandler } from '../../api/push.mjs'
 import { createCanaryPhase2Handler } from '../fixtures/canary-phase2-handler.mjs'
 const BASELINE=[
   "supabase/migrations/20261211005443_arnite_accounts.sql",
@@ -60,12 +61,14 @@ test('isolated canary-only native-ban adapter + additive RLS tests; no productio
   await q("insert into public.arnite_posts(title,summary,body_html,published) values('Public','Summary','Body',true)")
   const postId=(await q('select id from public.arnite_posts'))[0].id
   const policies=()=>q("select * from pg_policies where schemaname in ('public','arnite_private','arnite_newsletter') and policyname not like 'arnite_phase2_canary_%' order by schemaname,tablename,policyname")
-  const funcs=()=>q(`select n.nspname s,p.proname n,pg_get_function_identity_arguments(p.oid) args,pg_get_functiondef(p.oid) definition,p.proacl::text acl from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','arnite_private','arnite_newsletter') and p.prokind='f' and p.proname not like '%canary%' and p.proname<>'arnite_account_control_status_for' order by 1,2,3`)
-  const oldPol=await policies(),oldFuncs=await funcs()
+  const funcs=()=>q(`select n.nspname s,p.proname n,pg_get_function_identity_arguments(p.oid) args,pg_get_functiondef(p.oid) definition,p.proacl::text acl from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','arnite_private','arnite_newsletter') and p.prokind='f' and p.proname not like '%canary%' and p.proname<>'arnite_account_control_status_for' and not (n.nspname='public' and p.proname='arnite_security_activity') order by 1,2,3`)
+  const wrapperAcl=()=>q("select p.proacl::text acl,p.prosecdef from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='arnite_security_activity'")
+  const oldPol=await policies(),oldFuncs=await funcs(),oldWrapper=await wrapperAcl()
   await db.exec(await readFile('docs/rollouts/arnite-canary-phase1.sql','utf8'))
   await db.exec(await readFile('docs/rollouts/arnite-canary-phase2.sql','utf8'))
   assert.deepEqual(await policies(),oldPol)
   assert.deepEqual(await funcs(),oldFuncs)
+  assert.deepEqual(await wrapperAcl(),oldWrapper)
   assert.equal((await q("select to_regprocedure('public.arnite_account_access_token_hook(jsonb)') is null as nohook"))[0].nohook,true)
   await q('select arnite_private.prepare_canary_phase1($1,$2::uuid[])',[owner,[fake1,fake2,fake3]])
   const as=async(who,sid=session(who))=>{await db.exec('reset role; set role authenticated');await q("select set_config('request.jwt.claim.sub',$1,false),set_config('request.jwt.claims',$2,false)",[who,JSON.stringify({sub:who,role:'authenticated',session_id:sid,aal:'aal2',amr:[{method:'totp',timestamp:now}]})])}
@@ -108,8 +111,14 @@ test('isolated canary-only native-ban adapter + additive RLS tests; no productio
   assert.equal((await invoke('owner-token',normal,'banned')).status,403)
   assert.equal((await invoke('owner-token',owner,'banned')).status,403)
   assert.equal((await invoke('owner-token',fake1,'suspended',1,'https://elsewhere.invalid')).status,403)
+  assert.equal((await invoke('owner-token',fake1,'suspended',721)).status,400)
+  assert.equal((await invoke('owner-token',fake1,'suspended',0)).status,400)
   assert.equal(providerCalls,0)
-  assert.equal((await invoke('owner-token',fake1,'suspended',1)).status,200)
+  assert.equal((await invoke('owner-token',fake1,'suspended',24)).status,200)
+  const original=(await q('select expires_at from arnite_private.canary_phase2_state where account_id=$1',[fake1]))[0].expires_at
+  assert.equal((await invoke('owner-token',fake1,'suspended',3)).status,200)
+  const shortened=(await q('select expires_at from arnite_private.canary_phase2_state where account_id=$1',[fake1]))[0].expires_at
+  assert.ok(new Date(shortened)<new Date(original))
   await as(fake1)
   assert.deepEqual(await q('select id from public.arnite_profiles'),[])
   assert.deepEqual(await q('select title from public.arnite_posts'),[])
@@ -132,10 +141,46 @@ test('isolated canary-only native-ban adapter + additive RLS tests; no productio
   assert.equal((await invoke('owner-token',fake3,'banned')).status,503)
   await as(fake3)
   assert.deepEqual(await q('select id from public.arnite_profiles'),[])
+  await db.exec('reset role')
+  const pendingFresh=id(92)
+  await addSession(fake3,pendingFresh)
+  await as(fake3,pendingFresh)
+  await assert.rejects(q('select public.arnite_security_activity($1,false)',[fake3]),e=>e.code==='42501')
+  await db.exec('reset role; set role service_role')
+  assert.equal((await q('select public.arnite_canary_phase2_actor_allowed($1) allowed',[fake3]))[0].allowed,false)
+  assert.equal((await q('select public.arnite_canary_phase2_actor_allowed($1) allowed',[normal]))[0].allowed,true)
+  await db.exec('reset role')
   await as(normal)
   assert.deepEqual(await q('select id from public.arnite_profiles'),normalBefore)
   await db.exec('reset role')
   assert.equal((await q("select status from arnite_private.canary_phase2_state where account_id=$1",[fake3]))[0].status,'pending_restrict')
   assert.equal((await invoke('owner-token',fake3,'cleared')).status,409)
   assert.equal((await q('select count(*)::int as n from arnite_private.canary_phase2_state where account_id=$1',[normal]))[0].n,0)
+  // A fresh Auth session minted during a provider outage still cannot use the service-backed push status route.
+  const operations=[]
+  const pushBackend={
+    auth:{getUser:async token=>({data:{user:{id:token==='pending-canary'?fake3:normal}}})},
+    rpc:async(name,args)=>{
+      operations.push(name)
+      if(name==='arnite_canary_phase2_actor_allowed'){
+        await db.exec('reset role; set role service_role')
+        try{return {data:(await q('select public.arnite_canary_phase2_actor_allowed($1) allowed',[args.actor]))[0].allowed}}
+        finally{await db.exec('reset role')}
+      }
+      return {data:false}
+    }
+  }
+  const invokePush=async(token,canaryGuard)=>{
+    const reply={statusCode:0,setHeader(){},status(n){this.statusCode=n;return this},json(v){this.body=v;return this}}
+    await pushHandler({backend:pushBackend,settings:{origin:'https://fixture.invalid'},canaryGuard})({method:'POST',headers:{origin:'https://fixture.invalid','content-type':'application/json',authorization:'Bearer '+token},body:{action:'status',endpoint:'https://fcm.googleapis.com/fcm/send/'+'a'.repeat(40)}},reply)
+    return reply.statusCode
+  }
+  assert.equal(await invokePush('pending-canary',true),403)
+  assert.deepEqual(operations,['arnite_canary_phase2_actor_allowed'])
+  operations.length=0
+  assert.equal(await invokePush('normal-member',true),200)
+  assert.deepEqual(operations,['arnite_canary_phase2_actor_allowed','arnite_push_subscription'])
+  operations.length=0
+  assert.equal(await invokePush('normal-member',false),200)
+  assert.deepEqual(operations,['arnite_push_subscription'])
 })

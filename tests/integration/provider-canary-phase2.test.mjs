@@ -137,9 +137,13 @@ test('native hosted-style GoTrue admin ban with isolated canary-only retained-to
  const invoke=(session,target,action,hours=null)=>handle(new Request(origin+'/test',{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json',authorization:'Bearer '+session.access_token},body:JSON.stringify({target,action,hours,requestId:randomUUID()})}))
  assert.equal((await invoke(proof.session,normal.id,'banned')).status,403)
  assert.equal((await invoke(memberSessions[0],members[1].id,'banned')).status,428)
- for(const [n,action,hours] of [[0,'suspended',1],[1,'banned',null]]){
+ for(const [n,action,hours] of [[0,'suspended',24],[1,'banned',null]]){
    const change=await invoke(proof.session,members[n].id,action,hours)
    assert.equal(change.status,200,`Native ${action} confirmed by actual provider/database`)
+   if(n===0){
+     assert.equal((await invoke(proof.session,members[n].id,'suspended',3)).status,200,'Native active suspension shortened to custom duration')
+     sql(`do $duration$ begin if not exists(select 1 from auth.users where id='${members[n].id}' and banned_until between statement_timestamp()+interval '2 hours 50 minutes' and statement_timestamp()+interval '3 hours 10 minutes') then raise exception 'unexpected shortened ban duration'; end; $duration$;`,'Real provider expiry shortened')
+   }
    assert.ok(Boolean((await sessionClient(keys.anon).auth.signInWithPassword({email:members[n].email,password:members[n].password})).error),'Native fresh password denied')
    assert.ok(Boolean((await memberClients[n].auth.getUser(memberSessions[n].access_token)).error),'Stale session Auth user denied')
    assert.ok(Boolean((await sessionClient(keys.anon).auth.refreshSession({refresh_token:memberSessions[n].refresh_token})).error),'Revoked refresh denied')
@@ -150,6 +154,20 @@ test('native hosted-style GoTrue admin ban with isolated canary-only retained-to
  }
  await signIn(sessionClient(keys.anon),members[2])
  await signIn(sessionClient(keys.anon),normal)
+ // Inject only the provider mutation failure; real SQL and Auth reads still execute.
+ const failing={
+   auth:{getUser:admin.auth.getUser.bind(admin.auth),getClaims:admin.auth.getClaims.bind(admin.auth),admin:{updateUserById:async()=>({error:{code:'fixture_failure'}})}},
+   rpc:admin.rpc.bind(admin)
+ }
+ const failHandle=createCanaryPhase2Handler({backend:failing,origin})
+ const pending=await failHandle(new Request(origin+'/test',{method:'POST',headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json',authorization:'Bearer '+proof.session.access_token},body:JSON.stringify({target:members[2].id,action:'banned',hours:null,requestId:randomUUID()})}))
+ assert.equal(pending.status,503,'Native provider failure leaves pending guard')
+ const freshWhilePending=sessionClient(keys.anon)
+ const pendingSession=await signIn(freshWhilePending,members[2])
+ await assertDeniedProfile(keys.anon,pendingSession,members[2].id,'Pending new session denied profile')
+ assert.ok(Boolean((await freshWhilePending.rpc('arnite_security_activity',{p_expected_user_id:members[2].id,p_site_wide:false})).error),'Pending new session denied own audit')
+ assert.equal(staticResult(await admin.rpc('arnite_canary_phase2_actor_allowed',{actor:members[2].id}),'Service route guard'),false)
+ assert.equal(staticResult(await admin.rpc('arnite_canary_phase2_actor_allowed',{actor:normal.id}),'Noncanary service guard'),true)
  const kept=staticResult(await observerClient.auth.getUser(observer.access_token),'Noncanary session remains intact')
  assert.equal(kept.user.id,normal.id)
 })

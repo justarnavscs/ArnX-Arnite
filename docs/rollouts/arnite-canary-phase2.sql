@@ -98,7 +98,7 @@ returns text language plpgsql security definer set search_path='' as $$
 declare prior arnite_private.canary_phase2_state%rowtype; pending text;
 begin
  if request_id is null or action is null or action not in ('suspended','banned','cleared')
-  or (action='suspended' and (hours is null or hours not in (1,24,168)))
+  or (action='suspended' and (hours is null or hours not between 1 and 720))
   or (action<>'suspended' and hours is not null) then raise invalid_parameter_value; end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('arnite:canary-phase2'));
  perform arnite_private.canary_phase2_authorize(actor,session_ref,proof,target);
@@ -143,6 +143,29 @@ end;
 $$;
 revoke all on function public.arnite_canary_phase2_finish(uuid,uuid,bigint,uuid,uuid,timestamptz) from public,anon,authenticated,service_role;
 grant execute on function public.arnite_canary_phase2_finish(uuid,uuid,bigint,uuid,uuid,timestamptz) to service_role;
+
+-- Service-only check: existing service routes authenticate first with GoTrue getUser;
+-- this check additionally blocks the exact pending/restricted canary, even if native ban failed.
+create function public.arnite_canary_phase2_actor_allowed(actor uuid)
+returns boolean language sql stable security definer set search_path='' as $$
+ select actor is not null and not exists(
+   select 1 from arnite_private.canary_phase1_targets c join arnite_private.canary_phase2_state s on s.account_id=c.account_id
+   where c.account_id=actor and (s.status in ('pending_restrict','pending_clear','banned')
+     or (s.status='suspended' and s.expires_at>statement_timestamp()))
+ );
+$$;
+revoke all on function public.arnite_canary_phase2_actor_allowed(uuid) from public,anon,authenticated,service_role;
+grant execute on function public.arnite_canary_phase2_actor_allowed(uuid) to service_role;
+
+-- Narrow public wrapper only: existing private permission function stays byte-identical.
+-- Production preflight must verify arnite_private is not exposed through Data API.
+create or replace function public.arnite_security_activity(p_expected_user_id uuid,p_site_wide boolean)
+returns jsonb language plpgsql stable security invoker set search_path='' as $$
+begin
+ if not arnite_private.canary_phase2_access() then raise insufficient_privilege; end if;
+ return arnite_private.security_activity(p_expected_user_id,p_site_wide);
+end;
+$$;
 
 -- The public phase1 readiness RPC remains hard-disabled. This isolated proposal intentionally does not wire production UI.
 commit;
