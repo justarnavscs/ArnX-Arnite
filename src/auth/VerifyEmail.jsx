@@ -3,9 +3,11 @@ import Link from '../components/Link'
 import { authResult, authUrl, supabase, verifyEmailCredential } from '../lib/supabase'
 import { Alert, Button, Field, Shell } from './ui'
 import { authMessage, isAuthRateLimited, isExistingSignup } from './errors'
+import { AuthCaptcha, useAuthCaptcha } from './AuthCaptcha'
 import { rememberSignInMethod } from '../lib/sign-in-history.js'
 
 export default function VerifyEmail({ initialEmail = '', purpose = 'signup', onVerified }) {
+  const captcha = useAuthCaptcha()
   const [email, setEmail] = useState(initialEmail)
   const [value, setValue] = useState('')
   const [busy, setBusy] = useState('')
@@ -62,11 +64,11 @@ export default function VerifyEmail({ initialEmail = '', purpose = 'signup', onV
     setError('')
     setNotice('')
     try {
-      const response = recovery
-        ? await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: authUrl('/reset') })
-        : await supabase.auth.resend({
-          type: 'signup', email: email.trim(), options: { emailRedirectTo: authUrl('/signin') },
-        })
+      const response = await captcha.protectedRequest((options) => recovery
+        ? supabase.auth.resetPasswordForEmail(email.trim(), { ...options, redirectTo: authUrl('/reset') })
+        : supabase.auth.resend({
+          type: 'signup', email: email.trim(), options: { ...options, emailRedirectTo: authUrl('/signin') },
+        }))
       authResult(response)
       startCooldown()
       setNotice(recovery ? 'If an account uses this address, a new reset email is on its way.'
@@ -95,7 +97,8 @@ export default function VerifyEmail({ initialEmail = '', purpose = 'signup', onV
         <Field id="verification" label="Verification code or link" autoComplete="one-time-code"
           spellCheck={false} autoCapitalize="none" maxLength={4096} required value={value} onChange={(e) => setValue(e.target.value)} />
         <Button type="submit" busy={busy === 'verify'} disabled={Boolean(busy) || !value.trim()}>{recovery ? 'Verify reset' : 'Verify email'}</Button>
-        <Button variant="secondary" busy={busy === 'resend'} disabled={Boolean(busy) || cooldown > 0} onClick={resend}>
+        <AuthCaptcha captcha={captcha} busy={Boolean(busy)} />
+        <Button variant="secondary" busy={busy === 'resend'} disabled={Boolean(busy) || cooldown > 0 || !captcha.ready} onClick={resend}>
           {cooldown ? `Resend in ${cooldown}s` : recovery ? 'Resend reset email' : 'Resend verification email'}
         </Button>
       </form>
