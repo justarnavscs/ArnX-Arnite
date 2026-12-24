@@ -20,7 +20,8 @@ test('social links stay near the name; Books opens a separate complete collectio
   await expect(booksLink).toHaveAttribute('href','/books.html')
   await booksLink.click()
   await expect(page).toHaveURL(/\/books\.html$/)
-  await expect(page.locator('.book-card')).toHaveCount(10)
+  await expect(page.locator('.book-card')).toHaveCount(11)
+  await expect(page.locator('.book-card a.retailer[href="https://play.google.com/store/audiobooks/details/Arnav_Agarwal_The_Only_Protocol?id=AQAAAEBaXgceTM"]')).toHaveCount(1)
   for (const { url } of PUBLISHED_BOOKS) {
     await expect(page.locator('.book-card a.retailer[href="'+url+'"]')).toHaveCount(1)
   }

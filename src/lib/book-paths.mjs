@@ -9,5 +9,6 @@ export const bookPaths = [
   "/books/the-only-protocol.html",
   "/books/the-universal-ledger.html",
   "/books/the-html-protocol.html",
-  "/books/the-synch-protocol.html"
+  "/books/the-synch-protocol.html",
+  "/books/the-only-protocol-audiobook.html"
 ]

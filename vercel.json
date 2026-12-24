@@ -1,6 +1,7 @@
 {
   "git": {
-    "deploymentEnabled": { "codex/arnite-only-protocol-audiobook": false,
+    "deploymentEnabled": {
+      "codex/arnite-only-protocol-audiobook": false,
       "codex/arnite-direct-account-controls-main": false,
       "codex/arnite-respectful-blog-reactions": false,
       "codex/arnite-account-settings-completion": false,
@@ -35,6 +36,10 @@
     }
   },
   "rewrites": [
+    {
+      "source": "/b/111",
+      "destination": "/books/the-only-protocol-audiobook.html"
+    },
     {
       "source": "/b/101",
       "destination": "/books/rewire-your-mind.html"
