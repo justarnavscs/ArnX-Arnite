@@ -43,4 +43,7 @@ jobs:
         env:
           ARNITE_TEST_MD_OFF: 'true'
       - run: npx playwright test --config playwright.avatar.config.mjs
-      - run: node --test tests/avatar-provider/encoder.test.mjs
+      - run: npx playwright test --config playwright.avatar.config.mjs
+        env:
+          ARNITE_TEST_AVATAR_OFF: 'true'
+      - run: node --test tests/avatar-provider/*.test.mjs

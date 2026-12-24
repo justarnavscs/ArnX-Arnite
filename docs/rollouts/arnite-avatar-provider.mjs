@@ -1,9 +1,9 @@
-// Vercel private Blob rollout reference. Until dependencies are installed and hosted checks pass,
-// api/avatar.mjs intentionally does not import or call this module.
+// Private production Blob adapter. Route flags and environment pinning are
+// checked before loading this module; credentials never reach a browser.
 import { createClient } from '@supabase/supabase-js'
 import { put as blobPut, get as blobGet, del as blobDel } from '@vercel/blob'
 import sharp from 'sharp'
-import { configuredBrowserOrigin } from '../../server/browser-origin.mjs'
+import { avatarRuntimeConfig } from '../../server/avatars/config.mjs'
 import { validateRasterContainer, MAX_PIXELS } from '../../server/avatars/raster.mjs'
 import { avatarHandler, MAX_OUTPUT } from '../../server/avatars/handler.mjs'
 import { runAvatarCleanup } from '../../server/avatars/cleanup.mjs'
@@ -91,20 +91,11 @@ export function makePrivateAvatarStorage(storeId, sdk = { put: blobPut, get: blo
 }
 
 function configuredProvider(env, purpose) {
-  const flag = purpose === 'cleanup' ? 'ARNITE_AVATAR_CLEANUP_ENABLED' : 'ARNITE_ACCOUNT_AVATARS'
-  if (env[flag] !== 'true' || env.VERCEL !== '1' || env.VERCEL_ENV !== 'production') return null
+  const config = avatarRuntimeConfig(env,purpose)
+  if (!config) return null
   try {
-    const origin = configuredBrowserOrigin(env.ARNITE_AVATAR_ORIGIN || 'https://www.arnite.me', env)
-    const url = new URL(env.VITE_SUPABASE_URL)
-    // Hosted Vercel Functions obtain project OIDC from request context inside
-    // the SDK call, not from a stored VERCEL_OIDC_TOKEN environment value.
-    // Require production runtime, exact pinned store and no static/URL override.
-    const storeId = env.ARNITE_AVATAR_BLOB_STORE_ID
-    if (!origin || url.protocol !== 'https:' || !/^[a-z0-9]+\.supabase\.co$/u.test(url.hostname) ||
-        url.href !== url.origin + '/' || !env.ARNITE_AVATAR_SUPABASE_SERVICE_KEY ||
-        !normalizedStoreId(storeId) || normalizedStoreId(storeId) !== normalizedStoreId(env.BLOB_STORE_ID) ||
-        env.BLOB_READ_WRITE_TOKEN || env.VERCEL_BLOB_API_URL || env.NEXT_PUBLIC_VERCEL_BLOB_API_URL) return null
-    const backend = createClient(url.href, env.ARNITE_AVATAR_SUPABASE_SERVICE_KEY, {
+    const { origin, url, key, storeId } = config
+    const backend = createClient(url, key, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       global: { fetch: (resource, init) => fetch(resource, {
         ...init, redirect: 'error', signal: init?.signal
@@ -132,10 +123,12 @@ function configuredProvider(env, purpose) {
         return runAvatarCleanup(cleanupIo,{candidate})
       },
       identity: async token => {
-        const [user, claims] = await Promise.all([backend.auth.getUser(token), backend.auth.getClaims(token)])
+        const user = await backend.auth.getUser(token)
         const id = user.data?.user?.id
+        if (user.error || !id) return null
+        const claims = await backend.auth.getClaims(token)
         const proof = claims.data?.claims
-        if (user.error || claims.error || !id || proof?.sub !== id || proof?.role !== 'authenticated' ||
+        if (claims.error || proof?.sub !== id || proof?.role !== 'authenticated' ||
           proof?.is_anonymous === true || proof?.client_id != null) return null
         return { actor: id, session: proof.session_id }
       },

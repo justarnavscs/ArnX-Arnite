@@ -7,6 +7,6 @@ export default defineConfig({
     launchOptions:{ executablePath: process.env.ARNITE_CHROMIUM_PATH || undefined } },
   webServer: { command:'vite --host 127.0.0.1 --port 4174 --strictPort', url:'http://127.0.0.1:4174',
     reuseExistingServer:false,
-    env:{ VITE_SUPABASE_URL:'https://arnite-test.example', VITE_SUPABASE_PUBLISHABLE_KEY:'test-publishable-key', VITE_ARNITE_ACCOUNT_AVATARS:'true' },
+    env:{ VITE_SUPABASE_URL:'https://arnite-test.example', VITE_SUPABASE_PUBLISHABLE_KEY:'test-publishable-key', VITE_ARNITE_ACCOUNT_AVATARS:process.env.ARNITE_TEST_AVATAR_OFF==='true' ? 'false' : 'true' },
   },
 })

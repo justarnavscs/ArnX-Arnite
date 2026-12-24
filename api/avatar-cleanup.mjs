@@ -1,4 +1,5 @@
 import { avatarCleanupHandler } from '../server/avatars/cleanup.mjs'
+import { avatarRuntimeConfig } from '../server/avatars/config.mjs'
 
 // This route is unavailable unless independently enabled in a genuine Vercel
 // production deployment. The scheduled job is intentionally not registered yet.
@@ -10,6 +11,7 @@ export default avatarCleanupHandler({
   secret: process.env.CRON_SECRET,
   obtainCleanup: async () => {
     // Provider configuration is constructed only after authenticated cron GET.
+    if (!avatarRuntimeConfig(process.env,'cleanup')) return null
     const { cleanupProviderFromEnv } = await import('../docs/rollouts/arnite-avatar-provider.mjs')
     return cleanupProviderFromEnv()?.cleanupDaily
   },
