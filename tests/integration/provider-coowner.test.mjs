@@ -74,8 +74,8 @@ function staticResult(result, label) {
   return result.data
 }
 
-async function enrollAndVerify(client) {
-  const factor=staticResult(await client.auth.mfa.enroll({factorType:'totp',issuer:'Arnite local provider test'}), 'Enroll disposable factor')
+async function enrollAndVerify(client, friendlyName) {
+  const factor=staticResult(await client.auth.mfa.enroll({factorType:'totp',issuer:'Arnite local provider test', ...(friendlyName ? {friendlyName} : {})}), 'Enroll disposable factor')
   assert.ok(uuid.test(factor?.id ?? ''),'GoTrue returned a disposable factor ID')
   const remaining = 30000 - Date.now()%30000
   if (remaining < 2500) await sleep(remaining + 100)
@@ -121,7 +121,9 @@ test('local GoTrue: pinned owner fresh proof, Co-owner native factor and protect
  assert.equal((await grant(o)).error?.code,'PT428')
  await enrollAndVerify(o)
  assert.equal((await grant(o)).error?.code,'42501','Target needs verified TOTP')
- await enrollAndVerify(c)
+ await enrollAndVerify(c,'Primary fixture authenticator')
+ assert.equal((await grant(o)).error?.code,'42501','Only one factor does not qualify')
+ await enrollAndVerify(c,'Independent backup fixture authenticator')
  sql(`update public.arnite_profiles set email='mismatch@example.invalid' where id='${delegated.id}';`,'Synthetic mismatched profile email')
  assert.equal((await grant(o)).error?.code,'42501','Auth/profile mismatch denied')
  sql(`update public.arnite_profiles set email=(select email from auth.users where id='${delegated.id}') where id='${delegated.id}';`,'Restore synthetic profile email')

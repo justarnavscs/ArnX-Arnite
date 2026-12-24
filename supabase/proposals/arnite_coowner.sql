@@ -87,12 +87,12 @@ begin
    not arnite_private.account_policy_allows_access() then raise insufficient_privilege; end if;
  perform arnite_private.coowner_require_fresh(actor);
  if new.role='co_owner' then
-   if not coalesce(enabled,false) or old.role<>'admin' or not exists(
-     select 1 from auth.users u join auth.mfa_factors f on f.user_id=u.id where u.id=old.id
+   if not coalesce(enabled,false) or old.role<>'admin' or 2 > (select count(*) from (
+     select f.id from auth.users u join auth.mfa_factors f on f.user_id=u.id where u.id=old.id
      and u.deleted_at is null and u.is_anonymous is false and u.email=old.email and u.email=new.email
      and u.email_confirmed_at is not null and (u.banned_until is null or u.banned_until<=statement_timestamp())
-     and f.status::text='verified' and f.factor_type::text='totp' for share of u,f) then
-     raise insufficient_privilege using message='Only verified non-banned Admin with authenticator is eligible'; end if;
+     and f.status::text='verified' and f.factor_type::text='totp' for share of u,f) eligible_factors) then
+     raise insufficient_privilege using message='Only confirmed non-banned Admin with two verified authenticators is eligible'; end if;
  elsif old.role='co_owner' and new.role<>'admin' then raise insufficient_privilege; end if;
  insert into arnite_private.coowner_role_audit(actor,target,old_role,new_role) values(actor,old.id,old.role,new.role);
  return new;

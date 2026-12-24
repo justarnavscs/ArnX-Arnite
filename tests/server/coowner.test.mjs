@@ -57,7 +57,8 @@ test('Co-owner proposal protects pinned owner, fresh assignment, restricted dele
  await db.exec('reset role');await q('update auth.users set deleted_at=now() where id=$1',[OWNER])
  await subject();await assert.rejects(grant(),e=>e.code==='PT428')
  await db.exec('reset role');await q('update auth.users set deleted_at=null where id=$1',[OWNER])
- await subject();
+ await subject();await assert.rejects(grant(),e=>e.code==='42501') // one factor cannot protect recovery.
+ await db.exec('reset role');await q("insert into auth.mfa_factors values($1,$2,'verified','totp')",[id(21),ADMIN]);await subject();
  await grant();await assert.rejects(role(ADMIN,'viewer'),e=>e.code==='42501')
  await assert.rejects(q('select public.arnite_set_admin($1,false)',[ADMIN]),e=>e.code==='42501')
  // Even privileged account deletion or cascading auth.users deletion must
