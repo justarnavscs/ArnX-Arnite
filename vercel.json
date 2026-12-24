@@ -251,7 +251,8 @@
   ],
   "git": {
     "deploymentEnabled": {
-      "codex/arnite-provider-integration": false
+      "codex/arnite-provider-integration": false,
+      "codex/arnite-combined-authorization": false
     }
   }
 }

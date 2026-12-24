@@ -1,10 +1,11 @@
-import { createHmac, randomBytes } from 'node:crypto'
+import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { createClient } from '@supabase/supabase-js'
+import { pushHandler } from '../../api/push.mjs'
 
 const source = 'http://127.0.0.1:54321'
 const dbContainer = 'supabase_db_arnite_auth_ci'
@@ -129,6 +130,35 @@ test('real isolated GoTrue: native MFA, ban denies fresh and retained sign-in, l
       update arnite_private.account_policy_config set enforce_account_access=true;
       select arnite_private.bind_arnite_creator('${creator.id}');
       select arnite_private.enable_account_control('${creator.id}');`, 'Bind and enable only the disposable operator fixtures')
+
+    // Test the actual combined application handler, not a decoded token fixture.
+    // This backend is loopback-only, has no real VAPID key or subscriptions, and
+    // the injected transport refuses any attempted network delivery.
+    const broadcast = async (session, flags) => {
+      const site = 'https://www.arnite.me'
+      const req = { method:'POST', headers:{origin:site,'content-type':'application/json',
+        authorization:'Bearer '+session.access_token}, body:{
+        action:'broadcast', kind:'update', title:'Synthetic notification', body:'Local provider fixture', requestId:randomUUID(),
+      } }
+      const report={}
+      const res = { setHeader(){}, status(value){report.status=value;return this}, json(value){report.body=value} }
+      await pushHandler({ backend:admin, settings:{origin:site,vapid:{publicKey:'fixture'}},
+        delivery:async()=>{throw new Error('No outbound push delivery in the isolated rehearsal')}, ...flags })(req,res)
+      return report
+    }
+    const onlyPassword=await signIn(sessionClient(keys.anon),creator)
+    sql("update arnite_private.private_session_rollout set enforce_verified_session=true;",'Enable the verified-identity gate only on the disposable runner')
+    assert.equal((await broadcast(onlyPassword,{})).status,403,'Legacy service claims must not bypass activated verified identity')
+    const transitional=await broadcast(onlyPassword,{strictSessionEnabled:true})
+    assert.equal(transitional.status,200,'A real signed, live verified session can submit the compatibility claim before the MFA switch closes')
+    assert.equal(transitional.body.attempted,0,'Do not deliver a real browser alert')
+    sql("update arnite_private.push_step_up_rollout set legacy_allowed=false; update arnite_private.push_broadcasts set created_at=statement_timestamp()-interval '6 minutes';",
+      'Close compatibility and age only the synthetic send guard')
+    assert.equal((await broadcast(onlyPassword,{strictSessionEnabled:true})).status,503,'Identity-only sending cannot reopen closed legacy mode')
+    assert.equal((await broadcast(onlyPassword,{strictSessionEnabled:true,stepUpEnabled:true})).status,428,'Native AAL1 still cannot claim after MFA becomes required')
+    const protectedSend=await broadcast(enrolled.session,{strictSessionEnabled:true,stepUpEnabled:true})
+    assert.equal(protectedSend.status,200,'Native current AAL2 plus approved verified identity can claim')
+    assert.equal(protectedSend.body.attempted,0,'Protected rehearsal never sends an alert')
 
     const oldActor = sessionClient(keys.anon,enrolled.session.access_token)
     const change=(client, operation, hours=null)=>client.rpc('arnite_restrict_account',{

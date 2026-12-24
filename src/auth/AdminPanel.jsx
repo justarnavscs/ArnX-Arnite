@@ -116,7 +116,7 @@ export default function AdminPanel() {
         <div className="overflow-x-auto rounded-2xl border border-black/10 bg-white/60">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="border-b border-black/10 text-xs uppercase tracking-[.12em] text-[#806342]">
-              <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Joined</th><th className="px-4 py-3">Role</th><th className="px-4 py-3 text-right">Change role</th></tr>
+              <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Joined</th><th className="px-4 py-3">Role</th><th className="px-4 py-3 text-right">Account controls</th></tr>
             </thead>
             <tbody>
               {data.status === 'loading' && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={5}>Loading…</td></tr>}
@@ -148,6 +148,17 @@ export default function AdminPanel() {
         </div>
         {data.users.length >= 200 && <p className="text-xs text-[#68645e]">Showing the 200 most recent users.</p>}
       </div>
+      {isOwner && (data.controls?.enabled===false || (data.controls?.enabled===true && data.controls?.creator===true)) && (
+        <section aria-labelledby="external-security" className="mt-8 rounded-2xl border border-black/10 bg-white p-5">
+          <p className="text-xs font-bold uppercase tracking-[.15em] text-[#806342]">External security</p>
+          <h2 id="external-security" className="mt-1 text-lg font-black">IP blocking</h2>
+          <p className="mt-2 max-w-prose text-sm leading-6">Block network addresses in Vercel Firewall, separately from user accounts. A shared IP may affect multiple people. Vercel independently verifies your access and applies the rule.</p>
+          <a href="https://vercel.com/justarnavscs-projects/arnite/firewall/rules" target="_blank" rel="noopener noreferrer"
+            className="mt-2 inline-flex min-h-11 items-center rounded-full border border-black/20 px-4 text-sm font-bold underline">
+            Manage IP blocks in Vercel <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        </section>
+      )}
     </Shell>
   )
 }

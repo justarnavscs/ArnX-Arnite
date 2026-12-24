@@ -4,8 +4,13 @@ import { Alert, Button, Field, Shell } from '../auth/ui'
 import Link from '../components/Link'
 import { authResult, supabase } from '../lib/supabase'
 import { pushAction, pushConfig } from './api'
+import { useAuth } from '../auth/authContext'
+import PushStepUp from './PushStepUp'
 
 export default function PushEditor() {
+  const { user } = useAuth()
+  const [stepUp, setStepUp] = useState(false)
+  const [notice, setNotice] = useState('')
   const [config, setConfig] = useState(null)
   const [posts, setPosts] = useState([])
   const [kind, setKind] = useState('post')
@@ -75,11 +80,12 @@ export default function PushEditor() {
 
   async function send(event) {
     event.preventDefault()
-    if (busy || pending.current || checking || cooling || !config?.enabled || !heading || !message ||
+    if (busy || stepUp || pending.current || checking || cooling || !config?.enabled || !heading || !message ||
       !window.confirm('Send this notification now to browsers that opted in? This is not an email.')) return
     pending.current = true
     setBusy(true)
     setError('')
+    setNotice('')
     setResult(null)
     try {
       const report = await pushAction('broadcast', { kind, postId, title, body, requestId: crypto.randomUUID() })
@@ -87,7 +93,9 @@ export default function PushEditor() {
       const last = await readHistory()
       pause(last?.retryAfter || BROADCAST_SECONDS)
     } catch (reason) {
-      if (reason.retryAfter) {
+      if (reason.stepUpRequired) {
+        setStepUp(true)
+      } else if (reason.retryAfter) {
         const last = reason.cooldown ? await readHistory() : null
         pause(last?.retryAfter || reason.retryAfter)
       } else {
@@ -103,6 +111,9 @@ export default function PushEditor() {
       <div className="space-y-4">
         <Link className="font-semibold underline" href="/admin">Back to admin</Link>
         <Alert>{error}</Alert>
+        <Alert kind="info">{notice}</Alert>
+        {stepUp && user && <PushStepUp key={user.id} userId={user.id} onCancel={() => setStepUp(false)}
+          onVerified={() => { setStepUp(false); setNotice('Browser verified. Review the message and press Send again when ready.') }} />}
         <p className="text-sm">Limit: one broadcast every five minutes, to up to 64 opted-in browsers. Each account can register up to four browsers.</p>
         {!config?.enabled && <p role="status">{config ? 'Browser push isn’t configured; sending is disabled.' : 'Checking sender configuration…'}</p>}
         {checking && <p role="status">Checking recent sends…</p>}
@@ -133,7 +144,7 @@ export default function PushEditor() {
             <p className="mt-1 text-sm">{message || 'Notification text'}</p>
             <p className="mt-2 text-xs">{kind === 'post' ? 'Opens the public article' : 'Opens the Arnite homepage'}</p>
           </section>
-          <Button type="submit" busy={busy} disabled={checking || cooling || !config?.enabled || !heading || !message}>Send browser notification</Button>
+          <Button type="submit" busy={busy} disabled={stepUp || checking || cooling || !config?.enabled || !heading || !message}>Send browser notification</Button>
         </form>
         {result?.attempted === 0 && <p>No eligible subscriptions were found. Turn on browser notifications from the account page on the receiving device.</p>}
         {result && <p role="status" className="rounded-xl border p-4 text-sm">

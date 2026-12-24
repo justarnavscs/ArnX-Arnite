@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { configuredBrowserOrigin, isWebsiteJsonRequest } from '../server/browser-origin.mjs'
+import { signedPushIdentity, signedPushStepUp } from '../server/push-step-up.mjs'
 import { composePayload, loadSettings, safeEndpoint, safeSubscription, sendBatch, uuid } from '../server/browser-push.mjs'
 
 function makeBackend(env) {
@@ -34,7 +35,7 @@ function responseFor(error) {
   return [503, 'The server could not confirm the change.']
 }
 
-export function pushHandler({ backend, settings, delivery } = {}) {
+export function pushHandler({ backend, settings, delivery, stepUpEnabled = false, strictSessionEnabled = false } = {}) {
   return async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, max-age=0')
     res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -89,7 +90,32 @@ export function pushHandler({ backend, settings, delivery } = {}) {
       }
       const payload = composePayload(input, post)
       if (!payload) return reply(400, { error: 'Supply a short update or select a published article.' })
-      const claim = await backend.rpc('arnite_claim_push_broadcast', { actor, request_id: input.requestId })
+      // Opt-in deployment uses the guarded DB claim. A missing migration or
+      // unavailable Auth service does not fall back to an unverified send.
+      let claim
+      if (stepUpEnabled || strictSessionEnabled) {
+        const signed = await backend.auth.getClaims(token)
+        if (signed.error || !signed.data?.claims) {
+          return reply(503, { error: 'Could not verify this session. The broadcast was not started.' })
+        }
+        const identity = signedPushIdentity(signed.data.claims, actor)
+        if (!identity) return reply(403, { error: 'A verified, active Arnite sign-in is required.' })
+        if (stepUpEnabled) {
+          const stepUp = signedPushStepUp(signed.data.claims, actor)
+          if (!stepUp) return reply(428, { error: 'Verify with your authenticator before sending.', stepUpRequired: true })
+          claim = await backend.rpc('arnite_claim_verified_push_broadcast', { actor, request_id: input.requestId, ...stepUp })
+        } else {
+          // A first-party verified-session bridge may still send without TOTP
+          // only while the database keeps the explicit legacy transition open.
+          claim = await backend.rpc('arnite_claim_session_push_broadcast', { actor, request_id: input.requestId, ...identity })
+        }
+      } else {
+        claim = await backend.rpc('arnite_claim_push_broadcast', { actor, request_id: input.requestId })
+      }
+      if (claim.error?.code === 'PT428') {
+        if (!stepUpEnabled) return reply(503, { error: 'Verified sending is not configured on this deployment. The broadcast was not started.' })
+        return reply(428, { error: 'Verify with your authenticator before sending.', stepUpRequired: true })
+      }
       if (claim.error?.code === 'PT429') {
         // The caller's own activity log provides the precise last claim time.
         res.setHeader('Retry-After', '300')
@@ -124,7 +150,9 @@ export function pushHandler({ backend, settings, delivery } = {}) {
 export function createConfiguredPushHandler(env = process.env) {
   const settings = loadSettings(env)
   const approved = configuredBrowserOrigin(settings.origin, env)
-  return pushHandler({ backend: makeBackend(env), settings: approved ? settings : { origin: '', vapid: undefined } })
+  return pushHandler({ backend: makeBackend(env), settings: approved ? settings : { origin: '', vapid: undefined },
+    stepUpEnabled: env.ARNITE_PUSH_STEP_UP_ROLLOUT === 'true',
+    strictSessionEnabled: env.ARNITE_VERIFY_PRIVATE_API_SESSIONS === 'true' })
 }
 
 export default createConfiguredPushHandler()

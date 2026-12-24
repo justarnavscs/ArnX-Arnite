@@ -12,7 +12,7 @@ test('staged creator hierarchy, temporary expiry, indefinite ban, unban and revo
     create role service_role nologin;
     create role supabase_auth_admin nologin;
     create schema auth;
-    create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb);
+    create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb, banned_until timestamptz, deleted_at timestamptz);
     create table auth.sessions (id uuid primary key, user_id uuid, not_after timestamptz, aal text, factor_id uuid);
     create table auth.mfa_factors (id uuid primary key, user_id uuid, factor_type text, status text);
     create table auth.refresh_tokens (session_id uuid references auth.sessions(id) on delete cascade);
@@ -57,7 +57,7 @@ test('staged creator hierarchy, temporary expiry, indefinite ban, unban and revo
   const as = async (actor, session = sid(actor), proof = epoch, aal='aal2') => {
     await db.exec('reset role; set role authenticated')
     await query("select set_config('request.jwt.claim.sub',$1,false),set_config('request.jwt.claims',$2,false)",
-      [actor,JSON.stringify({ sub:actor, role:'authenticated', session_id:session,aal,
+      [actor,JSON.stringify({ sub:actor, role:'authenticated', session_id:session,aal,exp:epoch+3600,
         amr:[{method:'totp',timestamp:proof}] })])
   }
   const control = (actor, operation, hours=null)=>query('select public.arnite_restrict_account($1,$2,$3)',[actor,operation,hours])
@@ -145,4 +145,41 @@ test('staged creator hierarchy, temporary expiry, indefinite ban, unban and revo
   assert.equal((await query('select role from public.arnite_profiles where id=$1',[creator]))[0].role,'owner')
   assert.deepEqual((await query('select action from arnite_private.account_control_events order by event_id')).map(x=>x.action),
     ['role_changed','suspended','banned','cleared','banned','role_changed'])
+
+  // Combined regression: a moderated owner with a synthetically retained
+  // matching session row must still be denied by both gate families.
+  await as(creator,sid(creator))
+  await role(other,'owner')
+  await control(other,'banned')
+  await db.exec('reset role')
+  const otherBlockedSession=id(72)
+  await query("insert into auth.sessions values($1,$2,null,'aal2',$3)",[otherBlockedSession,other,fid(other)])
+  await db.exec('update arnite_private.private_session_rollout set enforce_verified_session=true')
+  await as(other,otherBlockedSession)
+  assert.deepEqual(await query('select id from public.arnite_profiles'),[])
+  assert.equal((await query('select public.arnite_verified_api_session($1) as ok',[other]))[0].ok,false)
+  await assert.rejects(query('select public.arnite_owner_notification_activity()'),code('42501'))
+  await assert.rejects(role(delegate,'viewer'),code('42501'))
+
+  const old = actor=>query('select * from public.arnite_claim_push_broadcast($1,$2)',[actor,id(73)])
+  const verifiedSession = (actor,session)=>query('select * from public.arnite_claim_session_push_broadcast($1,$2,$3)',[actor,id(74),session])
+  const freshTotp = (actor,session)=>query('select * from public.arnite_claim_verified_push_broadcast($1,$2,$3,$4)',[actor,id(75),session,epoch])
+  await db.exec('reset role; delete from arnite_private.push_broadcasts; update arnite_private.push_step_up_rollout set legacy_allowed=true; set role service_role')
+  await assert.rejects(old(creator),code('42501'))
+  await assert.rejects(verifiedSession(other,otherBlockedSession),code('42501'))
+  await assert.rejects(freshTotp(other,otherBlockedSession),code('42501'))
+  await assert.rejects(verifiedSession(creator,sid(delegate)),code('42501'))
+  assert.deepEqual(await verifiedSession(creator,sid(creator)),[])
+  await db.exec('reset role; delete from arnite_private.push_broadcasts; update arnite_private.push_step_up_rollout set legacy_allowed=false; set role service_role')
+  await assert.rejects(old(creator),code('PT428'))
+  await assert.rejects(verifiedSession(creator,sid(creator)),code('PT428'))
+  await db.exec('reset role')
+  await query('delete from public.arnite_account_acknowledgments where user_id=$1',[creator])
+  await db.exec('set role service_role')
+  await assert.rejects(freshTotp(creator,sid(creator)),code('42501'))
+  await db.exec('reset role')
+  await query("insert into public.arnite_account_acknowledgments(user_id,policy_version) values($1,'2026-12-14')",[creator])
+  await db.exec('set role service_role')
+  assert.deepEqual(await freshTotp(creator,sid(creator)),[])
+
 })
