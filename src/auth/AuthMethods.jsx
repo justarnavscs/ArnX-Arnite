@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { authResult, getAuthSettings, passkeysEnabled, supabase } from '../lib/supabase'
 import { LIVE_SIGN_IN_URL, providerReturnUrl, SOCIAL_PROVIDERS, validateProviderStart } from '../lib/provider-signin'
-import { AuthCaptcha, useAuthCaptcha } from './AuthCaptcha'
+import { AuthCaptcha } from './AuthCaptcha'
+import { useAuthCaptcha } from './useAuthCaptcha'
 import { Alert, Button } from './ui'
 import { clearPendingProvider, rememberSignInMethod, startPendingProvider } from '../lib/sign-in-history.js'
 
