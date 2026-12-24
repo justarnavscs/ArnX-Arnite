@@ -9,7 +9,7 @@ import { readLastSignInMethod, rememberSignInMethod, SIGN_IN_METHOD_LABELS } fro
 import { Alert, Button, Field, Shell } from './ui'
 import { AddPasskey, SignInMethods } from './AuthMethods'
 import PasswordHelp from './PasswordHelp'
-import OwnerAuthenticator from './OwnerAuthenticator'
+import OwnerAuthenticator, { RecoveryAuthenticator } from './OwnerAuthenticator'
 import AdminHoldButton from './AdminHoldButton'
 import { StaffIdleSettings } from './StaffIdleSession'
 import { isIdleStaffRole } from './staff-idle.js'
@@ -192,11 +192,18 @@ export function ResetPassword() {
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [recoveryId, setRecoveryId] = useState(null)
+  const [stepUp, setStepUp] = useState(false)
+  const [verifiedNotice, setVerifiedNotice] = useState(false)
 
   useEffect(() => {
     let active = true
     exchangeCallback().then(
-      (data) => { if (active) setStatus(data?.session && data.redirectType === 'recovery' ? 'ready' : 'invalid') },
+      (data) => { if (active) {
+        const id = data?.redirectType === 'recovery' ? data.session?.user?.id : null
+        setRecoveryId(id || null)
+        setStatus(id ? 'ready' : 'invalid')
+      } },
       () => { if (active) setStatus('invalid') },
     )
     return () => { active = false }
@@ -204,29 +211,45 @@ export function ResetPassword() {
 
   async function submit(event) {
     event.preventDefault()
+    if (!recoveryId || stepUp || busy) return
     setError('')
+    setVerifiedNotice(false)
     const problem = passwordProblem(password)
     if (problem) return setError(problem)
     if (password !== confirm) return setError('Passwords don’t match.')
     setBusy(true)
     try {
+      const current = authResult(await supabase.auth.getSession())?.session
+      if (current?.user?.id !== recoveryId) {
+        setPassword(''); setConfirm(''); setRecoveryId(null); setStatus('invalid')
+        return
+      }
       authResult(await supabase.auth.updateUser({ password }))
       navigate('/account', { replace: true })
     } catch (err) {
-      setError(authMessage(err))
+      if (err?.code === 'insufficient_aal') {
+        setStepUp(true)
+        setError('')
+      } else setError(authMessage(err))
     } finally {
       setBusy(false)
     }
   }
 
-  if (status === 'invalid') return <VerifyEmail purpose="recovery" onVerified={() => setStatus('ready')} />
+  if (status === 'invalid') return <VerifyEmail purpose="recovery" onVerified={id => { setRecoveryId(id || null); setStatus(id ? 'ready' : 'invalid') }} />
 
   return (
     <Shell title="Choose a new password">
       {status === 'loading' && <p>Checking your reset link…</p>}
-      {status === 'ready' && (
+      {status === 'ready' && stepUp && <div className="space-y-4">
+        <h2 className="text-xl font-bold">Verify your authenticator to continue</h2>
+        <RecoveryAuthenticator key={recoveryId} userId={recoveryId} onVerified={() => { setStepUp(false); setVerifiedNotice(true) }} />
+        <Link href="/signin" className="underline">Cancel recovery and log in</Link>
+      </div>}
+      {status === 'ready' && !stepUp && (
         <form onSubmit={submit} className="space-y-5">
           <Alert>{error}</Alert>
+          {verifiedNotice && <Alert kind="info">Authenticator verified. Review your new password and select Update password to finish.</Alert>}
           <Field label="New password" id="password" type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
           <Field label="Confirm password" id="confirm" type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
           <PasswordHelp password={password} onSuggest={(value) => { setPassword(value); setConfirm(value) }} />
@@ -362,7 +385,7 @@ export function Account() {
         {role === 'moderator' && <Link href="/blog" className="block text-sm font-semibold underline">Find comments to moderate</Link>}
         <AddPasskey />
         {isIdleStaffRole(role) && <StaffIdleSettings />}
-        {role === 'owner' && <OwnerAuthenticator key={user.id} userId={user.id} />}
+        <OwnerAuthenticator key={user.id} userId={user.id} allowEnrollment={role === 'owner' || import.meta.env.VITE_ARNITE_MEMBER_MFA_ENABLED === 'true'} />
         <Button variant="secondary" onClick={logout}>Sign out</Button>
       </div>
     </Shell>

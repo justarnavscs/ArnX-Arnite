@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { authResult, supabase } from '../lib/supabase'
 import { Alert, Button, Field } from './ui'
-import { confirmAuthenticatorEnrollmentSession, ownerAuthenticatorMessage, readOwnerAssurance, readOwnerAuthenticator, safeEnrollmentDisplay } from './owner-authenticator.js'
+import { confirmAuthenticatorEnrollmentSession, ownerAuthenticatorMessage, readVerifiedAuthenticatorSession, readOwnerAuthenticator, safeEnrollmentDisplay } from './owner-authenticator.js'
 
-export default function OwnerAuthenticator({ userId }) {
+export default function OwnerAuthenticator({ userId, allowEnrollment = true }) {
   const [open, setOpen] = useState(false)
   return (
     <section className="space-y-4 rounded-2xl border border-black/10 bg-white/60 p-5" aria-labelledby="owner-mfa-heading">
@@ -11,13 +11,17 @@ export default function OwnerAuthenticator({ userId }) {
       <Button variant="secondary" aria-expanded={open} aria-controls="owner-mfa-settings"
         onClick={() => setOpen((value) => !value)}>{open ? 'Close authenticator settings' : 'Manage authenticator app'}</Button>
       <div id="owner-mfa-settings" hidden={!open}>
-        {open && <AuthenticatorSettings userId={userId} />}
+        {open && <AuthenticatorSettings userId={userId} allowEnrollment={allowEnrollment} />}
       </div>
     </section>
   )
 }
 
-function AuthenticatorSettings({ userId }) {
+export function RecoveryAuthenticator({ userId, onVerified }) {
+  return <AuthenticatorSettings userId={userId} allowEnrollment={false} recovery onVerified={onVerified} />
+}
+
+function AuthenticatorSettings({ userId, allowEnrollment, recovery = false, onVerified }) {
   const auth = supabase.auth
   const live = useRef(false)
   const operation = useRef(false)
@@ -68,23 +72,25 @@ function AuthenticatorSettings({ userId }) {
     }
   }
 
-  function enroll() {
+  function enroll(backup = false) {
     return run(async () => {
       const snapshot = await readOwnerAuthenticator(auth, userId)
       if (!live.current) return
-      if (snapshot.verified.length) {
+      if (!allowEnrollment || recovery) return
+      if (backup ? (snapshot.level !== 'aal2' || snapshot.verified.length !== 1) : snapshot.verified.length > 0) {
         setState({ status: 'ready', ...snapshot })
-        setNotice('An authenticator app is already set up.')
+        setNotice(backup ? 'Verify this browser before adding a separate backup authenticator.' : 'An authenticator app is already set up.')
         return
       }
-      const enrollment = authResult(await auth.mfa.enroll({ factorType: 'totp', issuer: 'Arnite' }))
+      const enrollment = authResult(await auth.mfa.enroll({ factorType: 'totp', issuer: 'Arnite', ...(backup ? { friendlyName: 'Backup authenticator' } : {}) }))
       if (!live.current) return
       await confirmAuthenticatorEnrollmentSession(auth, userId)
+      await readVerifiedAuthenticatorSession(auth, userId)
       if (!live.current) return
       const display = safeEnrollmentDisplay(enrollment)
       if (!display) throw Object.assign(new Error('No usable authenticator setup details'), { code: 'arnite_mfa_setup_details_unavailable' })
       setCode('')
-      setFlow({ mode: 'enroll', ...display })
+      setFlow({ mode: 'enroll', backup, ...display })
     }, 'Couldn’t set up an authenticator app. Try again.')
   }
 
@@ -92,7 +98,7 @@ function AuthenticatorSettings({ userId }) {
     event.preventDefault()
     if (!flow || busy || !/^\d{6}$/.test(code) || (flow.mode === 'enroll' && !flow.qr && !flow.setupKey)) return
     await run(async () => {
-      await readOwnerAssurance(auth, userId)
+      await readVerifiedAuthenticatorSession(auth, userId)
       if (!live.current) return
       try {
         authResult(await auth.mfa.challengeAndVerify({ factorId: flow.id, code }))
@@ -112,6 +118,7 @@ function AuthenticatorSettings({ userId }) {
       setNotice(flow.mode === 'enroll'
         ? 'Authenticator app added. Two-step verification is confirmed for this browser session.'
         : 'Two-step verification is confirmed for this browser session.')
+      if (recovery && flow.mode === 'challenge') onVerified?.()
     }, 'Couldn’t confirm two-step verification. Check your authenticator app and try again.')
   }
 
@@ -141,14 +148,17 @@ function AuthenticatorSettings({ userId }) {
       }}>Retry authenticator status</Button>}
 
       {available && !flow && <>
-        <p>Pair an authenticator app to verify this browser with a separate six-digit code. This does not require two-step verification at every login or for owner actions yet.</p>
+        {recovery ? <p>Verify a code from your existing authenticator or your separate backup app. Email recovery alone cannot change the password of an authenticator-protected account. No available factor? Do not repeatedly request reset emails.</p> : <p>Pair an authenticator app to verify this browser with a separate six-digit code. Enrollment is optional. Arnite does not yet require that code at every login or for every sensitive action.</p>}
         {state.level === 'aal2' && <p><strong>This browser session is verified at the higher assurance level.</strong></p>}
         {!factorId && <>
-          <p>No authenticator app is set up. Setting one up may sign you out on other devices. Keep access to the app you use.</p>
-          <Button busy={busy} onClick={enroll}>Set up an authenticator app</Button>
+          {recovery ? <Alert>No verified authenticator is available for this recovery. Start again or use an existing independent recovery method.</Alert> : <p>No authenticator app is set up. Setting one up may sign you out on other devices. Email alone cannot recover a lost authenticator: prepare a separate backup app or the authenticator’s securely supported backup first.</p>}
+          {!recovery && allowEnrollment && <Button busy={busy} onClick={() => enroll(false)}>Set up an authenticator app</Button>}
+          {!recovery && !allowEnrollment && <p>New authenticator enrollment is not available to this account yet.</p>}
         </>}
-        {factorId && state.level !== 'aal2' && <>
-          <p>Your authenticator app is set up, but this browser session has not completed two-step verification.</p>
+        {factorId && <>
+          {state.level !== 'aal2' ? <p>Your authenticator app is set up, but this browser session has not completed two-step verification.</p> : <p>You can confirm a fresh code from your authenticator again when a sensitive action requires it.</p>}
+          {!recovery && allowEnrollment && state.verified.length === 1 && <div className="space-y-2 rounded-xl border border-amber-800/25 p-3"><p><strong>Set up a separate backup authenticator.</strong> If you lose your only factor, password reset by email will not recover your account. Save a second authenticator on an independent device, not just another app on the same phone.</p>{state.level === 'aal2' && <Button variant="secondary" busy={busy} onClick={() => enroll(true)}>Add backup authenticator</Button>}</div>}
+          {!recovery && state.verified.length > 1 && <p><strong>Multiple verified authenticators:</strong> Keep at least one securely available independently of your primary device.</p>}
           {state.verified.length > 1 && <div>
             <label htmlFor="owner-mfa-factor" className="font-semibold">Authenticator app</label>
             <select id="owner-mfa-factor" className="mt-1 block min-h-11 w-full rounded-lg border border-black/15 bg-white px-3"
@@ -156,12 +166,13 @@ function AuthenticatorSettings({ userId }) {
               {state.verified.map(({ id, label }, index) => <option value={id} key={id}>{label || `Authenticator app ${index + 1}`}</option>)}
             </select>
           </div>}
-          <Button onClick={() => { setError(''); setNotice(''); setFlow({ mode: 'challenge', id: factorId }) }}>Verify this browser</Button>
+          <Button onClick={() => { setError(''); setNotice(''); setFlow({ mode: 'challenge', id: factorId }) }}>{state.level === 'aal2' ? 'Verify a fresh code' : 'Verify this browser'}</Button>
         </>}
       </>}
 
       {flow && <form className="space-y-4" noValidate onSubmit={submit}>
         {flow.mode === 'enroll' && <>
+          {flow.backup && <p>Scan this only on your separate backup device. Do not replace the existing entry or delete the primary factor.</p>}
           <p>Keep these setup details private: anyone with them can generate your codes.</p>
           {flow.qr ? <>
             <p>Scan this QR code with your authenticator app.</p>

@@ -36,7 +36,7 @@ export default function VerifyEmail({ initialEmail = '', purpose = 'signup', onV
     try {
       const data = await verifyEmailCredential(email.trim(), value.trim(), purpose)
       if (!recovery) rememberSignInMethod('email', data?.session)
-      if (data?.session) onVerified?.()
+      if (data?.session) onVerified?.(data.session.user?.id)
     } catch (error) {
       if (error.code === 'invalid_confirmation_input') {
         setError('Enter the email and code, or paste the original confirmation link.')
