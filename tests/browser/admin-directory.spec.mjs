@@ -41,7 +41,7 @@ async function login(page, fixtures) {
 }
 
 test('role filter and sorting work immediately for a small directory with paginated results', async ({page})=>{
-  const fixtures=Array.from({length:36},(_,i)=>profile(i, i===2||i===3?'admin':'commenter'))
+  const fixtures=Array.from({length:36},(_,i)=>profile(i, i===2||i===3?'admin':i===4?'moderator':'commenter'))
   const calls=await login(page,fixtures)
   const table=page.getByRole('table')
   await expect(table.getByRole('row')).toHaveCount(26)
@@ -64,7 +64,21 @@ test('role filter and sorting work immediately for a small directory with pagina
   await expect(table.getByRole('row')).toHaveCount(26)
   expect(calls).toHaveLength(initialCalls)
   await page.setViewportSize({width:320,height:760})
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth && document.body.scrollWidth<=innerWidth)).toBe(true)
+  const region=page.getByRole('region',{name:'Scrollable user directory'})
+  await expect(region).toHaveAttribute('tabindex','0')
+  expect(await region.evaluate(el=>el.scrollWidth>el.clientWidth && el.getBoundingClientRect().right<=innerWidth)).toBe(true)
+  await page.getByLabel('Sort users').selectOption('nameAsc')
+  await expect(table.getByText('Moderator',{exact:true})).toBeVisible()
+  await expect(table.getByText('Commenter',{exact:true}).first()).toBeVisible()
+  const rows=table.locator('tbody tr')
+  const layout=await rows.evaluateAll(elements=>elements.map(row=>{
+    const date=row.cells[2], badge=row.cells[3].querySelector('span'), select=row.cells[4].querySelector('select')
+    const rectCount=el=>{const range=document.createRange();range.selectNodeContents(el);return range.getClientRects().length}
+    return {dateLines:rectCount(date),badgeLines:rectCount(badge),dateWrap:getComputedStyle(date).whiteSpace,badgeWrap:getComputedStyle(badge).whiteSpace,dateSize:parseFloat(getComputedStyle(date).fontSize),badgeSize:parseFloat(getComputedStyle(badge).fontSize),selectHeight:select?.getBoundingClientRect().height}
+  }))
+  expect(layout.length).toBe(25)
+  expect(layout.every(row=>row.dateLines===1 && row.badgeLines===1 && row.dateWrap==='nowrap' && row.badgeWrap==='nowrap' && row.dateSize>=14 && row.badgeSize>=12 && (row.selectHeight===undefined || row.selectHeight>=44))).toBe(true)
 })
 
 test('large directory role filter finds admins beyond the overview sample with a bounded query', async ({page})=>{

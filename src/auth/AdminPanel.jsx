@@ -291,24 +291,25 @@ export default function AdminPanel() {
           <button type="button" className="min-h-11 text-left text-sm font-semibold underline" onClick={() => { setRoleFilter('all'); setSort('newest'); setSearch(''); setSearchField('auto'); setPage(0) }}>Clear filters</button>
         </div>
         <p role="status" className="text-sm text-[#68645e]">{tableStatus==='loading' ? 'Loading directory page…' : tableStatus==='error' ? 'Directory unavailable.' : `Page ${page+1} · ${rows.length} users shown`}</p>
-        <div className="overflow-x-auto rounded-2xl border border-black/10 bg-white/60">
-          <table className="w-full min-w-[640px] text-left text-sm">
+        <div role="region" aria-label="Scrollable user directory" tabIndex={0} className="w-full min-w-0 max-w-full overflow-x-auto rounded-2xl border border-black/10 bg-white/60 focus-visible:outline-2 focus-visible:outline-[#806342]">
+          <table className="w-full min-w-[46rem] table-fixed text-left text-sm">
+            <colgroup><col className="w-[18%]" /><col className="w-[29%]" /><col className="w-[14%]" /><col className="w-[18%]" /><col className="w-[21%]" /></colgroup>
             <thead className="border-b border-black/10 text-xs uppercase tracking-[.12em] text-[#806342]">
-              <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Joined</th><th className="px-4 py-3">Role</th><th className="px-4 py-3 text-right">Change role</th></tr>
+              <tr><th scope="col" className="px-3 py-3">Name</th><th scope="col" className="px-3 py-3">Email</th><th scope="col" className="whitespace-nowrap px-3 py-3">Joined</th><th scope="col" className="whitespace-nowrap px-3 py-3">Role</th><th scope="col" className="whitespace-nowrap px-3 py-3 text-right">Change role</th></tr>
             </thead>
             <tbody>
               {tableStatus === 'loading' && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={5}>Loading…</td></tr>}
               {tableStatus === 'ready' && rows.length === 0 && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={5}>No users found.</td></tr>}
               {rows.map((u) => (
                 <tr key={u.uid} className="border-b border-black/5 last:border-0">
-                  <td className="px-4 py-3 font-semibold">{u.displayName}</td>
-                  <td className="px-4 py-3 text-[#68645e]">{u.email}</td>
-                  <td className="px-4 py-3 text-[#68645e]">{new Date(u.createdAt).toLocaleDateString('en-IN')}</td>
-                  <td className="px-4 py-3"><span className={`rounded-full px-3 py-1 text-xs font-bold ${Object.hasOwn(PILL, u.role) ? PILL[u.role] : PILL.user}`}>{roleName(u.role)}</span></td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="px-3 py-3 font-semibold [overflow-wrap:anywhere]">{u.displayName}</td>
+                  <td className="px-3 py-3 text-[#68645e] [overflow-wrap:anywhere]">{u.email}</td>
+                  <td className="whitespace-nowrap px-3 py-3 text-sm tabular-nums text-[#68645e]">{new Date(u.createdAt).toLocaleDateString('en-IN')}</td>
+                  <td className="px-3 py-3"><span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${Object.hasOwn(PILL, u.role) ? PILL[u.role] : PILL.user}`}>{roleName(u.role)}</span></td>
+                  <td className="px-3 py-3 text-right">
                     {u.uid !== user.id && u.role !== 'owner' && assignableRoles.includes(u.role) && (isOwner || !['admin', 'writer'].includes(u.role)) && (
                       <select aria-label={`Role for ${u.displayName}`} value={u.role} disabled={busyUid !== null}
-                        className="rounded-lg border border-black/20 bg-white px-2 py-1"
+                        className="min-h-11 w-full rounded-lg border border-black/20 bg-white px-2 text-sm"
                         onChange={(event) => {
                           const next = event.target.value
                           if (window.confirm(`Change ${u.displayName} to ${roleName(next)}?\n\n${roleSummary(next)}`)) void setRole(u.uid, next)
