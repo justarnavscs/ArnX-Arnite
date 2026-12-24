@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { authResult, getAuthSettings, passkeysEnabled, supabase } from '../lib/supabase'
 import { LIVE_SIGN_IN_URL, providerReturnUrl, SOCIAL_PROVIDERS, validateProviderStart } from '../lib/provider-signin'
+import { AuthCaptcha, useAuthCaptcha } from './AuthCaptcha'
 import { Alert, Button } from './ui'
 import { clearPendingProvider, rememberSignInMethod, startPendingProvider } from '../lib/sign-in-history.js'
 
 const PROVIDER_LABELS = { google: 'Google', github: 'GitHub' }
 
 export function SignInMethods({ registration = false, consent = true }) {
+  const captcha = useAuthCaptcha()
   const [state, setState] = useState({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [busy, setBusy] = useState('')
@@ -41,7 +43,7 @@ export function SignInMethods({ registration = false, consent = true }) {
     setBusy(provider)
     try {
       if (provider === 'passkey') {
-        const data = authResult(await supabase.auth.signInWithPasskey())
+        const data = authResult(await captcha.protectedRequest((options) => supabase.auth.signInWithPasskey(options)))
         rememberSignInMethod('passkey', data?.session)
       } else {
         // The SDK stores the verifier before returning. Validate the destination,
@@ -87,7 +89,7 @@ export function SignInMethods({ registration = false, consent = true }) {
           disabled={Boolean(busy) || !consent} aria-describedby="provider-sign-in-status"
           onClick={() => void signIn(provider)}>{registration ? 'Continue' : 'Sign in'} with {PROVIDER_LABELS[provider]}</Button>
       ))}
-      {!registration && passkeysEnabled && <Button variant="secondary" busy={busy === 'passkey'} disabled={Boolean(busy)} onClick={() => void signIn('passkey')}>Sign in with a passkey</Button>}
+      {!registration && passkeysEnabled && <><AuthCaptcha captcha={captcha} busy={Boolean(busy)} /><Button variant="secondary" busy={busy === 'passkey'} disabled={Boolean(busy) || !captcha.ready} onClick={() => void signIn('passkey')}>Sign in with a passkey</Button></>}
     </div>
   )
 }
