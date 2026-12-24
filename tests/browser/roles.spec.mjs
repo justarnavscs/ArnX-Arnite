@@ -111,6 +111,15 @@ for (const role of ['owner', 'admin']) {
     })
     await page.getByRole('link', { name: 'Open admin panel without holding', exact: true }).click()
     await expect(page.getByText('Fixture member')).toBeVisible()
+    const overview = page.getByRole('region', { name: 'Admin overview' })
+    await expect(overview.getByRole('status')).toHaveText('Latest loaded directory')
+    await expect(overview.getByRole('heading', { name: 'Recent profiles' })).toBeVisible()
+    await expect(overview.getByLabel('Staff share of loaded profiles')).toHaveText('50%')
+    await expect(overview.getByText('1 staff members in 2 loaded profiles')).toBeVisible()
+    await page.setViewportSize({ width: 320, height: 760 })
+    await expect(overview).toBeVisible()
+    expect(await overview.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+    await page.setViewportSize({ width: 1280, height: 800 })
     await page.getByText('What each role can do').click()
     await expect(page.getByText(/Creates and edits own unpublished drafts/)).toBeVisible()
     await expect(page.getByLabel('Role for Fixture staff')).toHaveCount(0)
@@ -135,3 +144,16 @@ for (const role of ['owner', 'admin']) {
     expect(changes).toEqual([{ target: memberId, new_role: 'writer' }])
   })
 }
+
+
+test('admin overview does not invent counts if the directory cannot load', async ({ page }) => {
+  await login(page, 'admin', (route, url) => {
+    if (url.pathname.endsWith('/arnite_profiles')) return route.fulfill({ status: 503, json: { message: 'Unavailable' } })
+    return route.abort()
+  })
+  await page.getByRole('link', { name: 'Open admin panel without holding', exact: true }).click()
+  const overview = page.getByRole('region', { name: 'Admin overview' })
+  await expect(overview.getByRole('status')).toHaveText('Directory unavailable')
+  await expect(overview.getByLabel('Staff share of loaded profiles')).toHaveText('—')
+  await expect(page.getByText('Couldn’t load users. Refresh to try again.')).toBeVisible()
+})
