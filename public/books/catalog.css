@@ -73,3 +73,7 @@ body.bookshop{font-family:'Hanken Grotesk Variable','Noto Sans Devanagari',syste
 .bookshop .book-nav-more:not([open]) .book-nav-menu{display:none}
 .bookshop .book-nav-more summary:focus-visible{outline-color:#a8dcff}
 @media(min-width:54rem){.bookshop .book-card{min-height:24rem}}
+
+/* Keep focused/linked content out from under the sticky portfolio bar. */
+html:has(body.bookshop){scroll-padding-block-start:100px}
+.bookshop .book-art,.bookshop .book-copy a,.bookshop .detail-copy a{scroll-margin-block-start:100px}

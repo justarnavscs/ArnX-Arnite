@@ -25,7 +25,7 @@ jobs:
       - run: npm run build
       - run: npm run test:newsletter
       - run: npm run test:push
-      - run: node --test tests/server/roles.test.mjs tests/server/account-control.test.mjs tests/server/canary-phase1.test.mjs tests/server/canary-phase2.test.mjs tests/server/account-controls-native-api.test.mjs
+      - run: node --test tests/server/roles.test.mjs tests/server/account-control.test.mjs tests/server/canary-phase1.test.mjs tests/server/canary-phase2.test.mjs tests/server/account-controls-native-api.test.mjs tests/server/general-native-moderation.test.mjs
       - run: node --test tests/server/device-sessions.test.mjs tests/server/security-activity.test.mjs tests/server/articles.test.mjs tests/server/public-reading.test.mjs
       - run: npm audit --omit=dev --audit-level=high
       - run: npx playwright install --with-deps chromium
