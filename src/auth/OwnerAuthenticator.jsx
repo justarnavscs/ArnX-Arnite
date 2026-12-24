@@ -3,7 +3,7 @@ import { authResult, supabase } from '../lib/supabase'
 import { Alert, Button, Field } from './ui'
 import { confirmAuthenticatorEnrollmentSession, ownerAuthenticatorMessage, readVerifiedAuthenticatorSession, readOwnerAuthenticator, safeEnrollmentDisplay } from './owner-authenticator.js'
 
-export default function OwnerAuthenticator({ userId, allowEnrollment = true }) {
+export default function OwnerAuthenticator({ userId, allowEnrollment = true, requireBackupAcknowledgment = false }) {
   const [open, setOpen] = useState(false)
   return (
     <section className="space-y-4 rounded-2xl border border-black/10 bg-white/60 p-5" aria-labelledby="owner-mfa-heading">
@@ -11,7 +11,7 @@ export default function OwnerAuthenticator({ userId, allowEnrollment = true }) {
       <Button variant="secondary" aria-expanded={open} aria-controls="owner-mfa-settings"
         onClick={() => setOpen((value) => !value)}>{open ? 'Close authenticator settings' : 'Manage authenticator app'}</Button>
       <div id="owner-mfa-settings" hidden={!open}>
-        {open && <AuthenticatorSettings userId={userId} allowEnrollment={allowEnrollment} />}
+        {open && <AuthenticatorSettings userId={userId} allowEnrollment={allowEnrollment} requireBackupAcknowledgment={requireBackupAcknowledgment} />}
       </div>
     </section>
   )
@@ -21,7 +21,7 @@ export function RecoveryAuthenticator({ userId, onVerified }) {
   return <AuthenticatorSettings userId={userId} allowEnrollment={false} recovery onVerified={onVerified} />
 }
 
-function AuthenticatorSettings({ userId, allowEnrollment, recovery = false, onVerified }) {
+function AuthenticatorSettings({ userId, allowEnrollment, requireBackupAcknowledgment = false, recovery = false, onVerified }) {
   const auth = supabase.auth
   const live = useRef(false)
   const operation = useRef(false)
@@ -33,6 +33,7 @@ function AuthenticatorSettings({ userId, allowEnrollment, recovery = false, onVe
   const [factorChoice, setFactorChoice] = useState('')
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  const [backupAcknowledged, setBackupAcknowledged] = useState(false)
 
   useEffect(() => {
     live.current = true
@@ -76,7 +77,7 @@ function AuthenticatorSettings({ userId, allowEnrollment, recovery = false, onVe
     return run(async () => {
       const snapshot = await readOwnerAuthenticator(auth, userId)
       if (!live.current) return
-      if (!allowEnrollment || recovery) return
+      if (!allowEnrollment || recovery || (!backup && requireBackupAcknowledgment && !backupAcknowledged)) return
       if (backup ? (snapshot.level !== 'aal2' || snapshot.verified.length !== 1) : snapshot.verified.length > 0) {
         setState({ status: 'ready', ...snapshot })
         setNotice(backup ? 'Verify this browser before adding a separate backup authenticator.' : 'An authenticator app is already set up.')
@@ -152,13 +153,15 @@ function AuthenticatorSettings({ userId, allowEnrollment, recovery = false, onVe
         {state.level === 'aal2' && <p><strong>This browser session is verified at the higher assurance level.</strong></p>}
         {!factorId && <>
           {recovery ? <Alert>No verified authenticator is available for this recovery. Start again or use an existing independent recovery method.</Alert> : <p>No authenticator app is set up. Setting one up may sign you out on other devices. Email alone cannot recover a lost authenticator: prepare a separate backup app or the authenticator’s securely supported backup first.</p>}
-          {!recovery && allowEnrollment && <Button busy={busy} onClick={() => enroll(false)}>Set up an authenticator app</Button>}
+          {!recovery && allowEnrollment && requireBackupAcknowledgment && <div className="space-y-2 rounded-xl border border-amber-800/25 p-3"><p><strong>Before setup:</strong> Prepare an independent backup device. Losing every verified authenticator can lock you out even if you can receive email. Your account role will not change automatically.</p><label className="flex min-h-11 items-center gap-3"><input type="checkbox" checked={backupAcknowledged} onChange={(event) => setBackupAcknowledged(event.target.checked)} />I have an independent backup device ready.</label></div>}
+          {!recovery && allowEnrollment && <Button busy={busy} disabled={requireBackupAcknowledgment && !backupAcknowledged} onClick={() => enroll(false)}>Set up an authenticator app</Button>}
           {!recovery && !allowEnrollment && <p>New authenticator enrollment is not available to this account yet.</p>}
         </>}
         {factorId && <>
           {state.level !== 'aal2' ? <p>Your authenticator app is set up, but this browser session has not completed two-step verification.</p> : <p>You can confirm a fresh code from your authenticator again when a sensitive action requires it.</p>}
           {!recovery && allowEnrollment && state.verified.length === 1 && <div className="space-y-2 rounded-xl border border-amber-800/25 p-3"><p><strong>Set up a separate backup authenticator.</strong> If you lose your only factor, password reset by email will not recover your account. Save a second authenticator on an independent device, not just another app on the same phone.</p>{state.level === 'aal2' && <Button variant="secondary" busy={busy} onClick={() => enroll(true)}>Add backup authenticator</Button>}</div>}
           {!recovery && state.verified.length > 1 && <p><strong>Multiple verified authenticators:</strong> Keep at least one securely available independently of your primary device.</p>}
+          {!recovery && requireBackupAcknowledgment && state.verified.length > 1 && <p>Two verified factors are recorded. Keep your backup on a separate device. This does not grant Co-owner access; the original Owner must separately authorize any promotion.</p>}
           {state.verified.length > 1 && <div>
             <label htmlFor="owner-mfa-factor" className="font-semibold">Authenticator app</label>
             <select id="owner-mfa-factor" className="mt-1 block min-h-11 w-full rounded-lg border border-black/15 bg-white px-3"
