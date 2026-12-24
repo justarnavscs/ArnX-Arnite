@@ -328,3 +328,37 @@ test('private live profile card previews typing and discard without writing; exi
   await expect(preview.getByTestId('draft-display-name')).toHaveText('Arnite Preview')
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=320)).toBe(true)
 })
+
+test('an in-flight profile response cannot restore the old account after sign-out',async ({page})=>{
+  await mockSupabase(page)
+  await page.goto('/signin')
+  await page.getByLabel('Email',{exact:true}).fill(email)
+  await page.getByLabel('Password',{exact:true}).fill(password)
+  await page.getByRole('button',{name:'Log in',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'Your account'})).toBeVisible()
+  let release,enteredResolve
+  const entered=new Promise(resolve=>{enteredResolve=resolve})
+  const paused=new Promise(resolve=>{release=resolve})
+  let delayed=false
+  await page.route('https://arnite-test.example/rest/v1/arnite_profiles?**',async route=>{
+    if(route.request().method()!=='GET'||delayed) return route.fallback()
+    delayed=true
+    enteredResolve()
+    await paused
+    await route.fulfill({json:{display_name:'Old delayed identity',role:'owner'}})
+  })
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+  await entered
+  await page.getByRole('button',{name:'Sign out'}).click()
+  await expect(page).toHaveURL(/\/signin$/)
+  release()
+  await expect(page.getByRole('heading',{name:'Log in',exact:true})).toBeVisible()
+  await expect(page.getByText('Old delayed identity')).toHaveCount(0)
+  await expect(page.getByRole('button',{name:'Open admin panel'})).toHaveCount(0)
+  // A subsequent signed-in account fetch can complete normally.
+  await page.getByLabel('Email',{exact:true}).fill(email)
+  await page.getByLabel('Password',{exact:true}).fill(password)
+  await page.getByRole('button',{name:'Log in',exact:true}).click()
+  await expect(page.getByLabel('Display name',{exact:true})).toHaveValue('Test Member')
+  await expect(page.getByText('Old delayed identity')).toHaveCount(0)
+})
