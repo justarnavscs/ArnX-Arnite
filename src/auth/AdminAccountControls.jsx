@@ -87,7 +87,7 @@ function AccountActionDialog({ title, busy, onCancel, restoreFocus, children }) 
   </dialog>
 }
 
-export default function AdminAccountControls({ actor, actorRole, target, restriction, onUpdated }) {
+export default function AdminAccountControls({ actor, actorRole, target, restriction, onUpdated, mode='canary' }) {
   const [operation, setOperation] = useState(null)
   const [hours, setHours] = useState('24')
   const [busy, setBusy] = useState(false)
@@ -97,7 +97,7 @@ export default function AdminAccountControls({ actor, actorRole, target, restric
   const pending = useRef(false)
   const operationId = useRef(null)
   const restoreFocus = useRef(null)
-  if (actorRole!=='owner' || target.uid===actor.id || target.role==='owner') return null
+  if (actorRole!=='owner' || target.uid===actor.id || target.role==='owner' || (mode==='general'&&!['viewer','commenter'].includes(target.role))) return null
   async function apply(event) {
     event.preventDefault()
     if (pending.current || challenge) return
@@ -110,8 +110,8 @@ export default function AdminAccountControls({ actor, actorRole, target, restric
     setNotice('')
     try {
       operationId.current ||= crypto.randomUUID()
-      const result=await accountControlRequest(actor.id,{target:target.uid,action:operation,hours:operation==='suspended'?Number(hours):null,requestId:operationId.current})
-      if(result?.status!==operation||result?.confirmed!==true||result?.scope!=='native-provider-and-revocation-transaction')throw new Error('Unconfirmed action')
+      const result=await accountControlRequest(actor.id,{target:target.uid,action:operation,hours:operation==='suspended'?Number(hours):null,requestId:operationId.current},mode)
+      if(result?.status!==operation||result?.confirmed!==true||result?.scope!==(mode==='general'?'native-provider-and-existing-session-revocation':'native-provider-and-revocation-transaction'))throw new Error('Unconfirmed action')
       operationId.current=null
       setNotice(operation==='cleared' ? 'Provider unban confirmed. Old-session revocation committed; a fresh sign-in is required.' : operation==='banned' ? 'Provider ban confirmed; existing-session revocation committed.' : 'Provider suspension confirmed; existing-session revocation committed.')
       setOperation(null)
@@ -159,6 +159,7 @@ export default function AdminAccountControls({ actor, actorRole, target, restric
       <p className="text-xs leading-relaxed">{operation==='cleared' ? 'Restores access after a fresh sign-in.' :
         operation==='banned' ? 'Blocks new provider sign-ins and commits revocation of existing sessions. An in-flight sign-in may leave a concurrent device session.' :
         'Blocks new provider sign-ins for this duration and revokes existing sessions. An in-flight sign-in may leave a concurrent device session.'}</p>
+      {mode==='general' && <p className="rounded-xl border border-amber-700/25 bg-amber-50 p-2 text-xs leading-relaxed">Native provider restriction only. Preissued JWTs may still access direct APIs until expiry. Concurrent sign-ins or unconfirmed provider actions can leave device access possible.</p>}
       {operation==='suspended' && <div className="space-y-2"><label className="block text-sm font-semibold">Duration (hours, 1–720)
         <input className="mt-1 block min-h-11 w-full rounded-md border px-2" type="number" min="1" max="720" step="1" required value={hours}
           disabled={busy || challenge} onChange={event => { setHours(event.target.value); operationId.current=null }} />

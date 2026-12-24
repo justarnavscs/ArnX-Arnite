@@ -144,6 +144,7 @@ export default function AdminPanel() {
   const [data, setData] = useState({ status: 'loading', users: [] })
   const [reload, setReload] = useState(0)
   const [controls, setControls] = useState(null)
+  const [generalControls, setGeneralControls] = useState(null)
   const [search, setSearch] = useState('')
   const [searchField, setSearchField] = useState('auto')
   const [roleFilter, setRoleFilter] = useState('all')
@@ -206,10 +207,19 @@ export default function AdminPanel() {
         if (alive) setControls({ actor: user.id, key: controlsKey, version: reload, value: null })
       }
     }
+    async function checkGeneral() {
+      try {
+        const state=await accountControlRequest(user.id,{targets:JSON.parse(controlsKey)},'general')
+        if(alive)setGeneralControls({actor:user.id,key:controlsKey,version:reload,value:state?.enabled===true&&state.scope==='native-provider-and-existing-session-revocation'&&Array.isArray(state.allowed_ids)&&Array.isArray(state.restrictions)?state:null})
+      }catch{if(alive)setGeneralControls({actor:user.id,key:controlsKey,version:reload,value:null})}
+    }
     void checkControls()
+    void checkGeneral()
     return () => { alive = false }
   }, [isOwner, user?.id, controlsKey, reload, tableStatus])
   const activeControls = isOwner && controls?.actor === user?.id && controls?.key === controlsKey && controls?.version === reload ? controls?.value : null
+
+  const activeGeneral=isOwner&&generalControls?.actor===user?.id&&generalControls?.key===controlsKey&&generalControls?.version===reload?generalControls?.value:null
 
   function refreshDirectory() {
     setData({ status:'loading', users:[] })
@@ -273,6 +283,7 @@ export default function AdminPanel() {
       )}
 
       <h2 className="mt-12 text-xl font-black">Users</h2>
+      {activeGeneral && <p className="mt-2 rounded-xl border border-amber-700/20 bg-amber-50 p-3 text-sm">Ordinary member native controls: only Viewer and Commenter. Preissued JWTs may retain direct API access until expiry; pending or concurrent sign-ins may leave device access possible. A confirmed result verifies provider restriction and existing-session revocation transaction, not universal instant access denial.</p>}
       {activeControls && <p className="mt-2 rounded-xl border border-amber-700/20 bg-amber-50 p-3 text-sm">Account controls are limited to three synthetic test accounts. Confirmed actions verify the provider restriction and existing-session revocation transaction. This does not guarantee that an in-flight sign-in left no concurrent device session. Unconfirmed actions need reconciliation.</p>}
       <p className="mt-2 text-sm text-[#68645e]">Only the owner can grant or revoke Writer. The owner account is locked.</p>
       <details className="mt-4 max-w-2xl rounded-2xl border border-black/10 bg-white/60 p-4 text-sm">
@@ -341,10 +352,10 @@ export default function AdminPanel() {
                     )}
                   </td>
                 </tr>
-                {activeControls && activeControls.allowed_ids.includes(u.uid) && u.uid !== user.id && u.role !== 'owner' && <tr className="border-b border-black/10">
+                {(activeControls?.allowed_ids.includes(u.uid) || (activeGeneral?.allowed_ids.includes(u.uid)&&['viewer','commenter'].includes(u.role))) && u.uid !== user.id && u.role !== 'owner' && <tr className="border-b border-black/10">
                   <td colSpan={5} className="px-3 pb-4 pt-1">
                     <AdminAccountControls key={user.id + u.uid} actor={user} actorRole={role} target={u}
-                      restriction={activeControls.restrictions.find(item => item.id === u.uid)} onUpdated={() => setReload(n => n + 1)} />
+                      mode={activeControls?.allowed_ids.includes(u.uid)?'canary':'general'} restriction={(activeControls?.allowed_ids.includes(u.uid)?activeControls:activeGeneral).restrictions.find(item => item.id === u.uid)} onUpdated={() => setReload(n => n + 1)} />
                   </td>
                 </tr>}
                 </Fragment>
