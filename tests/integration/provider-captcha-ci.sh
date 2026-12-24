@@ -14,7 +14,7 @@ test "$("$cli" --version)" = "3.7.0"
 work="$tmp/project"
 mkdir -p "$work"
 overrides="$(pwd)/tests/integration/provider-captcha-config.toml"
-case "${ARNITE_CAPTCHA_TEST_MODE:?}" in valid|spent) ;; *) exit 2 ;; esac
+case "${ARNITE_CAPTCHA_TEST_MODE:?}" in valid|spent|invalid) ;; *) exit 2 ;; esac
 (cd "$work" && "$cli" init >"$tmp/init.log" 2>&1) || { echo 'Could not initialize local provider defaults.'; exit 1; }
 # Explicit independent baseline: include current original role policy and earlier
 # migrations only; do not install any #80 or later account-control proposals.
@@ -45,8 +45,8 @@ def merge(target, patch):
 merge(defaults, overrides)
 # Public dummy keys documented by Cloudflare; never hosted credentials.
 mode = os.environ['ARNITE_CAPTCHA_TEST_MODE']
-assert mode in ('valid', 'spent')
-defaults['auth']['captcha']['secret'] = ('1' if mode == 'valid' else '3') + 'x0000000000000000000000000000000AA'
+assert mode in ('valid', 'spent', 'invalid')
+defaults['auth']['captcha']['secret'] = {'valid':'1','invalid':'2','spent':'3'}[mode] + 'x0000000000000000000000000000000AA'
 p.write_text(json.dumps(defaults, indent=2) + "\n")
 PATCH_CONFIG
 node --input-type=module - "$work/supabase/provider-signing-keys.json" <<'KEYGEN'

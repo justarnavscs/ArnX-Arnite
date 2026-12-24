@@ -14,3 +14,5 @@ Before activation:
 The configured Playwright suite uses mocked network requests and a fake widget **only inside the test fixture**. It proves SDK token wiring, not provider enforcement or hosted delivery.
 
 The independent CI workflow 'Verify isolated native CAPTCHA' uses a disposable loopback GoTrue stack with official public Cloudflare test keys for valid and spent-token responses. Dummy keys and tokens must never be configured on production; this checks native endpoint enforcement, not actual production secret, challenge accessibility or hosted delivery. The provider public widget has no extra permissions: Managed, exact `www.arnite.me`, and no pre-clearance. No VPN or Incognito-based blanket block is intended.
+
+The public dummy always-pass secret accepted a synthetic arbitrary token in initial CI. Negative invalid/duplicate responses are therefore exercised using Cloudflare's separate always-fail and always-spent test keys. Do not mistake the positive test secret for production validation.

@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [valid, spent]
+        mode: [valid, spent, invalid]
     env:
       ARNITE_CAPTCHA_TEST_MODE: ${{ matrix.mode }}
     runs-on: ubuntu-24.04

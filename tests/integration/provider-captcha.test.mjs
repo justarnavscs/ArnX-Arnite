@@ -67,18 +67,21 @@ const testPassword = 'Synthetic-only-42!'+randomBytes(12).toString('hex')
 const attempt = (client, fixture, proof) => client.auth.signInWithPassword({...fixture, options:options(proof)})
 test('isolated GoTrue enforces CAPTCHA directly, including recovery and signup; test provider modes are independent of production', {timeout:210000}, async () => {
   const mode = process.env.ARNITE_CAPTCHA_TEST_MODE
-  assert.ok(['valid','spent'].includes(mode))
+  assert.ok(['valid','spent','invalid'].includes(mode))
   const keys=readIsolatedEnv(), admin=sessionClient(keys.admin)
   const account=await makeAccount(admin,'captcha-confirmed')
   const fixture={email:account.email,password:account.password}
   denied(await attempt(sessionClient(keys.anon),fixture), 'No token: direct password API')
-  denied(await attempt(sessionClient(keys.anon),fixture,invalid), 'Invalid token: direct password API')
+  // Cloudflare's always-pass dummy secret accepted arbitrary synthetic proof in the initial CI.
+  // Missing-token denial is independent; invalid-token denial is exercised using the provider's
+  // documented always-fail test secret, not asserted against an always-pass dummy secret.
+  if(mode!=='valid') denied(await attempt(sessionClient(keys.anon),fixture,invalid), 'Provider rejected invalid proof: direct password API')
   const subject=await attempt(sessionClient(keys.anon),fixture,dummy)
-  if (mode==='spent') {
-    denied(subject, 'Provider timeout-or-duplicate: direct password API')
-    denied(await sessionClient(keys.anon).auth.signUp({email:safeEmail('spent-signup'),password:testPassword,options:options(dummy)}), 'Provider timeout-or-duplicate: signup')
-    denied(await sessionClient(keys.anon).auth.resetPasswordForEmail(account.email,{redirectTo:source,...options(dummy)}), 'Provider timeout-or-duplicate: recovery')
-    denied(await sessionClient(keys.anon).auth.resend({type:'signup', email:safeEmail('spent-resend'), options:options(dummy)}), 'Provider timeout-or-duplicate: resend')
+  if (mode!=='valid') {
+    denied(subject, 'Provider rejected token ('+mode+'): direct password API')
+    denied(await sessionClient(keys.anon).auth.signUp({email:safeEmail('spent-signup'),password:testPassword,options:options(dummy)}), 'Provider rejected token ('+mode+'): signup')
+    denied(await sessionClient(keys.anon).auth.resetPasswordForEmail(account.email,{redirectTo:source,...options(dummy)}), 'Provider rejected token ('+mode+'): recovery')
+    denied(await sessionClient(keys.anon).auth.resend({type:'signup', email:safeEmail('spent-resend'), options:options(dummy)}), 'Provider rejected token ('+mode+'): resend')
     return
   }
   assert.ok(Boolean(staticResult(subject,'Cloudflare test provider validates password request').session?.access_token))
