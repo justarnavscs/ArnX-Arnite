@@ -17,7 +17,7 @@ export default function AuthProvider({ children }) {
     async function load(user, quiet = false) {
       const ticket = guard.startRead(user?.id)
       if (!active || !ticket) return
-      const apply = (next) => { if (active && guard.currentRead(ticket)) setState(next) }
+      const apply = (next) => { if (active) setState(previous => active && guard.currentRead(ticket) ? next : previous) }
       if (quiet === false) apply({ status: 'loading' })
       try {
         const [profileResult, policyResult] = await Promise.all([
@@ -27,10 +27,10 @@ export default function AuthProvider({ children }) {
         ])
         const row = authResult(profileResult)
         const acknowledged = Boolean(authResult(policyResult))
-        if (active && guard.currentRead(ticket)) setState((previous) => ({
+        if (active) setState((previous) => active && guard.currentRead(ticket) ? ({
           status: 'ready', user, role: row.role, profile: { displayName: row.display_name },
           acknowledged: acknowledged || (previous.user?.id === user.id && previous.acknowledged) || false,
-        }))
+        }) : previous)
       } catch {
         apply({ status: 'error' })
       }
