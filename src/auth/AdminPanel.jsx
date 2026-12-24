@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from '../components/Link'
+import AdminAccountControls from './AdminAccountControls'
 import NotificationActivity from '../admin/NotificationActivity'
 import { SecurityActivityList } from './SecurityActivity'
 import { authResult, supabase } from '../lib/supabase'
@@ -112,6 +113,7 @@ export default function AdminPanel() {
 
   const [data, setData] = useState({ status: 'loading', users: [] })
   const [reload, setReload] = useState(0)
+  const [controls, setControls] = useState(null)
   const [search, setSearch] = useState('')
   const [busyUid, setBusyUid] = useState(null)
   const [message, setMessage] = useState('')
@@ -123,6 +125,22 @@ export default function AdminPanel() {
     fetchDirectory().then((next) => { if (alive) setData(next) })
     return () => { alive = false }
   }, [isStaff, reload])
+
+  useEffect(() => {
+    if (!isStaff || !user?.id) return undefined
+    let alive = true
+    async function checkControls() {
+      try {
+        const state = authResult(await supabase.rpc('arnite_account_control_status'))
+        if (alive) setControls({ actor: user.id, value: state?.enabled === true && Array.isArray(state.restrictions) ? state : null })
+      } catch {
+        if (alive) setControls({ actor: user.id, value: null })
+      }
+    }
+    void checkControls()
+    return () => { alive = false }
+  }, [isStaff, user?.id, reload])
+  const activeControls = controls?.actor === user?.id ? controls?.value : null
 
   const rows = useMemo(() => {
     const needle = search.trim().toLowerCase()
@@ -210,11 +228,11 @@ export default function AdminPanel() {
         <div className="overflow-x-auto rounded-2xl border border-black/10 bg-white/60">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="border-b border-black/10 text-xs uppercase tracking-[.12em] text-[#806342]">
-              <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Joined</th><th className="px-4 py-3">Role</th><th className="px-4 py-3 text-right">Change role</th></tr>
+              <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Joined</th><th className="px-4 py-3">Role</th><th className="px-4 py-3 text-right">Change role</th>{activeControls && <th className="px-4 py-3">Account actions</th>}</tr>
             </thead>
             <tbody>
-              {data.status === 'loading' && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={5}>Loading…</td></tr>}
-              {data.status === 'ready' && rows.length === 0 && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={5}>No users found.</td></tr>}
+              {data.status === 'loading' && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={activeControls ? 6 : 5}>Loading…</td></tr>}
+              {data.status === 'ready' && rows.length === 0 && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={activeControls ? 6 : 5}>No users found.</td></tr>}
               {rows.map((u) => (
                 <tr key={u.uid} className="border-b border-black/5 last:border-0">
                   <td className="px-4 py-3 font-semibold">{u.displayName}</td>
@@ -233,6 +251,10 @@ export default function AdminPanel() {
                       </select>
                     )}
                   </td>
+                  {activeControls && <td className="px-4 py-3 align-top">
+                    <AdminAccountControls key={user.id + u.uid} actor={user} actorRole={role} target={u}
+                      restriction={activeControls.restrictions.find(item => item.id === u.uid)} onUpdated={() => setReload(n => n + 1)} />
+                  </td>}
                 </tr>
               ))}
             </tbody>
