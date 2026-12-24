@@ -1,0 +1,116 @@
+{
+  "verified": "2026-12-24",
+  "source": "Exact Google Play Books og:image public publisher cover requested at width 640; converted to WebP without cropping.",
+  "covers": [
+    {
+      "shortPath": "/b/101",
+      "canonical": "https://www.arnite.me/books/rewire-your-mind.html",
+      "providerVolume": "YjUVEgAAQBAJ",
+      "title": "Rewire Your Mind: Brain Wash: 50 Laws to Rewire Your Mind and Transform Your Life",
+      "source": "https://play.google.com/books/publisher/content/images/frontcover/YjUVEgAAQBAJ?fife=w640",
+      "bytes": 46304,
+      "sha256": "8e6be55e9456d948c5715583c2f5a020287edcb339f9ffd22528858e723e2458",
+      "width": 420,
+      "height": 630
+    },
+    {
+      "shortPath": "/b/102",
+      "canonical": "https://www.arnite.me/books/jarvis-ai.html",
+      "providerVolume": "Kr7TEQAAQBAJ",
+      "title": "JARVIS AI: Logic in Every Layer",
+      "source": "https://play.google.com/books/publisher/content/images/frontcover/Kr7TEQAAQBAJ?fife=w640",
+      "bytes": 23920,
+      "sha256": "a809d7916301ff2b7247f30d780cc29ebeeb85c41af0c4fd9af9c0d69d9ff3bf",
+      "width": 420,
+      "height": 594
+    },
+    {
+      "shortPath": "/b/103",
+      "canonical": "https://www.arnite.me/books/the-elite-output-matrix.html",
+      "providerVolume": "PjAVEgAAQBAJ",
+      "title": "The Elite Output Matrix",
+      "source": "https://play.google.com/books/publisher/content/images/frontcover/PjAVEgAAQBAJ?fife=w640",
+      "bytes": 54836,
+      "sha256": "a64385451fe2fe0fdc78305df3c21611fc656bef03fca3595a0de62624551664",
+      "width": 420,
+      "height": 594
+    },
+    {
+      "shortPath": "/b/104",
+      "canonical": "https://www.arnite.me/books/bound-to-ashes.html",
+      "providerVolume": "KaT4EQAAQBAJ",
+      "title": "Bound to Ashes, Sworn to Crowns",
+      "source": "https://play.google.com/books/publisher/content/images/frontcover/KaT4EQAAQBAJ?fife=w640",
+      "bytes": 52404,
+      "sha256": "b754fe23c0efe530c5810414779f7a17942a27373859a19e557b37a12197bb45",
+      "width": 420,
+      "height": 594
+    },
+    {
+      "shortPath": "/b/105",
+      "canonical": "https://www.arnite.me/books/the-dopamine-of-seduction.html",
+      "providerVolume": "ZLD4EQAAQBAJ",
+      "title": "The Dopamine of Seduction",
+      "source": "https://play.google.com/books/publisher/content/images/frontcover/ZLD4EQAAQBAJ?fife=w640",
+      "bytes": 28974,
+      "sha256": "8091cfd33d18eeaf8b7c6b0417298390d4a61fc9233ab1928c655ba16de9340e",
+      "width": 420,
+      "height": 594
+    },
+    {
+      "shortPath": "/b/106",
+      "canonical": "https://www.arnite.me/books/ai-the-silicon-generation.html",
+      "providerVolume": "IFDAEQAAQBAJ",
+      "title": "AI, The Silicon Generation",
+      "source": "https://play.google.com/books/publisher/content/images/frontcover/IFDAEQAAQBAJ?fife=w640",
+      "bytes": 25698,
+      "sha256": "cce6791568c76b8484269cd2dfddee64f5da6f38e555b7ca368e5900cb9b3f3e",
+      "width": 420,
+      "height": 672
+    },
+    {
+      "shortPath": "/b/107",
+      "canonical": "https://www.arnite.me/books/the-only-protocol.html",
+      "providerVolume": "5DzOEQAAQBAJ",
+      "title": "The Only Protocol",
+      "source": "https://play.google.com/books/publisher/content/images/frontcover/5DzOEQAAQBAJ?fife=w640",
+      "bytes": 67386,
+      "sha256": "2ab067c763bf5f84f7fb0ee3d7d992846ff622410a7b58f2b025a0c39ca41942",
+      "width": 420,
+      "height": 607
+    },
+    {
+      "shortPath": "/b/108",
+      "canonical": "https://www.arnite.me/books/the-universal-ledger.html",
+      "providerVolume": "1yjJEQAAQBAJ",
+      "title": "The Universal Ledger",
+      "source": "https://play.google.com/books/publisher/content/images/frontcover/1yjJEQAAQBAJ?fife=w640",
+      "bytes": 27250,
+      "sha256": "3457ecf195dabd16efc952c8a6ab60d8ee286684d1b9702cc615130aa266061d",
+      "width": 420,
+      "height": 630
+    },
+    {
+      "shortPath": "/b/109",
+      "canonical": "https://www.arnite.me/books/the-html-protocol.html",
+      "providerVolume": "krrGEQAAQBAJ",
+      "title": "The HTML Protocol",
+      "source": "https://play.google.com/books/publisher/content/images/frontcover/krrGEQAAQBAJ?fife=w640",
+      "bytes": 45944,
+      "sha256": "afaff8a9273d17bfa3426d2ede3852de3010fa9024936db545b542b912b328ce",
+      "width": 420,
+      "height": 630
+    },
+    {
+      "shortPath": "/b/110",
+      "canonical": "https://www.arnite.me/books/the-synch-protocol.html",
+      "providerVolume": "TL3AEQAAQBAJ",
+      "title": "The Synch Protocol: The Echo Bureau",
+      "source": "https://play.google.com/books/publisher/content/images/frontcover/TL3AEQAAQBAJ?fife=w640",
+      "bytes": 51414,
+      "sha256": "98641d2ea0f664451d97430646d3f21e9723a60bc82e6d45fd43b3998d95fa4b",
+      "width": 420,
+      "height": 672
+    }
+  ]
+}
