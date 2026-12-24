@@ -36,9 +36,18 @@ test('Co-owner proposal protects pinned owner, fresh assignment, restricted dele
  await subject(ADMIN,CS);await assert.rejects(grant(OTHER),e=>e.code==='42501')
  await subject();await assert.rejects(grant(OTHER),e=>e.code==='42501')
  await grant();await assert.rejects(role(ADMIN,'viewer'),e=>e.code==='42501')
+ await assert.rejects(q('select public.arnite_set_admin($1,false)',[ADMIN]),e=>e.code==='42501')
+ // Even privileged account deletion or cascading auth.users deletion must
+ // not silently remove a Co-owner; original Owner must revoke first.
+ await db.exec('reset role')
+ await assert.rejects(q('delete from public.arnite_profiles where id=$1',[ADMIN]),e=>e.code==='42501')
+ await assert.rejects(q('delete from auth.users where id=$1',[ADMIN]),e=>e.code==='42501')
+ assert.equal((await q('select count(*)::int as n from auth.users where id=$1',[ADMIN]))[0].n,1)
  await subject(ADMIN,CS);await role(TARGET,'writer')
  assert.ok((await q('select id from public.arnite_profiles')).length===4)
  await assert.rejects(role(OWNER,'viewer'),e=>e.code==='42501')
+ await assert.rejects(q('select public.arnite_set_admin($1,false)',[OWNER]),e=>e.code==='42501')
+ await assert.rejects(q("update public.arnite_profiles set role='owner' where id=$1",[ADMIN]),e=>e.code==='42501')
  await assert.rejects(role(ADMIN,'admin'),e=>e.code==='42501')
  await assert.rejects(role(OTHER,'co_owner'),e=>e.code==='22023')
  await assert.rejects(grant(OTHER),e=>e.code==='42501')
