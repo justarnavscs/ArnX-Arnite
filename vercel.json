@@ -1,6 +1,6 @@
 {
   "git": {
-    "deploymentEnabled": { "codex/arnite-live-profile-card-preview": false,
+    "deploymentEnabled": { "codex/arnite-auth-read-generation-guard": false, "codex/arnite-live-profile-card-preview": false,
       "codex/arnite-only-protocol-audiobook": false,
       "codex/arnite-direct-account-controls-main": false,
       "codex/arnite-respectful-blog-reactions": false,
