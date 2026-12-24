@@ -154,7 +154,9 @@ test('admin overview does not invent counts if the directory cannot load', async
   })
   await page.getByRole('link', { name: 'Open admin panel without holding', exact: true }).click()
   const overview = page.getByRole('region', { name: 'Admin overview' })
-  await expect(overview.getByRole('status')).toHaveText('Directory unavailable')
+  // Supabase retries temporary 503 responses. During the retry window, counts must remain unknown.
+  await expect(overview.getByLabel('Staff share of loaded profiles')).toHaveText('—')
+  await expect(overview.getByRole('status')).toHaveText('Directory unavailable', { timeout: 20_000 })
   await expect(overview.getByLabel('Staff share of loaded profiles')).toHaveText('—')
   await expect(page.getByText('Couldn’t load users. Refresh to try again.')).toBeVisible()
 })
