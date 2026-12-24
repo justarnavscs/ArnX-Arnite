@@ -5,6 +5,7 @@ import { confirmAuthenticatorEnrollmentSession, ownerAuthenticatorMessage } from
 const api = 'https://arnite-test.example'
 const ownerId = '41fc4085-ad5f-4040-a161-4b787bb43f67'
 const factorId = '153abcad-81ad-4c6d-bc9f-3976451c9c16'
+const backupId = '253abcad-81ad-4c6d-bc9f-3976451c9c16'
 const challengeId = '718cae12-84f1-45d3-b87a-2865638386c2'
 const email = 'test-owner@example.test'
 const testCode = '123456'
@@ -14,13 +15,13 @@ const factor = { id: factorId, factor_type: 'totp', status: 'verified', friendly
 const encode = (input) => Buffer.from(JSON.stringify(input)).toString('base64url')
 
 async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, enrollDisabled = false,
-  realElevation = true, wrongSignature = false, qrMarkup = svg, setupKey = sampleSetupKey, moderation = null } = {}) {
+  realElevation = true, wrongSignature = false, verifiedEmail = true, qrMarkup = svg, setupKey = sampleSetupKey, moderation = null } = {}) {
   const keys = generateKeyPairSync('ec', { namedCurve: 'P-256' })
   const alt = wrongSignature ? generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey : null
   const kid = randomUUID()
   const jwk = { ...keys.publicKey.export({ format: 'jwk' }), kid, alg: 'ES256', use: 'sig', key_ops: ['verify'] }
   let factors = alreadyEnrolled ? [factor] : []
-  const user = () => ({ id: ownerId, email, role: 'authenticated', aud: 'authenticated', factors })
+  const user = () => ({ id: ownerId, email, role: 'authenticated', aud: 'authenticated', email_confirmed_at: verifiedEmail ? '2026-12-14T00:00:00Z' : undefined, factors })
   const token = (aal) => {
     const now = Math.floor(Date.now() / 1000)
     const unsigned = encode({ typ: 'JWT', alg: 'ES256', kid }) + '.' + encode({
@@ -39,25 +40,34 @@ async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, en
     if (path === '/auth/v1/.well-known/jwks.json') return route.fulfill({ json: { keys: [jwk] } })
     if (path === '/auth/v1/settings') return route.fulfill({ json: { external: {} } })
     if (path === '/auth/v1/token') return route.fulfill({ json: token('aal1') })
+    if (path === '/auth/v1/verify') return route.fulfill({ json: token('aal1') })
+    if (path === '/auth/v1/user' && request.method() === 'PUT') {
+      writes.push('password update')
+      const payload = JSON.parse(Buffer.from(request.headers().authorization.split('.')[1], 'base64url'))
+      if (factors.some(f => f.status==='verified') && payload.aal !== 'aal2') return fail('insufficient_aal')
+      return route.fulfill({ json: user() })
+    }
     if (path === '/auth/v1/user') return route.fulfill({ json: user() })
     if (path === '/auth/v1/logout') return route.fulfill({ status: 204 })
     if (path === '/auth/v1/factors') {
       writes.push('enroll')
       expect(request.postDataJSON()).toMatchObject({ factor_type: 'totp', issuer: 'Arnite' })
       if (enrollDisabled) return fail('mfa_totp_enroll_not_enabled')
-      factors = [{ ...factor, status: 'unverified' }]
-      return route.fulfill({ json: { id: factorId, type: 'totp', totp: { qr_code: qrMarkup, secret: setupKey } } })
+      const id = request.postDataJSON().friendly_name ? backupId : factorId
+      factors = [...factors.filter(f => f.id !== id), { ...factor, id, status: 'unverified' }]
+      return route.fulfill({ json: { id, type: 'totp', totp: { qr_code: qrMarkup, secret: setupKey } } })
     }
-    if (path === '/auth/v1/factors/' + factorId + '/challenge') {
+    if ([factorId,backupId].some(id => path === '/auth/v1/factors/' + id + '/challenge')) {
       writes.push('challenge')
       return route.fulfill({ json: { id: challengeId, type: 'totp', expires_at: Math.floor(Date.now() / 1000) + 60 } })
     }
-    if (path === '/auth/v1/factors/' + factorId + '/verify') {
+    if ([factorId,backupId].some(id => path === '/auth/v1/factors/' + id + '/verify')) {
       writes.push('verify')
       const body = request.postDataJSON()
       expect(body.challenge_id).toBe(challengeId)
       if (body.code !== testCode) return fail('mfa_verification_failed')
-      factors = [factor]
+      const id = path.split('/')[4]
+      factors = factors.map(f => f.id===id ? {...f,status:'verified'} : f)
       return route.fulfill({ json: token(realElevation ? 'aal2' : 'aal1') })
     }
     if (path.endsWith('/arnite_owner_notification_activity')) return route.fulfill({ json: [] })
@@ -85,6 +95,17 @@ async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, en
     if (path.endsWith('/arnite_profiles')) return route.fulfill({ json: { display_name: 'Fixture owner', role } })
     if (path.endsWith('/arnite_account_acknowledgments')) return route.fulfill({ json: [{ policy_version: '2026-12-14' }] })
     return route.abort()
+  })
+  if (moderation) await page.route('**/api/account-controls',async route=>{
+    const request=route.request(),body=request.postDataJSON()
+    const payload=JSON.parse(Buffer.from(request.headers().authorization.split('.')[1],'base64url'))
+    if(body.targets)return route.fulfill({json:{enabled:moderation.enabled,canary:true,allowed_ids:[moderation.target],restrictions:moderation.restriction?[moderation.restriction]:[]}})
+    moderation.requests.push({p_target:body.target,p_operation:body.action,p_hours:body.hours})
+    expect(body.requestId).toMatch(/^[0-9a-f-]{36}$/)
+    if(payload.aal!=='aal2')return route.fulfill({status:428,json:{error:'Verify'}})
+    expect(body.target).toBe(moderation.target)
+    moderation.restriction=body.action==='cleared'?null:{id:moderation.target,status:body.action,expires_at:body.action==='suspended'?'2026-12-31T00:00:00Z':null}
+    return route.fulfill({json:{status:body.action,confirmed:true,scope:'native-provider-and-revocation-transaction'}})
   })
   return writes
 }
@@ -144,10 +165,28 @@ test('existing authenticator uses a challenge, not enrollment, and requires conf
   expect(writes).toEqual(['challenge', 'verify'])
 })
 
-test('member account has no owner authenticator controls', async ({ page }) => {
-  const writes = await mockOwnerAuth(page, { role: 'user' })
+for (const role of ['commenter','viewer','writer','moderator','admin']) {
+  test(`verified ${role} account can enroll and confirm authenticator without role changes`, async ({ page }) => {
+    const writes = await mockOwnerAuth(page, { role })
+    await logIn(page)
+    await expect(page.getByRole('heading', { name: 'Two-step verification' })).toBeVisible()
+    expect(writes).toEqual([])
+    await openSettings(page)
+    await page.getByRole('button', { name: 'Set up an authenticator app' }).click()
+    await expect(page.getByRole('img', { name: 'Scan in your authenticator app' })).toBeVisible()
+    await submitCode(page, testCode)
+    await expect(page.getByRole('status')).toContainText('Authenticator app added. Two-step verification is confirmed')
+    await expect(page.getByRole('button', { name: 'Verify a fresh code' })).toBeVisible()
+    expect(writes).toEqual(['enroll','challenge','verify'])
+  })
+}
+
+test('unverified email cannot manage factors even if the account UI can load', async ({ page }) => {
+  const writes = await mockOwnerAuth(page, { role: 'commenter', verifiedEmail: false })
   await logIn(page)
-  await expect(page.getByRole('heading', { name: 'Two-step verification' })).toHaveCount(0)
+  await openSettings(page)
+  await expect(page.getByRole('alert')).toContainText('Verify your account email')
+  await expect(page.getByRole('button', { name: 'Set up an authenticator app' })).toHaveCount(0)
   expect(writes).toEqual([])
 })
 
@@ -230,22 +269,23 @@ test('direct per-user block controls require explicit confirmation and fresh aut
   await page.goto('/admin')
   const member = page.getByRole('region', { name: 'Moderate Fixture member' })
   await expect(member).toBeVisible()
+  const dialog = page.getByRole('dialog')
   await expect(page.getByRole('link', { name: /Manage IP blocks in Vercel/ })).toHaveAttribute('href', 'https://vercel.com/justarnavscs-projects/arnite/firewall/rules')
   await expect(page.getByRole('region', { name: 'Moderate Fixture owner' })).toHaveCount(0)
   await expect(member.getByRole('button', { name: 'Unblock', exact: true })).toHaveCount(0)
   await member.getByRole('button', { name: 'Ban', exact: true }).click()
-  await expect(member.getByText('member@example.test')).toBeVisible()
-  await member.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(dialog.getByText('member@example.test')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
   expect(moderation.requests).toEqual([])
   await member.getByRole('button', { name: 'Suspend', exact: true }).click()
-  await member.getByLabel('Duration').selectOption('168')
-  const suspend = member.getByRole('button', { name: 'Confirm suspension', exact: true })
+  await dialog.getByLabel('Duration (hours, 1–720)').fill('168')
+  const suspend = dialog.getByRole('button', { name: 'Confirm suspension', exact: true })
   await suspend.click()
-  await expect(member.getByText('Verify this browser first.', { exact: false })).toBeVisible()
+  await expect(dialog.getByText('Verify this browser first.', { exact: false })).toBeVisible()
   await expect(suspend).toBeDisabled()
-  await member.getByLabel('Six-digit authenticator code').fill(testCode)
-  await member.getByRole('button', { name: 'Verify code', exact: true }).click()
-  await expect(member.getByText('Browser verified. Review and confirm the action again.')).toBeVisible()
+  await dialog.getByLabel('Six-digit authenticator code').fill(testCode)
+  await dialog.getByRole('button', { name: 'Verify code', exact: true }).click()
+  await expect(dialog.getByText('Browser verified. Review and confirm the action again.')).toBeVisible()
   expect(moderation.requests).toHaveLength(1)
   expect(writes).toEqual(['challenge', 'verify'])
   await suspend.click()
@@ -254,18 +294,57 @@ test('direct per-user block controls require explicit confirmation and fresh aut
     { p_target: moderation.target, p_operation: 'suspended', p_hours: 168 },
     { p_target: moderation.target, p_operation: 'suspended', p_hours: 168 },
   ])
+  await member.getByRole('button', { name: 'Adjust suspension', exact: true }).click()
+  await dialog.getByLabel('Duration (hours, 1–720)').fill('3')
+  await dialog.getByRole('button', { name: 'Confirm suspension', exact: true }).click()
+  await expect(member.getByRole('status').filter({ hasText: /Suspended until/ })).toBeVisible()
   await member.getByRole('button', { name: 'Ban', exact: true }).click()
-  await member.getByRole('button', { name: 'Confirm ban', exact: true }).click()
-  await expect(member.getByRole('status').filter({ hasText: 'Banned indefinitely' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Confirm ban', exact: true }).click()
+  await expect(member.getByRole('status').filter({ hasText: 'Provider ban active' })).toBeVisible()
   await expect(member.getByRole('button', { name: 'Suspend', exact: true })).toBeDisabled()
   await member.getByRole('button', { name: 'Unblock', exact: true }).click()
-  await member.getByRole('button', { name: 'Confirm unblock', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Confirm unblock', exact: true }).click()
   await expect(member.getByRole('status').filter({ hasText: 'Not restricted' })).toBeVisible()
   expect(moderation.requests.slice(2)).toEqual([
+    { p_target: moderation.target, p_operation: 'suspended', p_hours: 3 },
     { p_target: moderation.target, p_operation: 'banned', p_hours: null },
     { p_target: moderation.target, p_operation: 'cleared', p_hours: null },
   ])
 })
+
+for (const viewport of [{width:320,height:568},{width:390,height:844},{width:1366,height:900}]) {
+  test(`account action dialog stays within ${viewport.width}px without expanding the directory row`,async ({page})=>{
+    await page.setViewportSize(viewport)
+    await page.emulateMedia({reducedMotion:'reduce'})
+    const moderation={enabled:true,target:'5cc40c89-e769-4106-9126-b21ec457d7a3',requests:[],restriction:null}
+    await mockOwnerAuth(page,{alreadyEnrolled:true,moderation})
+    await logIn(page)
+    await page.goto('/admin')
+    const section=page.locator('section[aria-label="Moderate Fixture member"]')
+    const trigger=section.getByRole('button',{name:'Suspend',exact:true})
+    await expect(trigger).toBeVisible()
+    const before=await section.boundingBox()
+    await trigger.click()
+    const dialog=page.getByRole('dialog',{name:'Suspend account: Fixture member'})
+    await expect(dialog).toBeVisible()
+    const box=await dialog.boundingBox()
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x+box.width).toBeLessThanOrEqual(viewport.width+1)
+    expect(box.y).toBeGreaterThanOrEqual(0)
+    expect(box.y+box.height).toBeLessThanOrEqual(viewport.height+1)
+    const after=await section.boundingBox()
+    expect(after.height).toBeLessThanOrEqual(before.height+1)
+    await dialog.getByRole('button',{name:'7 days',exact:true}).click()
+    await expect(dialog.getByLabel('Duration (hours, 1–720)')).toHaveValue('168')
+    await page.keyboard.press('Tab')
+    expect(await dialog.evaluate(node=>node.contains(document.activeElement))).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+    expect(moderation.requests).toEqual([])
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true)
+  })
+}
 
 test('inactive moderation rollout never offers an account block action', async ({ page }) => {
   const moderation = { enabled: false, target: '5cc40c89-e769-4106-9126-b21ec457d7a3', requests: [], restriction: null }
@@ -278,3 +357,95 @@ test('inactive moderation rollout never offers an account block action', async (
 })
 
 
+
+test('verified member can enroll a separate backup authenticator after primary confirmation', async ({ page }) => {
+  const writes = await mockOwnerAuth(page, { role: 'commenter' })
+  await logIn(page)
+  await openSettings(page)
+  await page.getByRole('button', { name: 'Set up an authenticator app' }).click()
+  await submitCode(page, testCode)
+  await expect(page.getByRole('button', { name: 'Add backup authenticator' })).toBeVisible()
+  await page.getByRole('button', { name: 'Add backup authenticator' }).click()
+  await expect(page.getByText(/Scan this only on your separate backup device/)).toBeVisible()
+  await submitCode(page, testCode)
+  await expect(page.getByText('Multiple verified authenticators:', { exact: true })).toBeVisible()
+  expect(writes).toEqual(['enroll','challenge','verify','enroll','challenge','verify'])
+})
+
+test('password recovery for enrolled account requires existing factor, never automatically updates password after challenge', async ({ page }) => {
+  const writes = await mockOwnerAuth(page, { role: 'commenter', alreadyEnrolled: true })
+  await page.goto('/reset')
+  await page.getByLabel('Email address').fill(email)
+  await page.getByLabel('Verification code or link').fill('123456')
+  await page.getByRole('button', { name: 'Verify reset' }).click()
+  await expect(page.getByRole('heading', { name: 'Choose a new password' })).toBeVisible()
+  await page.getByLabel('New password', { exact: true }).fill('Synthetic-password-75!')
+  await page.getByLabel('Confirm password', { exact: true }).fill('Synthetic-password-75!')
+  await page.getByRole('button', { name: 'Update password' }).click()
+  await expect(page.getByRole('heading', { name: 'Verify your authenticator to continue' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Set up an authenticator app' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Verify this browser' }).click()
+  await submitCode(page, testCode)
+  await expect(page.getByText(/Authenticator verified. Review your new password/)).toBeVisible()
+  expect(writes).toEqual(['password update','challenge','verify'])
+  await page.getByRole('button', { name: 'Update password' }).click()
+  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible()
+  expect(writes).toEqual(['password update','challenge','verify','password update'])
+})
+
+test('general native controls are ordinary-member-only with conspicuous retained-JWT limitation',async({page})=>{
+ const moderation={enabled:false,target:'5cc40c89-e769-4106-9126-b21ec457d7a3',requests:[],restriction:null}
+ await mockOwnerAuth(page,{alreadyEnrolled:true,moderation})
+ let requestedActions=0
+ await page.route('**/api/general-account-controls',async route=>{
+  const body=route.request().postDataJSON()
+  if(body.targets)return route.fulfill({json:{enabled:true,scope:'native-provider-and-existing-session-revocation',allowed_ids:[moderation.target],restrictions:[]}})
+  requestedActions++;return route.fulfill({status:503,json:{error:'Not confirmed'}})
+ })
+ await logIn(page);await page.goto('/admin')
+ await expect(page.getByText(/Preissued JWTs may retain direct API access until expiry/)).toBeVisible()
+ const member=page.getByRole('region',{name:'Moderate Fixture member'})
+ await expect(member).toBeVisible()
+ await expect(page.getByRole('region',{name:'Moderate Fixture owner'})).toHaveCount(0)
+ await member.getByRole('button',{name:'Ban',exact:true}).click()
+ const dialog=page.getByRole('dialog')
+ await expect(dialog.getByText(/Preissued JWTs may still access direct APIs until expiry/)).toBeVisible()
+ await dialog.getByRole('button',{name:'Cancel',exact:true}).click()
+ expect(requestedActions).toBe(0)
+})
+
+test.describe('Admin-only optional enrollment gate',()=>{
+  test.skip(process.env.ARNITE_TEST_ADMIN_MFA_ONLY !== 'true', 'Run against separate Admin-only test build')
+  test('verified admin actively opts in, verifies primary and independent backup',async ({page})=>{
+    await page.setViewportSize({width:320,height:800})
+    const writes=await mockOwnerAuth(page,{role:'admin'})
+    await logIn(page);await openSettings(page)
+    const setup=page.getByRole('button',{name:'Set up an authenticator app'})
+    await expect(setup).toBeDisabled()
+    expect(writes).toEqual([])
+    await page.getByLabel('I have an independent backup device ready.').check()
+    await setup.click();await submitCode(page,testCode)
+    await expect(page.getByText(/Set up a separate backup authenticator/)).toBeVisible()
+    await page.getByRole('button',{name:'Add backup authenticator'}).click()
+    await submitCode(page,testCode)
+    await expect(page.getByText(/Two verified factors are recorded/)).toBeVisible()
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+    expect(writes).toEqual(['enroll','challenge','verify','enroll','challenge','verify'])
+  })
+  for (const role of ['commenter','moderator','writer','viewer']) {
+    test(role+' cannot start enrollment under Admin-only UI gate', async ({page})=>{
+      const writes=await mockOwnerAuth(page,{role})
+      await logIn(page);await openSettings(page)
+      await expect(page.getByText('New authenticator enrollment is not available to this account yet.')).toBeVisible()
+      await expect(page.getByRole('button',{name:'Set up an authenticator app'})).toHaveCount(0)
+      expect(writes).toEqual([])
+    })
+  }
+  test('unconfirmed Admin cannot enroll', async ({page})=>{
+    const writes=await mockOwnerAuth(page,{role:'admin',verifiedEmail:false})
+    await logIn(page);await openSettings(page)
+    await expect(page.getByRole('alert')).toContainText('Verify your account email')
+    await expect(page.getByRole('button',{name:'Set up an authenticator app'})).toHaveCount(0)
+    expect(writes).toEqual([])
+  })
+})

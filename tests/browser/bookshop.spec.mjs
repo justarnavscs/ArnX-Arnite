@@ -46,13 +46,15 @@ test('320px menu opens the dedicated shelf; keyboard next and swipe remain conta
   await page.keyboard.press('Enter')
   await expect.poll(()=>shelf.evaluate(e=>e.scrollLeft)).toBeGreaterThan(220)
   await expect(second.getByRole('link',{name:/Google Play Books/})).toBeVisible()
-  await second.locator('.book-art').scrollIntoViewIfNeeded()
+  await second.locator('.book-art').evaluate(e=>e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}))
   const card=await second.locator('.book-art').boundingBox()
   const client=await context.newCDPSession(page)
   expect(card).not.toBeNull()
   expect(card.y+60).toBeLessThan(760)
   {
-    const y=Math.min(card.y+60,700),x=260
+    const y=Math.round(Math.min(card.y+card.height/2,700)),x=260
+    // Confirm gesture begins on the actual cover, not a sticky header/overlay.
+    expect(await page.evaluate(({x,y})=>Boolean(document.elementFromPoint(x,y)?.closest('#book-2 .book-art')),{x,y})).toBe(true)
     await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]})
     for(const move of [210,160,110,55]) await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:move,y}]})
     await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})

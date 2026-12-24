@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
 import test from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
+import { deviceAuthSchema } from '../helpers/device-auth-schema.mjs'
 
 const id = (i) => `10000000-0000-4000-8000-${String(i).padStart(12, '0')}`
 const [OWNER, ADMIN, WRITER, OTHER_WRITER, MOD, COMMENTER, VIEWER, STALE] = Array.from({ length: 8 }, (_, i) => id(i + 1))
@@ -17,6 +18,7 @@ test('least-privilege role rollout preserves staff editorial access and enforces
     create role anon nologin; create role authenticated nologin; create role service_role nologin;
     create schema auth;
     create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb);
+    ${deviceAuthSchema}
     create function auth.uid() returns uuid language sql stable as
       'select nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid';
     grant usage on schema auth to anon, authenticated;

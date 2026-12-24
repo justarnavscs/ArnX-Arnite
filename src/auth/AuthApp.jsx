@@ -6,7 +6,7 @@ import AccountAgreement from './AccountAgreement'
 import AuthProvider from './AuthProvider'
 import VerifyEmail from './VerifyEmail'
 import { useAuth } from './authContext'
-import { canPublishBlog, canWriteBlog } from './roles'
+import { canPublishBlog, canWriteBlog, isCoowner } from './roles'
 import { Account, Forgot, LoadError, ResetPassword, SignIn, SignUp } from './pages'
 import { NewsletterPreferences } from '../newsletter/Newsletter'
 import { Shell } from './ui'
@@ -20,6 +20,7 @@ const NewsletterAdmin = lazy(() => import('../newsletter/NewsletterAdmin'))
 const SiteEditor = lazy(() => import('../editor/SiteEditor'))
 const PushPreferences = lazy(() => import('../push/PushPreferences'))
 const PushEditor = lazy(() => import('../push/PushEditor'))
+const ActiveDevices = lazy(() => import('./ActiveDevices'))
 const AccountActivity = lazy(() => import('./SecurityActivity'))
 
 const PUBLIC_PATHS = ['/signin', '/signup', '/forgot', '/verify']
@@ -70,6 +71,7 @@ function PrivateWorkspace({ path, user, role, acknowledged }) {
   if (path === '/browser-notifications') return <Suspense fallback={<Shell title="Browser notifications">Loading…</Shell>}><PushPreferences key={user.id} canEnable={acknowledged} /></Suspense>
   if (!acknowledged) return <AccountAgreement key={user.id} />
   if (path === '/forgot') return <Forgot key={user.id} initialEmail={user.email || ''} fromAccount />
+  if (path === '/active-devices') return <Suspense fallback={<Shell title="Active devices">Loading…</Shell>}><ActiveDevices key={user.id} userId={user.id} /></Suspense>
   if (path === '/account-activity') return <Suspense fallback={<Shell title="Security activity">Loading…</Shell>}><AccountActivity key={user.id} userId={user.id} /></Suspense>
   if (path === '/newsletter-admin') {
     if (role !== 'owner') return <Shell title="Not authorised" subtitle="Only the site owner can send email updates." />
@@ -80,8 +82,8 @@ function PrivateWorkspace({ path, user, role, acknowledged }) {
     return <Suspense fallback={<Shell title="Browser notification sender">Loading…</Shell>}><PushEditor key={user.id} /></Suspense>
   }
   if (path === '/site-editor') {
-    if (role !== 'owner') return <Shell title="Not authorised" subtitle="Only the site owner can edit the homepage." />
-    return <Suspense fallback={<Shell title="Visual site editor">Loading…</Shell>}><SiteEditor key={user.id} /></Suspense>
+    if (role !== 'owner' && !isCoowner(role)) return <Shell title="Not authorised" subtitle="Only the site owner and authorised Co-owner can edit homepage drafts." />
+    return <Suspense fallback={<Shell title="Visual site editor">Loading…</Shell>}><SiteEditor key={user.id} canPublish={role === 'owner'} /></Suspense>
   }
   if (path === '/editor') {
     if (!canWriteBlog(role)) return <Shell title="Not authorised" subtitle="Blog drafts are only available to writers, admins and the owner." />

@@ -70,6 +70,27 @@ export async function verifyEmailCredential(email, value, purpose = 'signup') {
   throw invalidConfirmation()
 }
 
+// Recovery never trusts a browser-local user flag or a callback query error.
+// Recheck the exact provider session after credential exchange and before any
+// password update; a banned/revoked Auth user must not authorize recovery.
+export async function confirmRecoverySession(data) {
+  const candidate = data?.session
+  if (!candidate?.access_token || !candidate.user?.id) throw invalidConfirmation()
+  try {
+    const signedUser = authResult(await supabase.auth.getUser(candidate.access_token))?.user
+    if (signedUser?.id !== candidate.user.id || signedUser.is_anonymous) throw invalidConfirmation()
+    return signedUser.id
+  } catch (error) {
+    // If the provider denied the just-issued recovery session, clear only the
+    // same browser session. Do not clear or overwrite an unrelated account.
+    try {
+      const current = (await supabase.auth.getSession()).data?.session
+      if (current?.access_token === candidate.access_token) await supabase.auth.signOut({ scope: 'local' })
+    } catch { /* preserve original provider denial */ }
+    throw error
+  }
+}
+
 let callback
 export function exchangeCallback() {
   if (callback) return callback

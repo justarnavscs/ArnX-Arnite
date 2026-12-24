@@ -25,12 +25,15 @@ jobs:
       - run: npm run build
       - run: npm run test:newsletter
       - run: npm run test:push
-      - run: node --test tests/server/roles.test.mjs tests/server/account-control.test.mjs
-      - run: node --test tests/server/security-activity.test.mjs tests/server/articles.test.mjs tests/server/public-reading.test.mjs
+      - run: node --test tests/server/roles.test.mjs tests/server/account-control.test.mjs tests/server/canary-phase1.test.mjs tests/server/canary-phase2.test.mjs tests/server/account-controls-native-api.test.mjs tests/server/general-native-moderation.test.mjs
+      - run: node --test tests/server/device-sessions.test.mjs tests/server/security-activity.test.mjs tests/server/articles.test.mjs tests/server/public-reading.test.mjs
       - run: node --test tests/server/avatar*.test.mjs
       - run: npm audit --omit=dev --audit-level=high
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      - run: npx playwright test tests/browser/owner-authenticator.spec.mjs --grep 'Admin-only optional enrollment gate'
+        env:
+          ARNITE_TEST_ADMIN_MFA_ONLY: 'true'
       - run: npx playwright test --config playwright.avatar.config.mjs
       # Disposable runner only. No deploy, no provider credentials, no source lockfile changes committed.
       - run: npm install --save-exact --ignore-scripts sharp@0.35.6 @aws-sdk/client-s3@3.1185.0

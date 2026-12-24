@@ -1,22 +1,23 @@
 import { useEffect, useState } from 'react'
 import Link from '../components/Link'
-import { authResult, authUrl, exchangeCallback, supabase } from '../lib/supabase'
+import { authResult, authUrl, confirmRecoverySession, exchangeCallback, supabase } from '../lib/supabase'
 import { navigate } from '../lib/route'
 import { useAuth } from './authContext'
-import { roleName, roleSummary } from './roles'
-import { authMessage, isExistingSignup } from './errors'
+import { roleName, roleSummary, isCoowner } from './roles'
+import { authMessage, authenticatedRestrictionNotice, isExistingSignup, isMaskedRecoveryRequest, recoveryRequestNotice, signInMessage } from './errors'
 import { readLastSignInMethod, rememberSignInMethod, SIGN_IN_METHOD_LABELS } from '../lib/sign-in-history.js'
 import { Alert, Button, Field, Shell } from './ui'
 import { AddPasskey, SignInMethods } from './AuthMethods'
 import PasswordHelp from './PasswordHelp'
-import OwnerAuthenticator from './OwnerAuthenticator'
-import AccountAvatar from './AccountAvatar'
+import OwnerAuthenticator, { RecoveryAuthenticator } from './OwnerAuthenticator'
 import AdminHoldButton from './AdminHoldButton'
 import { StaffIdleSettings } from './StaffIdleSession'
 import { isIdleStaffRole } from './staff-idle.js'
 import { PolicyCheck, PolicyLinks } from './PolicyLinks'
 import VerifyEmail from './VerifyEmail'
 import { passwordProblem } from './passwords'
+import AccountCardPreview from './AccountCardPreview'
+import AccountAvatar from './AccountAvatar'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 function AccountModes({ registration = false }) {
@@ -57,7 +58,7 @@ export function SignIn({ idleExpired = false }) {
       const data = authResult(await supabase.auth.signInWithPassword({ email: email.trim(), password }))
       rememberSignInMethod('email', data?.session)
     } catch (err) {
-      setError(authMessage(err))
+      setError(signInMessage(err))
     } finally {
       setBusy(false)
     }
@@ -160,7 +161,7 @@ export function Forgot({ initialEmail = '', fromAccount = false } = {}) {
       authResult(await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: authUrl('/reset') }))
       setSent(true)
     } catch (err) {
-      if (err?.code === 'user_not_found') setSent(true)
+      if (isMaskedRecoveryRequest(err)) setSent(true)
       else setError(authMessage(err))
     } finally {
       setBusy(false)
@@ -168,16 +169,17 @@ export function Forgot({ initialEmail = '', fromAccount = false } = {}) {
   }
 
   return (
-    <Shell title="Reset password" subtitle="We’ll email you a link to choose a new one.">
+    <Shell title="Reset password" subtitle="Request a recovery link for an eligible account.">
       {sent ? (
         <div className="space-y-4">
-          <Alert kind="info">If an account exists for that address, a reset link is on its way. Check your spam folder too.</Alert>
+          <Alert kind="info">{recoveryRequestNotice}</Alert>
           <Link href="/reset" className="font-semibold underline">Enter your reset code or link</Link>
         </div>
       ) : (
         <form onSubmit={submit} className="space-y-5" noValidate>
           <Alert>{error}</Alert>
           <Field label="Email" id="email" type="email" autoComplete="email" required readOnly={fromAccount} value={email} onChange={(e) => setEmail(e.target.value)} />
+          <p className="text-sm text-[#68645e]">Changing a password does not remove any account restriction.</p>
           <Button type="submit" busy={busy}>Send reset link</Button>
         </form>
       )}
@@ -192,11 +194,17 @@ export function ResetPassword() {
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [recoveryId, setRecoveryId] = useState(null)
+  const [stepUp, setStepUp] = useState(false)
+  const [verifiedNotice, setVerifiedNotice] = useState(false)
 
   useEffect(() => {
     let active = true
-    exchangeCallback().then(
-      (data) => { if (active) setStatus(data?.session && data.redirectType === 'recovery' ? 'ready' : 'invalid') },
+    exchangeCallback().then(async (data) => {
+      if (data?.redirectType !== 'recovery' || !data.session) return null
+      return confirmRecoverySession(data)
+    }).then(
+      (id) => { if (active) { setRecoveryId(id || null); setStatus(id ? 'ready' : 'invalid') } },
       () => { if (active) setStatus('invalid') },
     )
     return () => { active = false }
@@ -204,29 +212,52 @@ export function ResetPassword() {
 
   async function submit(event) {
     event.preventDefault()
+    if (!recoveryId || stepUp || busy) return
     setError('')
+    setVerifiedNotice(false)
     const problem = passwordProblem(password)
     if (problem) return setError(problem)
     if (password !== confirm) return setError('Passwords don’t match.')
     setBusy(true)
     try {
+      const current = authResult(await supabase.auth.getSession())?.session
+      if (current?.user?.id !== recoveryId) {
+        setPassword(''); setConfirm(''); setRecoveryId(null); setStatus('invalid')
+        return
+      }
+      // The recovery session must still belong to the same provider-verified
+      // account at the moment of the actual password update.
+      await confirmRecoverySession({ session: current })
       authResult(await supabase.auth.updateUser({ password }))
       navigate('/account', { replace: true })
     } catch (err) {
-      setError(authMessage(err))
+      if (err?.code === 'user_banned') {
+        setPassword(''); setConfirm(''); setRecoveryId(null); setStepUp(false); setStatus('restricted')
+        setError(authenticatedRestrictionNotice)
+      } else if (err?.code === 'insufficient_aal') {
+        setStepUp(true)
+        setError('')
+      } else setError(authMessage(err))
     } finally {
       setBusy(false)
     }
   }
 
-  if (status === 'invalid') return <VerifyEmail purpose="recovery" onVerified={() => setStatus('ready')} />
+  if (status === 'restricted') return <Shell title="Account access restricted"><Alert>{authenticatedRestrictionNotice}</Alert><Link href="/signin" className="underline">Back to log in</Link></Shell>
+  if (status === 'invalid') return <VerifyEmail purpose="recovery" onVerified={id => { setRecoveryId(id || null); setStatus(id ? 'ready' : 'invalid') }} />
 
   return (
     <Shell title="Choose a new password">
       {status === 'loading' && <p>Checking your reset link…</p>}
-      {status === 'ready' && (
+      {status === 'ready' && stepUp && <div className="space-y-4">
+        <h2 className="text-xl font-bold">Verify your authenticator to continue</h2>
+        <RecoveryAuthenticator key={recoveryId} userId={recoveryId} onVerified={() => { setStepUp(false); setVerifiedNotice(true) }} />
+        <Link href="/signin" className="underline">Cancel recovery and log in</Link>
+      </div>}
+      {status === 'ready' && !stepUp && (
         <form onSubmit={submit} className="space-y-5">
           <Alert>{error}</Alert>
+          {verifiedNotice && <Alert kind="info">Authenticator verified. Review your new password and select Update password to finish.</Alert>}
           <Field label="New password" id="password" type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
           <Field label="Confirm password" id="confirm" type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
           <PasswordHelp password={password} onSuggest={(value) => { setPassword(value); setConfirm(value) }} />
@@ -267,6 +298,7 @@ export function LoadError() {
 
 const accountGroups = [
   ['Sign-in and security', [
+    ['/active-devices', 'Active devices', 'Review and sign out other Arnite browser sessions.'],
     ['/account-activity', 'Security activity', 'Review the security events recorded for your account.'],
     ['/forgot', 'Reset password', 'Request a recovery link to your existing account email.'],
   ]],
@@ -309,7 +341,7 @@ function AccountSettings() {
 
 export function Account() {
   const { user, role, profile, saveName, logout } = useAuth()
-  const [name, setName] = useState(profile.displayName)
+  const [name, setName] = useState(profile.displayName || '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
@@ -332,16 +364,23 @@ export function Account() {
     }
   }
 
-  const staff = role === 'owner' || role === 'admin'
+  const staff = role === 'owner' || role === 'admin' || isCoowner(role)
+  const adminEnrollment = role === 'admin' && import.meta.env.VITE_ARNITE_ADMIN_MFA_ENABLED === 'true' && import.meta.env.VITE_ARNITE_MEMBER_MFA_ENABLED !== 'true'
   return (
     <Shell title="Your account" subtitle="Manage your profile, security and preferences." wide>
       <AccountAvatar key={user.id} userId={user.id} name={profile.displayName} />
       <form onSubmit={submit} className="mb-4 space-y-4 rounded-2xl border border-black/10 bg-white/60 p-6">
-        <Field label="Display name" id="display-name" autoComplete="name" value={name}
+        <AccountCardPreview name={name} draft={name !== (profile.displayName || '')} />
+        <Field label="Display name" id="display-name" autoComplete="name" value={name} disabled={busy}
           onChange={(event) => { setName(event.target.value); setSaved(false) }} required maxLength={60} />
         <Alert>{error}</Alert>
         {saved && <Alert kind="info">Profile saved.</Alert>}
-        <Button type="submit" busy={busy} disabled={name.trim() === profile.displayName}>Save profile</Button>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Button type="submit" busy={busy} disabled={name.trim() === profile.displayName}>Save profile</Button>
+          <Button variant="secondary" type="button" disabled={busy || name === (profile.displayName || '')} onClick={() => {
+            setName(profile.displayName || ''); setSaved(false); setError('')
+          }}>Discard name edit</Button>
+        </div>
       </form>
       <dl className="space-y-4 rounded-2xl border border-black/10 bg-white/60 p-6 text-sm">
         <div><dt className="text-xs font-bold uppercase tracking-[.15em] text-[#806342]">Email</dt><dd className="mt-1">{user.email}</dd></div>
@@ -356,7 +395,7 @@ export function Account() {
         {role === 'moderator' && <Link href="/blog" className="block text-sm font-semibold underline">Find comments to moderate</Link>}
         <AddPasskey />
         {isIdleStaffRole(role) && <StaffIdleSettings />}
-        {role === 'owner' && <OwnerAuthenticator key={user.id} userId={user.id} />}
+        <OwnerAuthenticator key={user.id} userId={user.id} requireBackupAcknowledgment={adminEnrollment} allowEnrollment={role === 'owner' || adminEnrollment || import.meta.env.VITE_ARNITE_MEMBER_MFA_ENABLED === 'true'} />
         <Button variant="secondary" onClick={logout}>Sign out</Button>
       </div>
     </Shell>
