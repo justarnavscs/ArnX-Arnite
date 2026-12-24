@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import Link from '../components/Link'
-import { authResult, authUrl, supabase, verifyEmailCredential } from '../lib/supabase'
+import { authResult, authUrl, confirmRecoverySession, supabase, verifyEmailCredential } from '../lib/supabase'
 import { Alert, Button, Field, Shell } from './ui'
-import { authMessage, isAuthRateLimited, isExistingSignup } from './errors'
+import { authMessage, isAuthRateLimited, isExistingSignup, isMaskedRecoveryRequest, recoveryRequestNotice, recoveryVerificationNotice } from './errors'
 import { rememberSignInMethod } from '../lib/sign-in-history.js'
 
 export default function VerifyEmail({ initialEmail = '', purpose = 'signup', onVerified }) {
@@ -36,7 +36,10 @@ export default function VerifyEmail({ initialEmail = '', purpose = 'signup', onV
     try {
       const data = await verifyEmailCredential(email.trim(), value.trim(), purpose)
       if (!recovery) rememberSignInMethod('email', data?.session)
-      if (data?.session) onVerified?.(data.session.user?.id)
+      if (data?.session) {
+        const id = recovery ? await confirmRecoverySession(data) : data.session.user?.id
+        if (id) onVerified?.(id)
+      }
     } catch (error) {
       if (error.code === 'invalid_confirmation_input') {
         setError('Enter the email and code, or paste the original confirmation link.')
@@ -44,7 +47,7 @@ export default function VerifyEmail({ initialEmail = '', purpose = 'signup', onV
         setError(authMessage(error))
       } else {
         setError(recovery
-          ? 'This reset code or link couldn’t be verified. Request a fresh email and use the newest message.'
+          ? recoveryVerificationNotice
           : 'This code or link couldn’t be verified. If you already opened it, try signing in. Otherwise, request a fresh email.')
       }
     } finally {
@@ -69,10 +72,13 @@ export default function VerifyEmail({ initialEmail = '', purpose = 'signup', onV
         })
       authResult(response)
       startCooldown()
-      setNotice(recovery ? 'If an account uses this address, a new reset email is on its way.'
+      setNotice(recovery ? recoveryRequestNotice
         : 'If this account needs confirmation, a new email is on its way.')
     } catch (error) {
-      if (!recovery && (isExistingSignup(error) || error?.code === 'user_not_found')) {
+      if (recovery && isMaskedRecoveryRequest(error)) {
+        startCooldown()
+        setNotice(recoveryRequestNotice)
+      } else if (!recovery && (isExistingSignup(error) || error?.code === 'user_not_found')) {
         startCooldown()
         setNotice('If this account needs confirmation, a new email is on its way.')
       } else {

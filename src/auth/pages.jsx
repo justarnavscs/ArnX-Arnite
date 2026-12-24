@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import Link from '../components/Link'
-import { authResult, authUrl, exchangeCallback, supabase } from '../lib/supabase'
+import { authResult, authUrl, confirmRecoverySession, exchangeCallback, supabase } from '../lib/supabase'
 import { navigate } from '../lib/route'
 import { useAuth } from './authContext'
 import { roleName, roleSummary } from './roles'
-import { authMessage, isExistingSignup } from './errors'
+import { authMessage, authenticatedRestrictionNotice, isExistingSignup, isMaskedRecoveryRequest, recoveryRequestNotice, signInMessage } from './errors'
 import { readLastSignInMethod, rememberSignInMethod, SIGN_IN_METHOD_LABELS } from '../lib/sign-in-history.js'
 import { Alert, Button, Field, Shell } from './ui'
 import { AddPasskey, SignInMethods } from './AuthMethods'
@@ -57,7 +57,7 @@ export function SignIn({ idleExpired = false }) {
       const data = authResult(await supabase.auth.signInWithPassword({ email: email.trim(), password }))
       rememberSignInMethod('email', data?.session)
     } catch (err) {
-      setError(authMessage(err))
+      setError(signInMessage(err))
     } finally {
       setBusy(false)
     }
@@ -160,7 +160,7 @@ export function Forgot({ initialEmail = '', fromAccount = false } = {}) {
       authResult(await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: authUrl('/reset') }))
       setSent(true)
     } catch (err) {
-      if (err?.code === 'user_not_found') setSent(true)
+      if (isMaskedRecoveryRequest(err)) setSent(true)
       else setError(authMessage(err))
     } finally {
       setBusy(false)
@@ -168,16 +168,17 @@ export function Forgot({ initialEmail = '', fromAccount = false } = {}) {
   }
 
   return (
-    <Shell title="Reset password" subtitle="We’ll email you a link to choose a new one.">
+    <Shell title="Reset password" subtitle="Request a recovery link for an eligible account.">
       {sent ? (
         <div className="space-y-4">
-          <Alert kind="info">If an account exists for that address, a reset link is on its way. Check your spam folder too.</Alert>
+          <Alert kind="info">{recoveryRequestNotice}</Alert>
           <Link href="/reset" className="font-semibold underline">Enter your reset code or link</Link>
         </div>
       ) : (
         <form onSubmit={submit} className="space-y-5" noValidate>
           <Alert>{error}</Alert>
           <Field label="Email" id="email" type="email" autoComplete="email" required readOnly={fromAccount} value={email} onChange={(e) => setEmail(e.target.value)} />
+          <p className="text-sm text-[#68645e]">Changing a password does not remove any account restriction.</p>
           <Button type="submit" busy={busy}>Send reset link</Button>
         </form>
       )}
@@ -198,12 +199,11 @@ export function ResetPassword() {
 
   useEffect(() => {
     let active = true
-    exchangeCallback().then(
-      (data) => { if (active) {
-        const id = data?.redirectType === 'recovery' ? data.session?.user?.id : null
-        setRecoveryId(id || null)
-        setStatus(id ? 'ready' : 'invalid')
-      } },
+    exchangeCallback().then(async (data) => {
+      if (data?.redirectType !== 'recovery' || !data.session) return null
+      return confirmRecoverySession(data)
+    }).then(
+      (id) => { if (active) { setRecoveryId(id || null); setStatus(id ? 'ready' : 'invalid') } },
       () => { if (active) setStatus('invalid') },
     )
     return () => { active = false }
@@ -224,10 +224,16 @@ export function ResetPassword() {
         setPassword(''); setConfirm(''); setRecoveryId(null); setStatus('invalid')
         return
       }
+      // The recovery session must still belong to the same provider-verified
+      // account at the moment of the actual password update.
+      await confirmRecoverySession({ session: current })
       authResult(await supabase.auth.updateUser({ password }))
       navigate('/account', { replace: true })
     } catch (err) {
-      if (err?.code === 'insufficient_aal') {
+      if (err?.code === 'user_banned') {
+        setPassword(''); setConfirm(''); setRecoveryId(null); setStepUp(false); setStatus('restricted')
+        setError(authenticatedRestrictionNotice)
+      } else if (err?.code === 'insufficient_aal') {
         setStepUp(true)
         setError('')
       } else setError(authMessage(err))
@@ -236,6 +242,7 @@ export function ResetPassword() {
     }
   }
 
+  if (status === 'restricted') return <Shell title="Account access restricted"><Alert>{authenticatedRestrictionNotice}</Alert><Link href="/signin" className="underline">Back to log in</Link></Shell>
   if (status === 'invalid') return <VerifyEmail purpose="recovery" onVerified={id => { setRecoveryId(id || null); setStatus(id ? 'ready' : 'invalid') }} />
 
   return (

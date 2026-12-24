@@ -184,7 +184,7 @@ test('signed-in account settings link to real features and only request recovery
   await expect(email).toHaveAttribute('readonly', '')
   expect(requests).toHaveLength(0)
   await page.getByRole('button', { name: 'Send reset link' }).click()
-  await expect(page.getByText(/If an account exists for that address/)).toBeVisible()
+  await expect(page.getByText(/If the address is eligible for recovery/)).toBeVisible()
   expect(requests).toHaveLength(1)
   expect(requests[0].email).toBe(user.email)
   await page.getByRole('link', { name: 'Back to your account' }).click()
