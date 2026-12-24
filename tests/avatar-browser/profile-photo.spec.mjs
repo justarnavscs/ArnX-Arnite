@@ -59,7 +59,7 @@ test('storage outage falls back to initials while allowing private removal',asyn
   const calls=await mock(page,{image:null,photoPresent:true,temporarilyUnavailable:true})
   await signIn(page)
   await expect(page.getByText('Photo temporarily unavailable. You can still remove it.')).toBeVisible()
-  await expect(page.getByText('AF',{exact:true})).toBeVisible()
+  await expect(page.getByRole('region',{name:'Profile photo'}).getByText('AF',{exact:true})).toBeVisible()
   await page.getByRole('button',{name:'Remove photo'}).click()
   await expect(page.getByText('Profile photo removed.')).toBeVisible()
   expect(calls).toEqual([{action:'read'},{action:'remove'}])
