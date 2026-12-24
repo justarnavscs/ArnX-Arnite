@@ -92,7 +92,7 @@ function AdminOverview({ data, role }) {
             </svg>
           </div>
           <p className="-mt-8 text-center text-3xl font-semibold tabular-nums" aria-label="Staff share of loaded profiles">{share === null ? '—' : `${share}%`}</p>
-          <p className="mt-3 text-center text-xs leading-relaxed text-[#c8d4e0]">{ready ? `${staff} staff members in ${total} loaded profiles` : 'Waiting for verified directory data'}</p>
+          <p className="mt-3 text-center text-xs leading-relaxed text-[#c8d4e0]">{ready ? `${staff} of ${total} loaded profiles with staff roles` : 'Waiting for verified directory data'}</p>
         </div>
         <div className={overviewCard}>
           <h3 className={overviewTitle}>Your role</h3>
