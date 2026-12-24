@@ -65,10 +65,13 @@ jobs:
           apk="${files[0]}"
           bt="$ANDROID_HOME/build-tools/37.0.0"
           "$bt/aapt2" dump badging "$apk" > "$RUNNER_TEMP/arnite-package.txt"
+          # Report exact package gates independently; no secret or user data is present.
+          grep -E "^(package:|sdkVersion:|targetSdkVersion:|native-code:)" "$RUNNER_TEMP/arnite-package.txt" || true
           grep -Eq "^package: name='me\.arnite\.studio' versionCode='2' versionName='1\.1\.0'" "$RUNNER_TEMP/arnite-package.txt"
           grep -Fx "sdkVersion:'26'" "$RUNNER_TEMP/arnite-package.txt"
           grep -Ex "native-code: 'arm64-v8a'[[:space:]]*" "$RUNNER_TEMP/arnite-package.txt"
           "$bt/aapt2" dump xmltree "$apk" --file AndroidManifest.xml > "$RUNNER_TEMP/arnite-manifest.txt"
+          grep -E "android:(allowBackup|usesCleartextTraffic|debuggable)" "$RUNNER_TEMP/arnite-manifest.txt" || true
           grep -Eq 'android:allowBackup.*=(\(type 0x12\))?(0x0|false)$' "$RUNNER_TEMP/arnite-manifest.txt"
           grep -Eq 'android:usesCleartextTraffic.*=(\(type 0x12\))?(0x0|false)$' "$RUNNER_TEMP/arnite-manifest.txt"
           if grep -Eq 'android:debuggable.*=(\(type 0x12\))?(0xffffffff|true)$' "$RUNNER_TEMP/arnite-manifest.txt"; then
@@ -82,6 +85,7 @@ jobs:
             echo "The unsigned probe unexpectedly contains a valid signature."
             exit 1
           fi
+          cat "$RUNNER_TEMP/arnite-signature.txt"
           grep -Eiq 'No signature|Missing META-INF/MANIFEST.MF' "$RUNNER_TEMP/arnite-signature.txt"
           mkdir -p android-probe
           cp "$apk" android-probe/Arnite-arm64-unsigned.apk
@@ -91,6 +95,17 @@ jobs:
           name: arnite-arm64-unsigned-probe
           path: android-probe/
           if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: failure()
+        with:
+          name: arnite-private-package-diagnostics-NOT-A-RELEASE
+          path: |
+            ${{ runner.temp }}/arnite-package.txt
+            ${{ runner.temp }}/arnite-manifest.txt
+            ${{ runner.temp }}/arnite-signature.txt
+            src-tauri/gen/android/app/build/outputs/apk/**/*-unsigned.apk
+          if-no-files-found: ignore
           retention-days: 1
   verify-app-ui:
     if: github.repository == 'justarnavscs/ArnX-Arnite' && github.event.repository.private
