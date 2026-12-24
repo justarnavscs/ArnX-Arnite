@@ -413,3 +413,39 @@ test('general native controls are ordinary-member-only with conspicuous retained
  await dialog.getByRole('button',{name:'Cancel',exact:true}).click()
  expect(requestedActions).toBe(0)
 })
+
+test.describe('Admin-only optional enrollment gate',()=>{
+  test.skip(process.env.ARNITE_TEST_ADMIN_MFA_ONLY !== 'true', 'Run against separate Admin-only test build')
+  test('verified admin actively opts in, verifies primary and independent backup',async ({page})=>{
+    await page.setViewportSize({width:320,height:800})
+    const writes=await mockOwnerAuth(page,{role:'admin'})
+    await logIn(page);await openSettings(page)
+    const setup=page.getByRole('button',{name:'Set up an authenticator app'})
+    await expect(setup).toBeDisabled()
+    expect(writes).toEqual([])
+    await page.getByLabel('I have an independent backup device ready.').check()
+    await setup.click();await submitCode(page,testCode)
+    await expect(page.getByText(/Set up a separate backup authenticator/)).toBeVisible()
+    await page.getByRole('button',{name:'Add backup authenticator'}).click()
+    await submitCode(page,testCode)
+    await expect(page.getByText(/Two verified factors are recorded/)).toBeVisible()
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+    expect(writes).toEqual(['enroll','challenge','verify','enroll','challenge','verify'])
+  })
+  for (const role of ['commenter','moderator','writer','viewer']) {
+    test(role+' cannot start enrollment under Admin-only UI gate', async ({page})=>{
+      const writes=await mockOwnerAuth(page,{role})
+      await logIn(page);await openSettings(page)
+      await expect(page.getByText('New authenticator enrollment is not available to this account yet.')).toBeVisible()
+      await expect(page.getByRole('button',{name:'Set up an authenticator app'})).toHaveCount(0)
+      expect(writes).toEqual([])
+    })
+  }
+  test('unconfirmed Admin cannot enroll', async ({page})=>{
+    const writes=await mockOwnerAuth(page,{role:'admin',verifiedEmail:false})
+    await logIn(page);await openSettings(page)
+    await expect(page.getByRole('alert')).toContainText('Verify your account email')
+    await expect(page.getByRole('button',{name:'Set up an authenticator app'})).toHaveCount(0)
+    expect(writes).toEqual([])
+  })
+})

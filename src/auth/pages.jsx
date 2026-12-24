@@ -364,6 +364,7 @@ export function Account() {
   }
 
   const staff = role === 'owner' || role === 'admin' || isCoowner(role)
+  const adminEnrollment = role === 'admin' && import.meta.env.VITE_ARNITE_ADMIN_MFA_ENABLED === 'true' && import.meta.env.VITE_ARNITE_MEMBER_MFA_ENABLED !== 'true'
   return (
     <Shell title="Your account" subtitle="Manage your profile, security and preferences." wide>
       <form onSubmit={submit} className="mb-4 space-y-4 rounded-2xl border border-black/10 bg-white/60 p-6">
@@ -392,7 +393,7 @@ export function Account() {
         {role === 'moderator' && <Link href="/blog" className="block text-sm font-semibold underline">Find comments to moderate</Link>}
         <AddPasskey />
         {isIdleStaffRole(role) && <StaffIdleSettings />}
-        <OwnerAuthenticator key={user.id} userId={user.id} allowEnrollment={role === 'owner' || import.meta.env.VITE_ARNITE_MEMBER_MFA_ENABLED === 'true'} />
+        <OwnerAuthenticator key={user.id} userId={user.id} requireBackupAcknowledgment={adminEnrollment} allowEnrollment={role === 'owner' || adminEnrollment || import.meta.env.VITE_ARNITE_MEMBER_MFA_ENABLED === 'true'} />
         <Button variant="secondary" onClick={logout}>Sign out</Button>
       </div>
     </Shell>
