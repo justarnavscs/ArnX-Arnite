@@ -19,7 +19,17 @@ test('read a published post, and keep the editor behind sign-in', async ({ page 
     const url = new URL(route.request().url())
     if (url.pathname.endsWith('/arnite_posts')) {
       expect(url.searchParams.get('published')).toBe('eq.true')
-      return route.fulfill({ json: url.searchParams.has('id') ? post : [post] })
+      const fields = url.searchParams.get('select').split(',').map(field => field.trim())
+      if (url.searchParams.has('id')) {
+        expect(fields).toContain('body_html')
+        expect(fields).toContain('like_count')
+        return route.fulfill({ json: post })
+      }
+      expect(fields).toEqual(['id', 'title', 'summary', 'cover_url', 'cover_alt', 'published', 'created_at'])
+      expect(url.searchParams.get('limit')).toBe('100')
+      expect(route.request().headers().authorization).toBeUndefined()
+      const { body_html: _body, like_count: _likes, ...card } = post
+      return route.fulfill({ json: [card, { ...card, id:'80714426-907a-4e58-a53f-e3f56a3b4de7', title:'Private draft fixture', published:false }] })
     }
     if (url.pathname.endsWith('/arnite_comments')) {
       return route.fulfill({ json: [{ id: 1, author_name: 'Arnav', body: 'A public comment' }] })
@@ -27,6 +37,8 @@ test('read a published post, and keep the editor behind sign-in', async ({ page 
     return route.abort()
   })
   await page.goto('/blog')
+  await expect(page.getByRole('link', { name: post.title })).toBeVisible()
+  await expect(page.getByText('Private draft fixture')).toHaveCount(0)
   await page.getByRole('link', { name: post.title }).click()
   await expect(page.getByRole('heading', { name: 'First note' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'HTTPS source' })).toHaveAttribute('href', 'https://example.com/source')
@@ -40,6 +52,51 @@ test('read a published post, and keep the editor behind sign-in', async ({ page 
   await expect(page.getByRole('link', { name: 'Sign in to like or comment' })).toBeVisible()
   await page.goto('/editor')
   await expect(page.getByRole('heading', { name: 'Log in', exact: true })).toBeVisible()
+})
+
+
+test('public index does not reload when signed-in profile verification finishes', async ({ page }) => {
+  const user = { id: '2a777e91-8678-4251-8fff-c6ea0d753d81', email: 'admin@example.com', aud: 'authenticated' }
+  let holdProfile = false
+  let releaseProfile
+  let indexReads = 0
+  const profileGate = new Promise(resolve => { releaseProfile = resolve })
+  await page.route('https://arnite-test.example/**', async route => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (url.pathname.endsWith('/token')) return route.fulfill({ json: { user, access_token: 'test-access-token', refresh_token: 'test-refresh-token', expires_in: 3600 } })
+    if (url.pathname.endsWith('/arnite_account_acknowledgments')) return route.fulfill({ json: [{ policy_version: '2026-12-14' }] })
+    if (url.pathname.endsWith('/arnite_profiles')) {
+      if (holdProfile) await profileGate
+      return route.fulfill({ json: { role: 'admin', display_name: 'Test admin' } })
+    }
+    if (url.pathname.endsWith('/arnite_posts')) {
+      indexReads++
+      expect(request.headers().authorization).toBeUndefined()
+      expect(url.searchParams.get('select')).not.toContain('body_html')
+      return route.fulfill({ json: [post] })
+    }
+    return route.abort()
+  })
+  await page.goto('/signin')
+  await page.getByLabel('Email', { exact: true }).fill(user.email)
+  await page.getByLabel('Password', { exact: true }).fill('Test-password-123!')
+  await page.getByRole('button', { name: 'Log in', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible()
+  holdProfile = true
+  let before
+  try {
+    await page.goto('/blog')
+    await expect(page.getByRole('link', { name: post.title })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Open blog editor' })).toHaveCount(0)
+    before = indexReads
+    expect(before).toBeGreaterThan(0)
+  } finally {
+    releaseProfile()
+  }
+  await expect(page.getByRole('link', { name: 'Open blog editor' })).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  expect(indexReads).toBe(before)
 })
 
 test('an admin can write and publish from the visual editor', async ({ page }) => {
