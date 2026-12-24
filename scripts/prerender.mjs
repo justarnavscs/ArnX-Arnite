@@ -49,6 +49,15 @@ for (const file of assets) {
   const data = await fs.readFile(path.join(distDir, 'assets', file));
   hashes.set('/assets/' + file, 'sha384-' + digest(data));
 }
+// Reuse the exact same fingerprinted Latin fonts on the static book pages.
+const bookFont = (stem, family) => {
+  const file = assets.find(name => name.startsWith(stem + '-latin-wght-normal-') && name.endsWith('.woff2'))
+  if (!file) throw new Error('Missing portfolio font for Books: ' + stem)
+  return "@font-face{font-family:'" + family + "';font-style:normal;font-weight:100 900;font-display:swap;src:url('/assets/" + file + "') format('woff2')}"
+}
+await fs.appendFile(path.join(distDir,'books','catalog.css'), '\n' +
+  bookFont('hanken-grotesk','Hanken Grotesk Variable') + '\n' +
+  bookFont('bricolage-grotesque','Bricolage Grotesque Variable') + '\n')
 const shell = new Set(['/', '/alpine.webp', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/notification-badge-v1.png', '/favicon-48.png']);
 for (const name of ['index.html', 'auth.html', 'blog.html']) {
   const file = path.join(distDir, name);

@@ -1,6 +1,6 @@
 {
   "git": {
-    "deploymentEnabled": { "codex/arnite-general-native-moderation-review": false, "codex/arnite-compact-account-action-dialog": false, "codex/arnite-restricted-auth-messages": false, "codex/arnite-member-authenticator": false, "codex/arnite-provider-atomic-readback": false,
+    "deploymentEnabled": { "codex/arnite-books-brand-continuity": false, "codex/arnite-general-native-moderation-review": false, "codex/arnite-compact-account-action-dialog": false, "codex/arnite-restricted-auth-messages": false, "codex/arnite-member-authenticator": false, "codex/arnite-provider-atomic-readback": false,
       "codex/active-devices-reconciled": false, "codex/arnite-auth-read-generation-guard": false, "codex/arnite-live-profile-card-preview": false,
       "codex/arnite-only-protocol-audiobook": false,
       "codex/arnite-direct-account-controls-main": false,
