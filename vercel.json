@@ -1,6 +1,6 @@
 {
   "git": {
-    "deploymentEnabled": { "codex/arnite-coowner-guarded": false, "codex/arnite-admin-mfa-opt-in": false, "codex/arnite-books-brand-continuity": false, "codex/arnite-general-native-moderation-review": false, "codex/arnite-compact-account-action-dialog": false, "codex/arnite-restricted-auth-messages": false, "codex/arnite-member-authenticator": false, "codex/arnite-provider-atomic-readback": false,
+    "deploymentEnabled": { "codex/arnite-public-card-load-slim": false,"codex/arnite-private-traffic-analytics": false,"codex/arnite-public-artifact-integrity": false,"codex/arnite-load-analytics-integrity-integration": false, "codex/arnite-auth-captcha-reconciled": false, "codex/arnite-coowner-guarded": false, "codex/arnite-admin-mfa-opt-in": false, "codex/arnite-books-brand-continuity": false, "codex/arnite-general-native-moderation-review": false, "codex/arnite-compact-account-action-dialog": false, "codex/arnite-restricted-auth-messages": false, "codex/arnite-member-authenticator": false, "codex/arnite-provider-atomic-readback": false,
       "codex/active-devices-reconciled": false, "codex/arnite-auth-read-generation-guard": false, "codex/arnite-live-profile-card-preview": false,
       "codex/arnite-only-protocol-audiobook": false,
       "codex/arnite-direct-account-controls-main": false,
@@ -214,7 +214,7 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; script-src-attr 'none'; worker-src 'self'; manifest-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; upgrade-insecure-requests; script-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; frame-src 'none'"
+          "value": "default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; script-src-attr 'none'; worker-src 'self'; manifest-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; upgrade-insecure-requests; script-src 'self' https://challenges.cloudflare.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com"
         }
       ]
     },

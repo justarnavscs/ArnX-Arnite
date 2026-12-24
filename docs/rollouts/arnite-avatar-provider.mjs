@@ -29,11 +29,11 @@ export async function encodeProfilePhoto(input, type) {
 // Deliberately accept only DB-issued immutable keys and a pinned private store.
 // Never accept a URL or provider credential from the browser.
 const storageKey = /^avatars\/v1\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/u
-const normalizedStoreId = value => typeof value === 'string' && /^(?:store_)?[a-z0-9]{8,64}$/iu.test(value) ? value.replace(/^store_/iu,'').toLowerCase() : null
+const normalizedStoreId = value => typeof value === 'string' && /^(?:store_)?[a-z0-9]{8,64}$/iu.test(value) ? value.replace(/^store_/u,'') : null
 
 export function makePrivateAvatarStorage(storeId, sdk = { put: blobPut, get: blobGet, del: blobDel }) {
   if (!normalizedStoreId(storeId)) throw new TypeError('Invalid store')
-  const expectedHost = normalizedStoreId(storeId) + '.private.blob.vercel-storage.com'
+  const expectedHost = normalizedStoreId(storeId).toLowerCase() + '.private.blob.vercel-storage.com'
   const scopedKey = key => {
     if (typeof key !== 'string' || !storageKey.test(key)) throw new TypeError('Invalid photo key')
     return key
@@ -90,16 +90,18 @@ export function makePrivateAvatarStorage(storeId, sdk = { put: blobPut, get: blo
 }
 
 export function providerFromEnv(env = process.env) {
-  if (env.ARNITE_ACCOUNT_AVATARS !== 'true') return null
+  if (env.ARNITE_ACCOUNT_AVATARS !== 'true' || env.VERCEL !== '1' || env.VERCEL_ENV !== 'production') return null
   try {
     const origin = configuredBrowserOrigin(env.ARNITE_AVATAR_ORIGIN || 'https://www.arnite.me', env)
     const url = new URL(env.VITE_SUPABASE_URL)
-    // Use the automatically rotated project OIDC, never a static fallback token.
+    // Hosted Vercel Functions obtain project OIDC from request context inside
+    // the SDK call, not from a stored VERCEL_OIDC_TOKEN environment value.
+    // Require production runtime, exact pinned store and no static/URL override.
     const storeId = env.ARNITE_AVATAR_BLOB_STORE_ID
     if (!origin || url.protocol !== 'https:' || !/^[a-z0-9]+\.supabase\.co$/u.test(url.hostname) ||
         url.href !== url.origin + '/' || !env.ARNITE_AVATAR_SUPABASE_SERVICE_KEY ||
         !normalizedStoreId(storeId) || normalizedStoreId(storeId) !== normalizedStoreId(env.BLOB_STORE_ID) ||
-        !env.VERCEL_OIDC_TOKEN || env.BLOB_READ_WRITE_TOKEN || env.VERCEL_BLOB_API_URL || env.NEXT_PUBLIC_VERCEL_BLOB_API_URL) return null
+        env.BLOB_READ_WRITE_TOKEN || env.VERCEL_BLOB_API_URL || env.NEXT_PUBLIC_VERCEL_BLOB_API_URL) return null
     const backend = createClient(url.href, env.ARNITE_AVATAR_SUPABASE_SERVICE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       global: { fetch: (resource, init) => fetch(resource, {

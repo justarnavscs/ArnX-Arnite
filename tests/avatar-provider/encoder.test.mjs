@@ -71,3 +71,21 @@ test('private Blob adapter rejects public/mismatched metadata, and bounds return
   assert.equal(await missing.read(key),null)
   assert.equal(providerFromEnv({ARNITE_ACCOUNT_AVATARS:'true',ARNITE_AVATAR_BLOB_STORE_ID:'store_testabc1234',BLOB_STORE_ID:'store_wrong1234'}),null)
 })
+
+test('hosted OIDC setup relies on trusted runtime and SDK request context, never on a stored token', () => {
+  const base={
+    ARNITE_ACCOUNT_AVATARS:'true',VERCEL:'1',VERCEL_ENV:'production',
+    VITE_SUPABASE_URL:'https://fixtureproject.supabase.co/',
+    ARNITE_AVATAR_SUPABASE_SERVICE_KEY:'fixture-service-not-real',
+    ARNITE_AVATAR_BLOB_STORE_ID:'store_Testabc1234',BLOB_STORE_ID:'store_Testabc1234',
+  }
+  // Construction only: no SDK/provider requests or real credentials. Hosted SDK
+  // calls obtain OIDC from Vercel request context at invocation time.
+  assert.ok(providerFromEnv(base))
+  assert.equal(providerFromEnv({...base,VERCEL_ENV:'preview'}),null)
+  assert.equal(providerFromEnv({...base,VERCEL:'0'}),null)
+  assert.equal(providerFromEnv({...base,BLOB_STORE_ID:'store_testabc1234'}),null)
+  assert.equal(providerFromEnv({...base,BLOB_READ_WRITE_TOKEN:'not-allowed'}),null)
+  assert.equal(providerFromEnv({...base,VERCEL_BLOB_API_URL:'https://wrong.example'}),null)
+  assert.equal(providerFromEnv({...base,NEXT_PUBLIC_VERCEL_BLOB_API_URL:'https://wrong.example'}),null)
+})
