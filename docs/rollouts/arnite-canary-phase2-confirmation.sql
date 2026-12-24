@@ -2,7 +2,7 @@
 -- New read-only service RPCs. Separately reviewed; keep rollout disabled until confirmed-only semantics approved.
 begin;
 create function public.arnite_canary_phase2_verify_confirmation(actor uuid,session_ref uuid,proof bigint,target uuid,request_id uuid,operation text)
-returns boolean language plpgsql stable security definer set search_path='' as $$
+returns boolean language plpgsql volatile security definer set search_path='' as $$
 begin
  perform arnite_private.canary_phase2_authorize(actor,session_ref,proof,target);
  return exists(
