@@ -104,7 +104,7 @@ grant execute on function public.arnite_account_control_status_for(uuid[]) to au
 -- Roll back control visibility without reviving any prior revoked tokens.
 -- The operator must clear active canary restrictions first.
 create function arnite_private.disable_account_control_canary(expected_creator uuid)
-returns void language plpgsql security invoker set search_path='' as $
+returns void language plpgsql security invoker set search_path='' as $$
 begin
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('arnite:account-control'));
   if not exists(select 1 from arnite_private.account_control_config where singleton and creator_id=expected_creator and enabled)
@@ -112,6 +112,6 @@ begin
   then raise insufficient_privilege using message='Clear all active canary restrictions before retiring controls'; end if;
   update arnite_private.account_control_config set enabled=false where singleton;
 end;
-$;
+$$;
 revoke all on function arnite_private.disable_account_control_canary(uuid) from public,anon,authenticated,service_role;
 commit;
