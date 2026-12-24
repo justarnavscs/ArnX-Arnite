@@ -148,7 +148,7 @@ function PostForm({ post, onSave, canPublish }) {
 
 const blank = { title: '', summary: '', body_html: '', cover_url: '', cover_alt: '', published: false }
 
-export default function BlogEditor({ canPublish }) {
+export default function BlogEditor({ canPublish, accountBack = false }) {
   const [posts, setPosts] = useState(null)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState(null)
@@ -176,7 +176,7 @@ export default function BlogEditor({ canPublish }) {
     <Shell title={canPublish ? 'Blog editor' : 'My drafts'} wide
       subtitle={canPublish ? undefined : 'Your drafts are private to you and the editors. An admin or the owner adds cover images and publishes.'}>
       <div className="mb-5 flex flex-wrap gap-4">
-        {canPublish ? <Link className="underline" href="/admin">Admin panel</Link>
+        {canPublish && !accountBack ? <Link className="underline" href="/admin">Admin panel</Link>
           : <Link className="underline" href="/account">Your account</Link>}
         <Link className="underline" href="/blog">Public blog</Link>
       </div>

@@ -6,7 +6,7 @@ const activityKey = 'arnite.staff-idle.activity.v1'
 const preferenceEvent = 'arnite-staff-idle-preference'
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
 
-export const isIdleStaffRole = (role) => ['owner', 'admin', 'moderator', 'writer', 'co_owner'].includes(role)
+export const isIdleStaffRole = (role) => ['owner', 'admin', 'moderator', 'writer', 'co_owner', 'managing_director'].includes(role)
 
 export function sessionActivityId(session) {
   // This is an opaque, per-session namespace for a local timer only. Decoding

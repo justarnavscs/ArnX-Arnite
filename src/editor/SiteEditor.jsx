@@ -47,7 +47,7 @@ function EditField({ id, content, onApply, onClose }) {
   )
 }
 
-export default function SiteEditor({ canPublish = true }) {
+export default function SiteEditor({ canPublish = true, accountBack = false }) {
   const [state, setState] = useState({ loading: true })
   const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState('')
@@ -149,9 +149,9 @@ export default function SiteEditor({ canPublish = true }) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-lg font-black">Visual site editor</h1>
-              <a className="text-sm font-bold underline" href="/admin" onClick={(event) => {
+              <a className="text-sm font-bold underline" href={accountBack ? "/account" : "/admin"} onClick={(event) => {
                 if (dirty && !window.confirm('Leave without saving changes to your preview?')) event.preventDefault()
-              }}>Back to admin</a>
+              }}>{accountBack ? 'Back to your account' : 'Back to admin'}</a>
             </div>
             <div className="flex flex-wrap gap-2">
               <button className={action} disabled={busy || !dirty} onClick={() => void save(false)}>Save private draft</button>
