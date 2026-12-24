@@ -3,7 +3,8 @@ import Link from '../components/Link'
 import { authResult, authUrl, supabase, verifyEmailCredential } from '../lib/supabase'
 import { Alert, Button, Field, Shell } from './ui'
 import { authMessage, isAuthRateLimited, isExistingSignup } from './errors'
-import { AuthCaptcha, useAuthCaptcha } from './AuthCaptcha'
+import { AuthCaptcha } from './AuthCaptcha'
+import { useAuthCaptcha } from './useAuthCaptcha'
 import { rememberSignInMethod } from '../lib/sign-in-history.js'
 
 export default function VerifyEmail({ initialEmail = '', purpose = 'signup', onVerified }) {
