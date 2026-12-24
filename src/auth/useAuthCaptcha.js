@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 export const captchaEnabled = Boolean(import.meta.env.VITE_ARNITE_TURNSTILE_SITE_KEY?.trim())
 const sitekey = import.meta.env.VITE_ARNITE_TURNSTILE_SITE_KEY?.trim()
@@ -35,6 +35,7 @@ function loadTurnstile() {
 export function useAuthCaptcha(needed = true) {
   const enabled = captchaEnabled && needed
   const container = useRef(null)
+  const setContainer = useCallback((node) => { container.current = node }, [])
   const proof = useRef(null)
   const inFlight = useRef(false)
   const [generation, setGeneration] = useState(0)
@@ -112,6 +113,6 @@ export function useAuthCaptcha(needed = true) {
     }
   }
 
-  return { enabled, ready: !enabled || ready, status, container, reset, protectedRequest }
+  return { enabled, ready: !enabled || ready, status, container: setContainer, reset, protectedRequest }
 }
 
