@@ -63,6 +63,30 @@ function RecheckCode({ userId, onVerified, onCancel }) {
   </div>
 }
 
+function AccountActionDialog({ title, busy, onCancel, restoreFocus, children }) {
+  const dialog = useRef(null)
+  const titleId = useId()
+  useEffect(() => {
+    const node = dialog.current
+    if (!node?.open) node?.showModal()
+    return () => {
+      if (node?.open) node.close()
+      const trigger = restoreFocus.current
+      if (trigger?.isConnected && !trigger.disabled) trigger.focus({ preventScroll: true })
+    }
+  }, [restoreFocus])
+  return <dialog ref={dialog} aria-labelledby={titleId}
+    onCancel={event => { event.preventDefault(); if (!busy) onCancel() }}
+    className="fixed inset-0 m-auto max-h-[calc(100dvh_-_1.5rem)] w-[calc(100%_-_1.5rem)] max-w-md overflow-y-auto overscroll-contain rounded-3xl border border-black/15 bg-[#fffdfa] p-0 text-[#252421] shadow-2xl backdrop:bg-black/45">
+    <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-black/10 bg-[#fffdfa] px-4 py-2">
+      <h2 id={titleId} className="min-w-0 break-words text-base font-semibold">{title}</h2>
+      <button type="button" aria-label="Close account action" disabled={busy}
+        className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-black/12 text-xl focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50" onClick={onCancel}>×</button>
+    </div>
+    <div className="space-y-3 p-4">{children}</div>
+  </dialog>
+}
+
 export default function AdminAccountControls({ actor, actorRole, target, restriction, onUpdated }) {
   const [operation, setOperation] = useState(null)
   const [hours, setHours] = useState('24')
@@ -72,6 +96,7 @@ export default function AdminAccountControls({ actor, actorRole, target, restric
   const [notice, setNotice] = useState('')
   const pending = useRef(false)
   const operationId = useRef(null)
+  const restoreFocus = useRef(null)
   if (actorRole!=='owner' || target.uid===actor.id || target.role==='owner') return null
   async function apply(event) {
     event.preventDefault()
@@ -104,41 +129,46 @@ export default function AdminAccountControls({ actor, actorRole, target, restric
   }
   const unresolved=restriction?.status==='unconfirmed' || restriction?.status?.startsWith('pending_')
   const blocked = restriction?.status==='banned' || restriction?.status==='suspended'
-  const label = operation==='banned' ? 'Ban indefinitely' : operation==='cleared' ? 'Unblock account' : 'Suspend account'
+  const label = operation==='banned' ? 'Ban indefinitely' : operation==='cleared' ? 'Unblock account' : restriction?.status==='suspended' ? 'Adjust suspension' : 'Suspend account'
   const actionStyle = 'inline-flex min-h-11 items-center justify-center rounded-full border px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 motion-safe:active:scale-[.97]'
-  function choose(next) {
+  function choose(next, event) {
+    if (next && event) restoreFocus.current=event.currentTarget
     operationId.current=null
     setOperation(next)
     setError('')
     setNotice('')
   }
-  return <section aria-label={`Moderate ${target.displayName}`} className="min-w-56 max-w-80 space-y-2 text-left">
+  return <section aria-label={`Moderate ${target.displayName}`} className="max-w-[calc(100vw_-_4rem)] space-y-1.5 text-left md:max-w-none md:space-y-1">
     <p className="text-xs font-semibold" role="status">{unresolved ? 'Not confirmed: provider reconciliation required. Account access may still be possible.' : blocked ? (restriction.status==='banned' ? 'Provider ban active' :
       `Suspended until ${new Date(restriction.expires_at).toLocaleString()}`) : 'Not restricted'}</p>
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap items-center gap-1.5">
       <button type="button" className={actionStyle + ' border-amber-700/30 bg-amber-50 text-amber-900'} disabled={busy || challenge || unresolved || restriction?.status==='banned'}
-        aria-pressed={operation==='suspended'} onClick={() => choose('suspended')}>{restriction?.status==='suspended'?'Adjust suspension':'Suspend'}</button>
+        aria-pressed={operation==='suspended'} onClick={event => choose('suspended',event)}>{restriction?.status==='suspended'?'Adjust suspension':'Suspend'}</button>
       <button type="button" className={actionStyle + ' border-red-700/30 bg-red-50 text-red-800'} disabled={busy || challenge || unresolved || restriction?.status==='banned'}
-        aria-pressed={operation==='banned'} onClick={() => choose('banned')}>Ban</button>
+        aria-pressed={operation==='banned'} onClick={event => choose('banned',event)}>Ban</button>
       {blocked && <button type="button" className={actionStyle + ' border-black/20 bg-white text-[#252421]'} disabled={busy || challenge}
-        aria-pressed={operation==='cleared'} onClick={() => choose('cleared')}>Unblock</button>}
+        aria-pressed={operation==='cleared'} onClick={event => choose('cleared',event)}>Unblock</button>}
     </div>
-    <Alert>{error}</Alert>
-    <Alert kind="info">{notice}</Alert>
+    {!operation && <><Alert>{error}</Alert><Alert kind="info">{notice}</Alert></>}
+    {operation && <AccountActionDialog title={label+': '+target.displayName} busy={busy} restoreFocus={restoreFocus} onCancel={() => { if (!busy) { setChallenge(false); choose(null) } }}>
+    <Alert>{error}</Alert><Alert kind="info">{notice}</Alert>
     {challenge && <RecheckCode userId={actor.id} onCancel={() => setChallenge(false)}
       onVerified={() => { setChallenge(false); setNotice('Browser verified. Review and confirm the action again.') }} />}
-    {operation && <form className="space-y-3 rounded-xl border border-black/10 bg-white p-3" onSubmit={event => void apply(event)}>
-      <p className="font-semibold">{label}: {target.displayName}</p>
+    <form className="space-y-3" onSubmit={event => void apply(event)}>
       <p className="break-all text-xs text-[#68645e]">{target.email}</p>
       <p className="text-xs leading-relaxed">{operation==='cleared' ? 'Restores access after a fresh sign-in.' :
         operation==='banned' ? 'Blocks new provider sign-ins and commits revocation of existing sessions. An in-flight sign-in may leave a concurrent device session.' :
         'Blocks new provider sign-ins for this duration and revokes existing sessions. An in-flight sign-in may leave a concurrent device session.'}</p>
-      {operation==='suspended' && <label className="block">Duration (hours, 1–720)
+      {operation==='suspended' && <div className="space-y-2"><label className="block text-sm font-semibold">Duration (hours, 1–720)
         <input className="mt-1 block min-h-11 w-full rounded-md border px-2" type="number" min="1" max="720" step="1" required value={hours}
           disabled={busy || challenge} onChange={event => { setHours(event.target.value); operationId.current=null }} />
-      </label>}
+      </label><div role="group" aria-label="Quick duration options" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {[['1','1 hour'],['24','1 day'],['168','7 days'],['720','30 days']].map(([value,text]) => <button type="button" key={value} disabled={busy || challenge} aria-pressed={hours===value} className="min-h-11 rounded-xl border border-black/15 px-2 text-xs font-semibold aria-pressed:bg-[#e8dcc8] focus-visible:outline-2 focus-visible:outline-offset-2" onClick={() => { setHours(value); operationId.current=null }}>{text}</button>)}
+      </div></div>}
+      <div className="grid grid-cols-2 gap-2">
       <Button type="submit" busy={busy} disabled={challenge || (operation==='cleared' && !blocked)}>Confirm {operation==='banned' ? 'ban' : operation==='cleared' ? 'unblock' : 'suspension'}</Button>
       <Button variant="secondary" disabled={busy || challenge} onClick={() => choose(null)}>Cancel</Button>
-    </form>}
+      </div>
+    </form></AccountActionDialog>}
   </section>
 }
