@@ -86,9 +86,16 @@ export default function VerifyEmail({ initialEmail = '', purpose = 'signup', onV
 
   return (
     <Shell title={recovery ? "Verify password reset" : "Verify your email"} subtitle="Enter the code from your email, or paste the original link from the email here.">
+      {!recovery && <section aria-label="Existing account options" className="mb-5 rounded-2xl border border-[#b89b72]/50 bg-white/70 p-4">
+        <h2 className="text-lg font-bold">Already have an account?</h2>
+        <p className="mt-2 text-sm leading-6">Already verified your email? You won’t receive another signup code. Continue to log in or reset your password instead.</p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <Link href="/signin" className="flex min-h-11 items-center justify-center rounded-full bg-[#252421] px-3 py-2 text-center text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[.98]">Log in</Link>
+          <Link href="/forgot" className="flex min-h-11 items-center justify-center rounded-full border border-black/20 px-3 py-2 text-center text-sm font-semibold underline focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[.98]">Reset your password</Link>
+        </div>
+      </section>}
       <form className="space-y-4" onSubmit={verify} noValidate>
         {initialEmail && !notice && <Alert kind="info">If this address is new or still unverified: Check your inbox and spam folder for the verification email from Arnite Accounts.</Alert>}
-        {!recovery && <p className="text-sm leading-6">Already verified your email? You won’t receive another signup code. <Link href="/signin" className="font-semibold underline">Log in</Link> or <Link href="/forgot" className="font-semibold underline">reset your password</Link>.</p>}
         <Alert>{error}</Alert>
         <Alert kind="info">{notice}</Alert>
         <Field id="verify-email" label="Email address" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
