@@ -22,7 +22,7 @@ test('independent role step-up proposal is fail-closed when enabled and leaves d
  await q("insert into auth.mfa_factors values($1,$2,'verified','totp')",[FACTOR,OWNER])
  await q("insert into auth.sessions values($1,$2,'aal2',now()+interval '1 hour',$3)",[SESSION,OWNER,FACTOR])
  await db.exec(await readFile('supabase/proposals/arnite_role_change_step_up.sql','utf8'))
- const set=async(actor=OWNER,extra={})=>q("select set_config('fixture.actor',$1,false),set_config('fixture.claims',$2,false)",[actor,{sub:actor,role:'authenticated',aal:'aal2',session_id:SESSION,amr:[{method:'totp',timestamp:Math.floor(Date.now()/1000)}],...extra}])
+ const set=async(actor=OWNER,extra={})=>q("select set_config('fixture.actor',$1,false),set_config('fixture.claims',$2,false)",[actor,JSON.stringify({sub:actor,role:'authenticated',aal:'aal2',session_id:SESSION,amr:[{method:'totp',timestamp:Math.floor(Date.now()/1000)}],...extra})])
  const change=(role,target=TARGET)=>q('update public.arnite_profiles set role=$1 where id=$2 returning role',[role,target])
  await set(ADMIN,{aal:'aal1'})
  assert.deepEqual(await change('moderator'),[{role:'moderator'}],'disabled proposal preserves existing underlying policy')
