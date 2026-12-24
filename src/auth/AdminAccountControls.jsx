@@ -3,6 +3,7 @@ import Link from '../components/Link'
 import { authResult, supabase } from '../lib/supabase'
 import { ownerAuthenticatorMessage, readOwnerAuthenticator } from './owner-authenticator.js'
 import { Alert, Button, Field } from './ui'
+import { accountControlRequest } from './account-control-client.js'
 
 
 function RecheckCode({ userId, onVerified, onCancel }) {
@@ -70,46 +71,54 @@ export default function AdminAccountControls({ actor, actorRole, target, restric
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const pending = useRef(false)
+  const operationId = useRef(null)
   if (actorRole!=='owner' || target.uid===actor.id || target.role==='owner') return null
   async function apply(event) {
     event.preventDefault()
     if (pending.current || challenge) return
     if (!['suspended','banned','cleared'].includes(operation) ||
-        (operation==='cleared' && !restriction) || (operation!=='cleared' && restriction?.status==='banned')) return
+        (restriction?.status==='unconfirmed' || restriction?.status?.startsWith('pending_')) || (operation==='cleared' && !restriction) || (operation!=='cleared' && restriction?.status==='banned') ||
+        (operation==='suspended' && (!Number.isSafeInteger(Number(hours)) || Number(hours)<1 || Number(hours)>720))) return
     pending.current = true
     setBusy(true)
     setError('')
     setNotice('')
     try {
-      authResult(await supabase.rpc('arnite_restrict_account', {
-        p_target: target.uid, p_operation: operation, p_hours: operation==='suspended' ? Number(hours) : null,
-      }))
+      operationId.current ||= crypto.randomUUID()
+      const result=await accountControlRequest(actor.id,{target:target.uid,action:operation,hours:operation==='suspended'?Number(hours):null,requestId:operationId.current})
+      if(result?.status!==operation||result?.confirmed!==true)throw new Error('Unconfirmed action')
+      operationId.current=null
       setNotice(operation==='cleared' ? 'Account unblocked. A fresh sign-in is required.' : operation==='banned' ? 'Account banned.' : 'Account suspended.')
       setOperation(null)
       onUpdated()
     } catch (failure) {
       if (failure?.code==='PT428') setChallenge(true)
-      else setError(failure?.code==='PT429' ? 'Too many account changes. Wait a minute and try again.' : 'This change was not confirmed. Check the current account status before retrying.')
+      else {
+        setError(failure?.code==='PT429' ? 'Too many account changes. Wait a minute and try again.' : 'Not confirmed. The account may still be able to sign in or use Active Devices. Do not retry until the current status is reconciled.')
+        if(failure?.code!=='PT429') { setOperation(null); onUpdated() }
+      }
     } finally {
       pending.current = false
       setBusy(false)
     }
   }
+  const unresolved=restriction?.status==='unconfirmed' || restriction?.status?.startsWith('pending_')
   const blocked = restriction?.status==='banned' || restriction?.status==='suspended'
   const label = operation==='banned' ? 'Ban indefinitely' : operation==='cleared' ? 'Unblock account' : 'Suspend account'
   const actionStyle = 'inline-flex min-h-11 items-center justify-center rounded-full border px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 motion-safe:active:scale-[.97]'
   function choose(next) {
+    operationId.current=null
     setOperation(next)
     setError('')
     setNotice('')
   }
   return <section aria-label={`Moderate ${target.displayName}`} className="min-w-56 max-w-80 space-y-2 text-left">
-    <p className="text-xs font-semibold" role="status">{blocked ? (restriction.status==='banned' ? 'Banned indefinitely' :
+    <p className="text-xs font-semibold" role="status">{unresolved ? 'Not confirmed: provider reconciliation required. Account access may still be possible.' : blocked ? (restriction.status==='banned' ? 'Banned indefinitely' :
       `Suspended until ${new Date(restriction.expires_at).toLocaleString()}`) : 'Not restricted'}</p>
     <div className="flex flex-wrap gap-2">
-      <button type="button" className={actionStyle + ' border-amber-700/30 bg-amber-50 text-amber-900'} disabled={busy || challenge || restriction?.status==='banned'}
-        aria-pressed={operation==='suspended'} onClick={() => choose('suspended')}>Suspend</button>
-      <button type="button" className={actionStyle + ' border-red-700/30 bg-red-50 text-red-800'} disabled={busy || challenge || restriction?.status==='banned'}
+      <button type="button" className={actionStyle + ' border-amber-700/30 bg-amber-50 text-amber-900'} disabled={busy || challenge || unresolved || restriction?.status==='banned'}
+        aria-pressed={operation==='suspended'} onClick={() => choose('suspended')}>{restriction?.status==='suspended'?'Adjust suspension':'Suspend'}</button>
+      <button type="button" className={actionStyle + ' border-red-700/30 bg-red-50 text-red-800'} disabled={busy || challenge || unresolved || restriction?.status==='banned'}
         aria-pressed={operation==='banned'} onClick={() => choose('banned')}>Ban</button>
       {blocked && <button type="button" className={actionStyle + ' border-black/20 bg-white text-[#252421]'} disabled={busy || challenge}
         aria-pressed={operation==='cleared'} onClick={() => choose('cleared')}>Unblock</button>}
@@ -124,12 +133,9 @@ export default function AdminAccountControls({ actor, actorRole, target, restric
       <p className="text-xs leading-relaxed">{operation==='cleared' ? 'Restores access after a fresh sign-in.' :
         operation==='banned' ? 'Signs this user out and blocks account access until you unblock them.' :
         'Signs this user out and blocks account access for the selected duration.'}</p>
-      {operation==='suspended' && <label className="block">Duration
-        <select className="mt-1 block min-h-11 w-full rounded-md border px-2" value={hours}
-          disabled={busy || challenge} onChange={event => setHours(event.target.value)}>
-          <option value="1">1 hour</option><option value="24">1 day</option><option value="168">7 days</option>
-          <option value="720">30 days</option>
-        </select>
+      {operation==='suspended' && <label className="block">Duration (hours, 1–720)
+        <input className="mt-1 block min-h-11 w-full rounded-md border px-2" type="number" min="1" max="720" step="1" required value={hours}
+          disabled={busy || challenge} onChange={event => { setHours(event.target.value); operationId.current=null }} />
       </label>}
       <Button type="submit" busy={busy} disabled={challenge || (operation==='cleared' && !blocked)}>Confirm {operation==='banned' ? 'ban' : operation==='cleared' ? 'unblock' : 'suspension'}</Button>
       <Button variant="secondary" disabled={busy || challenge} onClick={() => choose(null)}>Cancel</Button>
