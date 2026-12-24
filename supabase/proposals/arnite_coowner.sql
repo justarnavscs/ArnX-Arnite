@@ -44,14 +44,14 @@ begin
     and u.email_confirmed_at is not null and (u.banned_until is null or u.banned_until<=statement_timestamp()));
 end $$;
 revoke all on function arnite_private.coowner_live_proof(uuid,boolean) from public,anon,authenticated,service_role;
-create function arnite_private.coowner_require_fresh(actor uuid) returns void language plpgsql security definer set search_path='' as $
+create function arnite_private.coowner_require_fresh(actor uuid) returns void language plpgsql security definer set search_path='' as $$
 declare sid text:=auth.jwt()->>'session_id';
 begin
  if not arnite_private.coowner_live_proof(actor,true) then raise sqlstate 'PT428' using message='Fresh authenticator required'; end if;
  perform 1 from auth.sessions s join auth.mfa_factors f on f.id=s.factor_id and f.user_id=s.user_id
   join auth.users u on u.id=s.user_id where s.id=sid::uuid and s.user_id=actor for share of s,f,u;
  if not found or not arnite_private.coowner_live_proof(actor,true) then raise sqlstate 'PT428' using message='Fresh authenticator required'; end if;
-end $;
+end $$;
 revoke all on function arnite_private.coowner_require_fresh(uuid) from public,anon,authenticated,service_role;
 create function arnite_private.coowner_access() returns boolean language sql stable security definer set search_path='' as $$
  select exists(select 1 from arnite_private.coowner_config c,public.arnite_profiles p
