@@ -16,6 +16,7 @@ import { isIdleStaffRole } from './staff-idle.js'
 import { PolicyCheck, PolicyLinks } from './PolicyLinks'
 import VerifyEmail from './VerifyEmail'
 import { passwordProblem } from './passwords'
+import AccountCardPreview from './AccountCardPreview'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 function AccountModes({ registration = false }) {
@@ -308,7 +309,7 @@ function AccountSettings() {
 
 export function Account() {
   const { user, role, profile, saveName, logout } = useAuth()
-  const [name, setName] = useState(profile.displayName)
+  const [name, setName] = useState(profile.displayName || '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
@@ -335,11 +336,17 @@ export function Account() {
   return (
     <Shell title="Your account" subtitle="Manage your profile, security and preferences." wide>
       <form onSubmit={submit} className="mb-4 space-y-4 rounded-2xl border border-black/10 bg-white/60 p-6">
-        <Field label="Display name" id="display-name" autoComplete="name" value={name}
+        <AccountCardPreview name={name} draft={name !== (profile.displayName || '')} />
+        <Field label="Display name" id="display-name" autoComplete="name" value={name} disabled={busy}
           onChange={(event) => { setName(event.target.value); setSaved(false) }} required maxLength={60} />
         <Alert>{error}</Alert>
         {saved && <Alert kind="info">Profile saved.</Alert>}
-        <Button type="submit" busy={busy} disabled={name.trim() === profile.displayName}>Save profile</Button>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Button type="submit" busy={busy} disabled={name.trim() === profile.displayName}>Save profile</Button>
+          <Button variant="secondary" type="button" disabled={busy || name === (profile.displayName || '')} onClick={() => {
+            setName(profile.displayName || ''); setSaved(false); setError('')
+          }}>Discard name edit</Button>
+        </div>
       </form>
       <dl className="space-y-4 rounded-2xl border border-black/10 bg-white/60 p-6 text-sm">
         <div><dt className="text-xs font-bold uppercase tracking-[.15em] text-[#806342]">Email</dt><dd className="mt-1">{user.email}</dd></div>
