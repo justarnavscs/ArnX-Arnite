@@ -1,6 +1,7 @@
 {
   "git": {
-    "deploymentEnabled": { "codex/arnite-auth-read-generation-guard": false, "codex/arnite-live-profile-card-preview": false,
+    "deploymentEnabled": {
+      "codex/active-devices-reconciled": false, "codex/arnite-auth-read-generation-guard": false, "codex/arnite-live-profile-card-preview": false,
       "codex/arnite-only-protocol-audiobook": false,
       "codex/arnite-direct-account-controls-main": false,
       "codex/arnite-respectful-blog-reactions": false,
@@ -97,7 +98,7 @@
       "destination": "/terms.html"
     },
     {
-      "source": "/(settings|install|signin|signup|verify|forgot|reset|account|account-activity|admin|editor|site-editor|notifications|newsletter-admin|browser-notifications|push-editor)",
+      "source": "/(settings|install|signin|signup|verify|forgot|reset|account|account-activity|active-devices|admin|editor|site-editor|notifications|newsletter-admin|browser-notifications|push-editor)",
       "destination": "/auth.html"
     },
     {
@@ -200,7 +201,7 @@
       ]
     },
     {
-      "source": "/(settings|install|signin|signup|verify|forgot|reset|account|account-activity|admin|editor|site-editor|notifications|newsletter-admin|browser-notifications|push-editor|auth.html)",
+      "source": "/(settings|install|signin|signup|verify|forgot|reset|account|account-activity|active-devices|admin|editor|site-editor|notifications|newsletter-admin|browser-notifications|push-editor|auth.html)",
       "headers": [
         {
           "key": "X-Robots-Tag",

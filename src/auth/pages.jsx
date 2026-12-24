@@ -267,6 +267,7 @@ export function LoadError() {
 
 const accountGroups = [
   ['Sign-in and security', [
+    ['/active-devices', 'Active devices', 'Review and sign out other Arnite browser sessions.'],
     ['/account-activity', 'Security activity', 'Review the security events recorded for your account.'],
     ['/forgot', 'Reset password', 'Request a recovery link to your existing account email.'],
   ]],

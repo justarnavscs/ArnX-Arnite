@@ -13,7 +13,7 @@ test('staged creator hierarchy, temporary expiry, indefinite ban, unban and revo
     create role supabase_auth_admin nologin;
     create schema auth;
     create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb, banned_until timestamptz, deleted_at timestamptz);
-    create table auth.sessions (id uuid primary key, user_id uuid, not_after timestamptz, aal text, factor_id uuid);
+    create table auth.sessions (id uuid primary key, user_id uuid, not_after timestamptz, aal text, factor_id uuid, created_at timestamptz, user_agent text, oauth_client_id uuid);
     create table auth.mfa_factors (id uuid primary key, user_id uuid, factor_type text, status text);
     create table auth.refresh_tokens (session_id uuid references auth.sessions(id) on delete cascade);
     create table auth.mfa_amr_claims (session_id uuid references auth.sessions(id) on delete cascade);

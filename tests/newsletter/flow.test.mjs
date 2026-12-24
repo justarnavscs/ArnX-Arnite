@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
+import { deviceAuthSchema } from '../helpers/device-auth-schema.mjs'
 import { createNewsletterHandler } from '../../server/newsletter/handler.js'
 
 const OWNER = '00000000-0000-4000-8000-000000000001'
@@ -30,6 +31,7 @@ test('deployed API contract, real PostgreSQL ACLs, opt-in, frozen campaigns, rev
     create role service_role nologin bypassrls;
     create schema auth;
     create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb);
+    ${deviceAuthSchema}
     create function auth.uid() returns uuid language sql stable as
       'select nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid';
     grant usage on schema public, auth to anon, authenticated, service_role;
