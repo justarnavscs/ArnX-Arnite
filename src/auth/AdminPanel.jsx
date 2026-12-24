@@ -3,6 +3,7 @@ import Link from '../components/Link'
 import AdminAccountControls from './AdminAccountControls'
 import { accountControlRequest } from './account-control-client.js'
 import NotificationActivity from '../admin/NotificationActivity'
+import TrafficAnalytics from '../admin/TrafficAnalytics'
 import { SecurityActivityList } from './SecurityActivity'
 import { authResult, supabase } from '../lib/supabase'
 import { useAuth } from './authContext'
@@ -291,6 +292,7 @@ export default function AdminPanel() {
 
       <AdminOverview data={data} role={role} />
 
+      {isOwner && import.meta.env.VITE_ARNITE_OWNER_TRAFFIC_SNAPSHOT_ENABLED === 'true' && <TrafficAnalytics key={user.id} />}
       {isOwner && <NotificationActivity key={reload} />}
       {isOwner && <SecurityActivityList userId={user.id} siteWide />}
 
