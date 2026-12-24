@@ -115,7 +115,7 @@ for (const role of ['owner', 'admin']) {
     await expect(overview.getByRole('status')).toHaveText('Latest loaded directory')
     await expect(overview.getByRole('heading', { name: 'Recent profiles' })).toBeVisible()
     await expect(overview.getByLabel('Staff share of loaded profiles')).toHaveText('50%')
-    await expect(overview.getByText('1 staff members in 2 loaded profiles')).toBeVisible()
+    await expect(overview.getByText('1 of 2 loaded profiles with staff roles')).toBeVisible()
     await page.setViewportSize({ width: 320, height: 760 })
     await expect(overview).toBeVisible()
     expect(await overview.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
@@ -141,6 +141,7 @@ for (const role of ['owner', 'admin']) {
     await select.selectOption('writer')
     await expect(page.getByText('Role updated to Writer.')).toBeVisible()
     await expect(select).toHaveValue('writer')
+    await expect(overview.getByLabel('Staff share of loaded profiles')).toHaveText('100%')
     expect(changes).toEqual([{ target: memberId, new_role: 'writer' }])
   })
 }
