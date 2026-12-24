@@ -44,7 +44,7 @@ export function SignInMethods({ registration = false, consent = true }) {
     setBusy(provider)
     try {
       if (provider === 'passkey') {
-        const data = authResult(await captcha.protectedRequest((options) => supabase.auth.signInWithPasskey(options)))
+        const data = authResult(await captcha.protectedRequest((options) => supabase.auth.signInWithPasskey({ options })))
         rememberSignInMethod('passkey', data?.session)
       } else {
         // The SDK stores the verifier before returning. Validate the destination,
