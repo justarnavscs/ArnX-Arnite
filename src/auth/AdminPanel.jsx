@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import Link from '../components/Link'
-import AdminAccountControls from './AdminAccountControls'
+import AdminAccountControls, { RecheckCode } from './AdminAccountControls'
 import NotificationActivity from '../admin/NotificationActivity'
 import { SecurityActivityList } from './SecurityActivity'
 import { authResult, supabase } from '../lib/supabase'
@@ -150,6 +150,7 @@ export default function AdminPanel() {
   const [page, setPage] = useState(0)
   const [serverPage, setServerPage] = useState({ key:'', status:'loading', rows:[], hasNext:false })
   const [busyUid, setBusyUid] = useState(null)
+  const [roleIntent, setRoleIntent] = useState(null)
   const [message, setMessage] = useState('')
   const [success, setSuccess] = useState('')
 
@@ -225,15 +226,17 @@ export default function AdminPanel() {
   }
 
   async function setRole(uid, newRole) {
-    if (!isStaff || uid === user.id || !assignableRoles.includes(newRole) || (!isOwner && newRole === 'writer')) return
+    if (!isOwner || !activeControls || uid === user.id || !assignableRoles.includes(newRole) || roleIntent?.uid !== uid || roleIntent?.role !== newRole || !roleIntent?.verified) return
     setBusyUid(uid)
     setMessage('')
     setSuccess('')
     try {
       authResult(await supabase.rpc('arnite_set_role', { target: uid, new_role: newRole }))
       setSuccess(`Role updated to ${roleName(newRole)}.`)
+      setRoleIntent(null)
       refreshDirectory()
     } catch (error) {
+      if (error?.code === 'PT428') setRoleIntent(null)
       setMessage(error?.code === 'PT429' ? 'Too many role changes. Wait a minute and try again.' : 'That role change was rejected. Refresh and check your permissions.')
     } finally {
       setBusyUid(null)
@@ -310,6 +313,18 @@ export default function AdminPanel() {
           <button type="button" className="min-h-11 text-left text-sm font-semibold underline" onClick={() => { setRoleFilter('all'); setSort('newest'); setSearch(''); setSearchField('auto'); setPage(0) }}>Clear filters</button>
         </div>
         <p role="status" className="text-sm text-[#68645e]">{tableStatus==='loading' ? 'Loading directory page…' : tableStatus==='error' ? 'Directory unavailable.' : `Page ${page+1} · ${rows.length} users shown`}</p>
+        {roleIntent && roleIntent.actorId===user.id && isOwner && activeControls && <section aria-label="Verify role change" className="space-y-3 rounded-xl border border-black/15 bg-white p-4">
+          <p className="text-sm font-semibold">Change {roleIntent.label} to {roleName(roleIntent.role)}?</p>
+          <p className="text-sm">{roleSummary(roleIntent.role)}</p>
+          {!roleIntent.verified ? <RecheckCode key={roleIntent.uid + roleIntent.role} userId={user.id}
+            onCancel={() => setRoleIntent(null)} onVerified={() => setRoleIntent(current => current ? {...current, verified:true} : null)} />
+            : <div className="flex flex-wrap gap-2">
+              <button type="button" className="min-h-11 rounded-full border border-black/20 px-4 text-sm font-semibold" disabled={busyUid!==null}
+                onClick={() => void setRole(roleIntent.uid, roleIntent.role)}>Confirm role change</button>
+              <button type="button" className="min-h-11 rounded-full border border-black/20 px-4 text-sm font-semibold" disabled={busyUid!==null}
+                onClick={() => setRoleIntent(null)}>Cancel role change</button>
+            </div>}
+        </section>}
         <div role="region" aria-label="Scrollable user directory" tabIndex={0} className="w-full min-w-0 max-w-full overflow-x-auto rounded-2xl border border-black/10 bg-white/60 focus-visible:outline-2 focus-visible:outline-[#806342]">
           <table className="w-full min-w-[46rem] table-fixed text-left text-sm">
             <colgroup><col className="w-[18%]" /><col className="w-[29%]" /><col className="w-[14%]" /><col className="w-[18%]" /><col className="w-[21%]" /></colgroup>
@@ -327,14 +342,14 @@ export default function AdminPanel() {
                   <td className="whitespace-nowrap px-3 py-3 text-sm tabular-nums text-[#68645e]">{new Date(u.createdAt).toLocaleDateString('en-IN')}</td>
                   <td className="px-3 py-3"><span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${Object.hasOwn(PILL, u.role) ? PILL[u.role] : PILL.user}`}>{roleName(u.role)}</span></td>
                   <td className="px-3 py-3 text-right">
-                    {u.uid !== user.id && u.role !== 'owner' && assignableRoles.includes(u.role) && (isOwner || !['admin', 'writer'].includes(u.role)) && (
-                      <select aria-label={`Role for ${u.displayName}`} value={u.role} disabled={busyUid !== null}
+                    {isOwner && activeControls && u.uid !== user.id && u.role !== 'owner' && assignableRoles.includes(u.role) && (
+                      <select aria-label={`Role for ${u.displayName}`} value={u.role} disabled={busyUid !== null || !!roleIntent}
                         className="min-h-11 w-full rounded-lg border border-black/20 bg-white px-2 text-sm"
                         onChange={(event) => {
                           const next = event.target.value
-                          if (window.confirm(`Change ${u.displayName} to ${roleName(next)}?\n\n${roleSummary(next)}`)) void setRole(u.uid, next)
+                          setRoleIntent({ uid:u.uid, actorId:user.id, label:u.displayName, role:next, verified:false })
                         }}>
-                        {assignableRoles.filter((value) => isOwner || value !== 'writer').map((value) => <option key={value} value={value}>{roleName(value)}</option>)}
+                        {assignableRoles.map((value) => <option key={value} value={value}>{roleName(value)}</option>)}
                       </select>
                     )}
                   </td>

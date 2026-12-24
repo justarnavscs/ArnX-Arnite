@@ -5,7 +5,7 @@ import { ownerAuthenticatorMessage, readOwnerAuthenticator } from './owner-authe
 import { Alert, Button, Field } from './ui'
 
 
-function RecheckCode({ userId, onVerified, onCancel }) {
+export function RecheckCode({ userId, onVerified, onCancel }) {
   const [factors, setFactors] = useState(null)
   const [factor, setFactor] = useState('')
   const [code, setCode] = useState('')
