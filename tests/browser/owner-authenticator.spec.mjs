@@ -86,6 +86,17 @@ async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, en
     if (path.endsWith('/arnite_account_acknowledgments')) return route.fulfill({ json: [{ policy_version: '2026-12-14' }] })
     return route.abort()
   })
+  if (moderation) await page.route('**/api/account-controls',async route=>{
+    const request=route.request(),body=request.postDataJSON()
+    const payload=JSON.parse(Buffer.from(request.headers().authorization.split('.')[1],'base64url'))
+    if(body.targets)return route.fulfill({json:{enabled:moderation.enabled,canary:true,allowed_ids:[moderation.target],restrictions:moderation.restriction?[moderation.restriction]:[]}})
+    moderation.requests.push({p_target:body.target,p_operation:body.action,p_hours:body.hours})
+    expect(body.requestId).toMatch(/^[0-9a-f-]{36}$/)
+    if(payload.aal!=='aal2')return route.fulfill({status:428,json:{error:'Verify'}})
+    expect(body.target).toBe(moderation.target)
+    moderation.restriction=body.action==='cleared'?null:{id:moderation.target,status:body.action,expires_at:body.action==='suspended'?'2026-12-31T00:00:00Z':null}
+    return route.fulfill({json:{status:body.action,confirmed:true,scope:'native-provider-and-revocation-transaction'}})
+  })
   return writes
 }
 
@@ -238,7 +249,7 @@ test('direct per-user block controls require explicit confirmation and fresh aut
   await member.getByRole('button', { name: 'Cancel', exact: true }).click()
   expect(moderation.requests).toEqual([])
   await member.getByRole('button', { name: 'Suspend', exact: true }).click()
-  await member.getByLabel('Duration').selectOption('168')
+  await member.getByLabel('Duration (hours, 1–720)').fill('168')
   const suspend = member.getByRole('button', { name: 'Confirm suspension', exact: true })
   await suspend.click()
   await expect(member.getByText('Verify this browser first.', { exact: false })).toBeVisible()
@@ -254,14 +265,19 @@ test('direct per-user block controls require explicit confirmation and fresh aut
     { p_target: moderation.target, p_operation: 'suspended', p_hours: 168 },
     { p_target: moderation.target, p_operation: 'suspended', p_hours: 168 },
   ])
+  await member.getByRole('button', { name: 'Adjust suspension', exact: true }).click()
+  await member.getByLabel('Duration (hours, 1–720)').fill('3')
+  await member.getByRole('button', { name: 'Confirm suspension', exact: true }).click()
+  await expect(member.getByRole('status').filter({ hasText: /Suspended until/ })).toBeVisible()
   await member.getByRole('button', { name: 'Ban', exact: true }).click()
   await member.getByRole('button', { name: 'Confirm ban', exact: true }).click()
-  await expect(member.getByRole('status').filter({ hasText: 'Banned indefinitely' })).toBeVisible()
+  await expect(member.getByRole('status').filter({ hasText: 'Provider ban active' })).toBeVisible()
   await expect(member.getByRole('button', { name: 'Suspend', exact: true })).toBeDisabled()
   await member.getByRole('button', { name: 'Unblock', exact: true }).click()
   await member.getByRole('button', { name: 'Confirm unblock', exact: true }).click()
   await expect(member.getByRole('status').filter({ hasText: 'Not restricted' })).toBeVisible()
   expect(moderation.requests.slice(2)).toEqual([
+    { p_target: moderation.target, p_operation: 'suspended', p_hours: 3 },
     { p_target: moderation.target, p_operation: 'banned', p_hours: null },
     { p_target: moderation.target, p_operation: 'cleared', p_hours: null },
   ])
