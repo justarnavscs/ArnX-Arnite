@@ -34,9 +34,12 @@ export default function Blog({ id }) {
 
   useEffect(() => {
     let active = true
+    const abort = isAndroidApp ? new AbortController() : null
+    const deadline = abort ? setTimeout(() => abort.abort(), 12_000) : null
     async function load() {
       try {
         const query = supabase.from('arnite_posts').select(postFields).eq('published', true)
+        if (abort) query.abortSignal(abort.signal)
         if (!id) {
           const posts = authResult(await query.order('created_at', { ascending: false }).limit(100))
           if (active) setState({ posts })
@@ -44,8 +47,10 @@ export default function Blog({ id }) {
         }
         const post = authResult(await query.eq('id', id).maybeSingle())
         if (!post) { if (active) setState({}); return }
+        const commentsQuery = supabase.from('arnite_comments').select(commentFields).eq('post_id', id).order('created_at', { ascending: false }).limit(100)
+        if (abort) commentsQuery.abortSignal(abort.signal)
         const [comments, like] = await Promise.all([
-          supabase.from('arnite_comments').select(commentFields).eq('post_id', id).order('created_at', { ascending: false }).limit(100),
+          commentsQuery,
           userId ? supabase.from('arnite_likes').select('post_id').eq('post_id', id).maybeSingle() : { data: null },
         ])
         const next = {
@@ -55,10 +60,14 @@ export default function Blog({ id }) {
         if (active) setState(next)
       } catch {
         if (active) setState({ failed: true })
-      }
+      } finally { if (deadline !== null) clearTimeout(deadline) }
     }
     void load()
-    return () => { active = false }
+    return () => {
+      active = false
+      if (deadline !== null) clearTimeout(deadline)
+      abort?.abort()
+    }
   }, [id, revision, userId])
 
   // Keep the initial public HTML readable if the interactive request fails.
