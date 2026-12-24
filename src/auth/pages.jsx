@@ -15,6 +15,8 @@ import { StaffIdleSettings } from './StaffIdleSession'
 import { isIdleStaffRole } from './staff-idle.js'
 import { PolicyCheck, PolicyLinks } from './PolicyLinks'
 import VerifyEmail from './VerifyEmail'
+import { AuthCaptcha } from './AuthCaptcha'
+import { useAuthCaptcha } from './useAuthCaptcha'
 import { passwordProblem } from './passwords'
 import AccountCardPreview from './AccountCardPreview'
 
@@ -41,6 +43,7 @@ function AccountModes({ registration = false }) {
 }
 
 export function SignIn({ idleExpired = false }) {
+  const captcha = useAuthCaptcha()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const { callbackFailed } = useAuth()
@@ -54,7 +57,7 @@ export function SignIn({ idleExpired = false }) {
     setError('')
     setBusy(true)
     try {
-      const data = authResult(await supabase.auth.signInWithPassword({ email: email.trim(), password }))
+      const data = authResult(await captcha.protectedRequest((options) => supabase.auth.signInWithPassword({ email: email.trim(), password, options })))
       rememberSignInMethod('email', data?.session)
     } catch (err) {
       setError(signInMessage(err))
@@ -72,7 +75,8 @@ export function SignIn({ idleExpired = false }) {
         <Alert>{error || (callbackFailed && 'This link couldn’t be opened. Verify your email below or try signing in.')}</Alert>
         <Field label="Email" id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         <Field label="Password" id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-        <Button type="submit" busy={busy}>Log in</Button>
+        <AuthCaptcha enabled={captcha.enabled} status={captcha.status} containerRef={captcha.container} onReset={captcha.reset} busy={busy} />
+          <Button type="submit" busy={busy} disabled={!captcha.ready}>Log in</Button>
       </form>
       <p className="mt-4 text-sm"><Link href="/verify" className="font-semibold text-[#806342] underline">Verify your email</Link></p>
       <SignInMethods />
@@ -91,6 +95,7 @@ function validateSignUp({ name, email, password, confirm }) {
 }
 
 export function SignUp() {
+  const captcha = useAuthCaptcha()
   const [sent, setSent] = useState(false)
   const [checked, setChecked] = useState(false)
   const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' })
@@ -106,11 +111,11 @@ export function SignUp() {
     setError('')
     setBusy(true)
     try {
-      const data = authResult(await supabase.auth.signUp({
+      const data = authResult(await captcha.protectedRequest((options) => supabase.auth.signUp({
         email: form.email.trim(),
         password: form.password,
-        options: { data: { display_name: form.name.trim() }, emailRedirectTo: authUrl('/signin') },
-      }))
+        options: { ...options, data: { display_name: form.name.trim() }, emailRedirectTo: authUrl('/signin') },
+      })))
       rememberSignInMethod('email', data?.session)
       setSent(true)
     } catch (err) {
@@ -137,7 +142,8 @@ export function SignUp() {
         <PasswordHelp password={form.password} onSuggest={(password) => setForm((current) => ({ ...current, password, confirm: password }))} />
         <PolicyCheck checked={checked} onChange={setChecked} id="signup-policy-check" />
         <p className="text-sm text-[#68645e]">After verifying your email, you’ll confirm your agreement to record it on your account.</p>
-        <Button type="submit" busy={busy} disabled={!checked}>Create account</Button>
+        <AuthCaptcha enabled={captcha.enabled} status={captcha.status} containerRef={captcha.container} onReset={captcha.reset} busy={busy} />
+          <Button type="submit" busy={busy} disabled={!checked || !captcha.ready}>Create account</Button>
       </form>
       <p className="mt-6 text-sm">To use a provider, review and accept the policies above. You can leave the email and password fields empty.</p>
       <SignInMethods registration consent={checked && !busy} />
@@ -146,6 +152,7 @@ export function SignUp() {
 }
 
 export function Forgot({ initialEmail = '', fromAccount = false } = {}) {
+  const captcha = useAuthCaptcha()
   const [email, setEmail] = useState(initialEmail)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -157,7 +164,7 @@ export function Forgot({ initialEmail = '', fromAccount = false } = {}) {
     setError('')
     setBusy(true)
     try {
-      authResult(await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: authUrl('/reset') }))
+      authResult(await captcha.protectedRequest((options) => supabase.auth.resetPasswordForEmail(email.trim(), { ...options, redirectTo: authUrl('/reset') })))
       setSent(true)
     } catch (err) {
       if (isMaskedRecoveryRequest(err)) setSent(true)
@@ -179,7 +186,8 @@ export function Forgot({ initialEmail = '', fromAccount = false } = {}) {
           <Alert>{error}</Alert>
           <Field label="Email" id="email" type="email" autoComplete="email" required readOnly={fromAccount} value={email} onChange={(e) => setEmail(e.target.value)} />
           <p className="text-sm text-[#68645e]">Changing a password does not remove any account restriction.</p>
-          <Button type="submit" busy={busy}>Send reset link</Button>
+          <AuthCaptcha enabled={captcha.enabled} status={captcha.status} containerRef={captcha.container} onReset={captcha.reset} busy={busy} />
+          <Button type="submit" busy={busy} disabled={!captcha.ready}>Send reset link</Button>
         </form>
       )}
       <p className="mt-8 text-sm"><Link href={fromAccount ? "/account" : "/signin"} className="font-semibold text-[#806342] underline">{fromAccount ? "Back to your account" : "Back to log in"}</Link></p>

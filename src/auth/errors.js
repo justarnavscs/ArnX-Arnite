@@ -9,6 +9,8 @@ export function isExistingSignup(error) {
 export function authMessage(error) {
   if (isAuthRateLimited(error)) return 'Too many attempts. Please wait a few minutes and try again.'
   switch (error?.code) {
+    case 'captcha_failed':
+      return 'Complete a fresh human verification check and try again.'
     case 'invalid_credentials':
     case 'user_not_found':
       return 'Incorrect email or password.'
