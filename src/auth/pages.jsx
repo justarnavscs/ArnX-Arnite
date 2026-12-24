@@ -74,7 +74,7 @@ export function SignIn({ idleExpired = false }) {
         <Alert>{error || (callbackFailed && 'This link couldn’t be opened. Verify your email below or try signing in.')}</Alert>
         <Field label="Email" id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         <Field label="Password" id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-        <AuthCaptcha captcha={captcha} busy={busy} />
+        <AuthCaptcha enabled={captcha.enabled} status={captcha.status} containerRef={captcha.container} onReset={captcha.reset} busy={busy} />
         <Button type="submit" busy={busy} disabled={!captcha.ready}>Log in</Button>
       </form>
       <p className="mt-4 text-sm"><Link href="/verify" className="font-semibold text-[#806342] underline">Verify your email</Link></p>
@@ -141,7 +141,7 @@ export function SignUp() {
         <PasswordHelp password={form.password} onSuggest={(password) => setForm((current) => ({ ...current, password, confirm: password }))} />
         <PolicyCheck checked={checked} onChange={setChecked} id="signup-policy-check" />
         <p className="text-sm text-[#68645e]">After verifying your email, you’ll confirm your agreement to record it on your account.</p>
-        <AuthCaptcha captcha={captcha} busy={busy} />
+        <AuthCaptcha enabled={captcha.enabled} status={captcha.status} containerRef={captcha.container} onReset={captcha.reset} busy={busy} />
         <Button type="submit" busy={busy} disabled={!checked || !captcha.ready}>Create account</Button>
       </form>
       <p className="mt-6 text-sm">To use a provider, review and accept the policies above. You can leave the email and password fields empty.</p>
@@ -184,7 +184,7 @@ export function Forgot() {
         <form onSubmit={submit} className="space-y-5" noValidate>
           <Alert>{error}</Alert>
           <Field label="Email" id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-          <AuthCaptcha captcha={captcha} busy={busy} />
+          <AuthCaptcha enabled={captcha.enabled} status={captcha.status} containerRef={captcha.container} onReset={captcha.reset} busy={busy} />
           <Button type="submit" busy={busy} disabled={!captcha.ready}>Send reset link</Button>
         </form>
       )}
