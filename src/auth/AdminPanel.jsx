@@ -30,6 +30,81 @@ const PILL = {
   user: 'bg-black/5 text-[#68645e]',
 }
 
+const overviewCard = 'min-w-0 rounded-[1.35rem] border border-white/10 bg-[#1d3042] bg-[linear-gradient(145deg,#263d50_0%,#172635_78%)] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,.08)] sm:p-5'
+const overviewTitle = 'text-sm font-medium text-[#c8d4e0]'
+const overviewValue = 'mt-2 text-3xl font-semibold tracking-tight text-[#f7fbff] tabular-nums'
+
+function AdminOverview({ data, role }) {
+  const ready = data.status === 'ready'
+  const total = data.users.length
+  const owners = data.users.filter((item) => item.role === 'owner').length
+  const admins = data.users.filter((item) => item.role === 'admin').length
+  const editors = data.users.filter((item) => ['writer', 'moderator'].includes(item.role)).length
+  const staff = owners + admins + editors
+  const share = ready && total ? Math.round(100 * staff / total) : null
+  const count = (value) => ready ? String(value) : '—'
+  const groups = [['Owners and admins', owners + admins], ['Writers and moderators', editors], ['Other members', total - staff]]
+
+  return (
+    <section aria-labelledby="admin-overview" className="rounded-[1.75rem] border border-[#314356] bg-[#101c29] bg-[radial-gradient(ellipse_at_top_left,#233d55_0%,#101c29_58%)] p-4 text-[#f7fbff] shadow-[0_18px_42px_-32px_#1a3046] sm:p-6">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[.18em] text-[#d8bb8b]">The Studio ArnX</p>
+          <h2 id="admin-overview" className="mt-1 text-2xl font-semibold tracking-tight">Admin overview</h2>
+        </div>
+        <span role="status" className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-[#c8d4e0]">
+          {ready ? 'Latest loaded directory' : data.status === 'error' ? 'Directory unavailable' : 'Loading directory…'}
+        </span>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className={overviewCard}>
+          <h3 className={overviewTitle}>Recent profiles</h3>
+          <p className={overviewValue}>{count(total)}</p>
+          <p className="mt-1 text-xs leading-relaxed text-[#c8d4e0]">Up to 200 visible directory entries, not a site-wide total.</p>
+          <dl className="mt-4 space-y-3">
+            {groups.map(([label, value]) => (
+              <div key={label}>
+                <div className="mb-1 flex items-center justify-between gap-2 text-xs">
+                  <dt className="text-[#c8d4e0]">{label}</dt><dd className="font-semibold tabular-nums">{count(value)}</dd>
+                </div>
+                <svg aria-hidden="true" viewBox="0 0 100 4" preserveAspectRatio="none" className="h-1.5 w-full overflow-hidden rounded-full">
+                  <rect width="100" height="4" rx="2" fill="#40566b" />
+                  {ready && total > 0 && value > 0 && <rect width={100 * value / total} height="4" rx="2" fill="#9ed9f7" />}
+                </svg>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <div className={overviewCard}>
+          <h3 className={overviewTitle}>Recent admins</h3>
+          <p className={overviewValue}>{count(admins)}</p>
+          <dl className="mt-5 divide-y divide-white/10 text-sm">
+            <div className="flex justify-between gap-2 py-3"><dt className="text-[#c8d4e0]">Owners</dt><dd className="font-semibold tabular-nums">{count(owners)}</dd></div>
+            <div className="flex justify-between gap-2 py-3"><dt className="text-[#c8d4e0]">Writers and moderators</dt><dd className="font-semibold tabular-nums">{count(editors)}</dd></div>
+          </dl>
+        </div>
+        <div className={overviewCard}>
+          <h3 className={overviewTitle}>Staff share</h3>
+          <div className="mx-auto mt-2 max-w-44">
+            <svg aria-hidden="true" viewBox="0 0 160 92" className="block w-full">
+              <path d="M 14 80 A 66 66 0 0 1 146 80" pathLength="100" fill="none" stroke="#40566b" strokeWidth="10" strokeLinecap="round" />
+              {share !== null && share > 0 && <path d="M 14 80 A 66 66 0 0 1 146 80" pathLength="100" fill="none" stroke="#9ed9f7" strokeWidth="10" strokeLinecap="round" strokeDasharray={`${share} 100`} />}
+            </svg>
+          </div>
+          <p className="-mt-8 text-center text-3xl font-semibold tabular-nums" aria-label="Staff share of loaded profiles">{share === null ? '—' : `${share}%`}</p>
+          <p className="mt-3 text-center text-xs leading-relaxed text-[#c8d4e0]">{ready ? `${staff} of ${total} loaded profiles with staff roles` : 'Waiting for verified directory data'}</p>
+        </div>
+        <div className={overviewCard}>
+          <h3 className={overviewTitle}>Your role</h3>
+          <p className={overviewValue}>{roleName(role)}</p>
+          <p className="mt-3 text-sm leading-relaxed text-[#c8d4e0]">{roleSummary(role)}</p>
+          <Link href="/account" className="mt-4 inline-flex min-h-11 items-center rounded-full border border-[#a9bed0]/40 bg-white/5 px-4 text-sm font-semibold text-[#f7fbff] transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#9ed9f7] motion-safe:active:scale-[.97]">Account settings <span aria-hidden="true" className="ml-2">↗</span></Link>
+        </div>
+      </div>
+    </section>
+  )
+}
+
 export default function AdminPanel() {
   const { user, role } = useAuth()
   const isOwner = role === 'owner'
@@ -79,8 +154,6 @@ export default function AdminPanel() {
     }
   }
 
-  const adminCount = data.users.filter((item) => item.role === 'admin').length
-
   return (
     <Shell wide title="Admin panel" subtitle={`Signed in as ${roleName(role).toLowerCase()} · ${user.email}`}>
       <div className="mb-6 flex flex-wrap items-center gap-3 text-sm">
@@ -92,14 +165,7 @@ export default function AdminPanel() {
         <button type="button" onClick={() => setReload((n) => n + 1)} className="font-semibold text-[#806342] underline">Refresh</button>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        {[['Recent profiles', data.users.length], ['Recent admins', adminCount], ['Your role', roleName(role)]].map(([label, value]) => (
-          <div key={label} className="rounded-2xl border border-black/10 bg-white/60 p-5">
-            <p className="text-xs font-bold uppercase tracking-[.15em] text-[#806342]">{label}</p>
-            <p className="mt-2 text-2xl font-black">{value}</p>
-          </div>
-        ))}
-      </div>
+      <AdminOverview data={data} role={role} />
 
       {isOwner && <NotificationActivity key={reload} />}
       {isOwner && <SecurityActivityList userId={user.id} siteWide />}
