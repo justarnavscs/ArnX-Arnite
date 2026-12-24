@@ -1,5 +1,5 @@
 {
-  "git": { "deploymentEnabled": { "codex/arnite-respectful-blog-reactions": false,"codex/arnite-account-settings-completion":false,"codex/arnite-glass-admin-overview":false,"codex/arnite-writer-production":false,"codex/arnite-author-discovery":false,"codex/arnite-home-tactile-depth":false,"codex/arnite-reel-interactions":false,"codex/arnite-public-reading-fallback":false,"codex/arnite-directory-filter-sort":false,"codex/arnite-book-detail-pages":false,"codex/arnite-books-admin-combined":false} },
+  "git": { "deploymentEnabled": { "codex/arnite-direct-account-controls-main": false, "codex/arnite-respectful-blog-reactions": false,"codex/arnite-account-settings-completion":false,"codex/arnite-glass-admin-overview":false,"codex/arnite-writer-production":false,"codex/arnite-author-discovery":false,"codex/arnite-home-tactile-depth":false,"codex/arnite-reel-interactions":false,"codex/arnite-public-reading-fallback":false,"codex/arnite-directory-filter-sort":false,"codex/arnite-book-detail-pages":false,"codex/arnite-books-admin-combined":false} },
   "functions": {
     "api/newsletter.js": {
       "maxDuration": 45
