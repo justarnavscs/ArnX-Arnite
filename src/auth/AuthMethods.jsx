@@ -90,7 +90,7 @@ export function SignInMethods({ registration = false, consent = true }) {
           disabled={Boolean(busy) || !consent} aria-describedby="provider-sign-in-status"
           onClick={() => void signIn(provider)}>{registration ? 'Continue' : 'Sign in'} with {PROVIDER_LABELS[provider]}</Button>
       ))}
-      {!registration && passkeysEnabled && <><AuthCaptcha captcha={captcha} busy={Boolean(busy)} /><Button variant="secondary" busy={busy === 'passkey'} disabled={Boolean(busy) || !captcha.ready} onClick={() => void signIn('passkey')}>Sign in with a passkey</Button></>}
+      {!registration && passkeysEnabled && <><AuthCaptcha enabled={captcha.enabled} status={captcha.status} containerRef={captcha.container} onReset={captcha.reset} busy={Boolean(busy)} /><Button variant="secondary" busy={busy === 'passkey'} disabled={Boolean(busy) || !captcha.ready} onClick={() => void signIn('passkey')}>Sign in with a passkey</Button></>}
     </div>
   )
 }
