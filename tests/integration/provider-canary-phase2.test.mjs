@@ -142,7 +142,9 @@ test('native hosted-style GoTrue admin ban with isolated canary-only retained-to
    assert.equal(change.status,200,`Native ${action} confirmed by actual provider/database`)
    if(n===0){
      assert.equal((await invoke(proof.session,members[n].id,'suspended',3)).status,200,'Native active suspension shortened to custom duration')
-     sql(`do $duration$ begin if not exists(select 1 from auth.users where id='${members[n].id}' and banned_until between statement_timestamp()+interval '2 hours 50 minutes' and statement_timestamp()+interval '3 hours 10 minutes') then raise exception 'unexpected shortened ban duration'; end; $duration$;`,'Real provider expiry shortened')
+     const current=staticResult(await admin.auth.admin.getUserById(members[n].id),'Native provider expiry readback')
+     const remaining=Date.parse(current.user?.banned_until??'')-Date.now()
+     assert.ok(Number.isFinite(remaining)&&Math.abs(remaining-3*3600000)<120000,'Native provider readback confirms custom shortened 3-hour expiry (remaining minutes: '+Math.round(remaining/60000)+')')
    }
    assert.ok(Boolean((await sessionClient(keys.anon).auth.signInWithPassword({email:members[n].email,password:members[n].password})).error),'Native fresh password denied')
    assert.ok(Boolean((await memberClients[n].auth.getUser(memberSessions[n].access_token)).error),'Stale session Auth user denied')

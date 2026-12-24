@@ -54,6 +54,12 @@ export function createCanaryPhase2Handler({backend,origin,now=()=>Math.floor(Dat
       if(changed.error||user?.id!==input.target)return response(503,{error:'Action pending; access guard remains in place. Operator reconciliation required.'})
       const until=user.banned_until??null
       if(until!==null&&(typeof until!=='string'||!Number.isFinite(Date.parse(until))))return response(503,{error:'Provider result unconfirmed. Operator reconciliation required.'})
+      if(input.action!=='cleared'){
+        const expected=(input.action==='banned'?876000:input.hours)*3600000
+        const observed=typeof until==='string'?Date.parse(until)-now()*1000:NaN
+        // Never report a confirmed duration if the native provider returned a materially different expiry.
+        if(!Number.isFinite(observed)||Math.abs(observed-expected)>120000)return response(503,{error:'Provider duration unconfirmed. Operator reconciliation required.'})
+      }
       const finish=await backend.rpc('arnite_canary_phase2_finish',{...args,provider_banned_until:until})
       if(finish.error||finish.data!==input.action)return response(503,{error:'Action pending; access guard remains in place. Operator reconciliation required.'})
       return response(200,{status:finish.data})
