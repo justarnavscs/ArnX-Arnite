@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Heart } from 'lucide-react'
 import './blog-interactions.css'
 import Link from '../components/Link'
@@ -15,9 +15,51 @@ const action = 'rounded-lg border border-black/15 px-4 py-2 text-sm font-semibol
 
 const coverStorageOrigin = coverOrigin(import.meta.env.VITE_SUPABASE_URL)
 
-function Cover({ post, eager = false }) {
+function Cover({ post, eager = false, interactive = false }) {
   const url = crawlableCoverPath(post.id, post.cover_url, coverStorageOrigin) || safeCover(post.cover_url)
-  return url && <img src={url} referrerPolicy="no-referrer" alt={post.cover_alt || ''} loading={eager ? 'eager' : 'lazy'} decoding="async" className="mb-5 aspect-video w-full rounded-xl object-cover" />
+  return url && <img src={url} referrerPolicy="no-referrer" alt={post.cover_alt || ''} loading={eager ? 'eager' : 'lazy'} draggable={!interactive} decoding="async" className="mb-5 aspect-video w-full rounded-xl object-cover" />
+}
+
+// Only the image is a gesture surface. Reading, selecting text, scrolling,
+// pinch zoom and links elsewhere keep their native browser behavior.
+function ArticleCover({ post, enabled, onLike, pulse }) {
+  const gesture = useRef({ down: null, previous: null })
+  const url = crawlableCoverPath(post.id, post.cover_url, coverStorageOrigin) || safeCover(post.cover_url)
+  if (!url) return null
+  if (!enabled) return <Cover post={post} eager />
+  function clear() { gesture.current = { down: null, previous: null } }
+  function start(event) {
+    if (!event.isPrimary || event.button !== 0) { clear(); return }
+    gesture.current.down = { id: event.pointerId, x: event.clientX, y: event.clientY, at: performance.now(), type: event.pointerType }
+  }
+  function move(event) {
+    const down = gesture.current.down
+    if (down && (down.id !== event.pointerId || Math.hypot(event.clientX - down.x, event.clientY - down.y) > 12)) clear()
+  }
+  function finish(event) {
+    const { down, previous } = gesture.current
+    const now = performance.now()
+    if (!event.isPrimary || !down || down.id !== event.pointerId || now - down.at > 300 ||
+      Math.hypot(event.clientX - down.x, event.clientY - down.y) > 12) { clear(); return }
+    const tap = { x: event.clientX, y: event.clientY, at: now, type: event.pointerType }
+    if (previous && now - previous.at <= 325 && tap.type === previous.type &&
+      Math.hypot(tap.x - previous.x, tap.y - previous.y) <= 28) {
+      clear()
+      onLike()
+    } else {
+      gesture.current = { down: null, previous: tap }
+    }
+  }
+  return <figure className="blog-reaction-cover">
+    <div className="blog-like-surface" onPointerDown={start} onPointerMove={move}
+      onPointerUp={finish} onPointerCancel={clear} onPointerLeave={event => {
+        if (gesture.current.down || event.pointerType === 'mouse') clear()
+      }} onContextMenu={clear}>
+      <Cover post={post} eager interactive />
+      {pulse > 0 && <div key={pulse} className="blog-heart-confirmation" aria-hidden="true"><Heart size={52} fill="currentColor" /></div>}
+    </div>
+    <figcaption className="blog-reaction-hint">Double-tap or double-click the image to like. You can also use the Like button below.</figcaption>
+  </figure>
 }
 
 function BlogLoading({ detail }) {
@@ -54,6 +96,8 @@ export default function Blog({ id }) {
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
+  const [likePulse, setLikePulse] = useState(0)
+  const mutationLock = useRef(false)
   const canContribute = acknowledged && contributors.includes(role)
   const userId = status === 'ready' && acknowledged ? user.id : null
 
@@ -92,6 +136,8 @@ export default function Blog({ id }) {
   }, [state.loading, state.failed])
 
   async function change(kind, operation, onSuccess) {
+    if (mutationLock.current) return
+    mutationLock.current = true
     setBusy(kind)
     setError('')
     try {
@@ -99,8 +145,16 @@ export default function Blog({ id }) {
       onSuccess?.()
       setRevision((n) => n + 1)
     } catch (error) {
-      setError(error?.code === 'PT429' ? 'Too many changes. Wait a minute and try again.' : 'Couldn’t save that change. Refresh and try again.')
+      if (kind === 'like' && error?.code === '23505') {
+        // A concurrent tab already inserted this like; reconcile with the server.
+        setRevision(n => n + 1)
+      } else {
+        setError(error?.code === 'PT429' ? 'Too many changes. Wait a minute and try again.' :
+          kind === 'comment' && error?.code === 'PT422' ? 'Please remove offensive language and try again. Your comment is still here.' :
+          'Couldn’t save that change. Refresh and try again.')
+      }
     } finally {
+      mutationLock.current = false
       setBusy(null)
     }
   }
@@ -140,22 +194,33 @@ export default function Blog({ id }) {
   const { post, comments, liked } = state
   if (!post) return <Shell title="Post unavailable"><Link className="underline" href="/blog">Back to the blog</Link></Shell>
 
+  function setLike(next) {
+    if (!canContribute || state.likeFailed || busy || mutationLock.current) return
+    if (next === liked) {
+      if (next) setLikePulse(n => n + 1)
+      return
+    }
+    void change('like', next
+      ? supabase.from('arnite_likes').insert({ post_id: id })
+      : supabase.from('arnite_likes').delete().eq('post_id', id).eq('user_id', userId), () => {
+      setState(current => current.post?.id === id
+        ? { ...current, liked: next, post: { ...current.post, like_count: Math.max(0, current.post.like_count + (next ? 1 : -1)) } }
+        : current)
+      if (next) setLikePulse(n => n + 1)
+    })
+  }
+
   return (
     <Shell title={post.title} subtitle={post.summary} wide>
       <Link className="mb-5 inline-block underline" href="/blog">All posts</Link>
-      <Cover post={post} eager />
+      <ArticleCover key={id} post={post} enabled={canContribute && !state.likeFailed} pulse={likePulse} onLike={() => setLike(true)} />
       <div className="arnite-article" dangerouslySetInnerHTML={{ __html: cleanArticle(post.body_html) }} />
       <section className="mt-10 space-y-4 border-t border-black/10 pt-6">
         <Alert>{error}</Alert>
         {(!canContribute || state.likeFailed) && <span>{post.like_count} likes</span>}
         {canContribute && !state.likeFailed && (
           <button className={action + ' blog-like'} disabled={Boolean(busy)} aria-busy={busy === 'like'} aria-pressed={liked}
-            aria-label={'Like article, ' + post.like_count + (post.like_count === 1 ? ' like' : ' likes')} onClick={() => change('like', liked
-              ? supabase.from('arnite_likes').delete().eq('post_id', id).eq('user_id', userId)
-              : supabase.from('arnite_likes').insert({ post_id: id }), () => setState(current =>
-                current.post?.id === id
-                  ? { ...current, liked: !liked, post: { ...current.post, like_count: Math.max(0, current.post.like_count + (liked ? -1 : 1)) } }
-                  : current))}>
+            aria-label={'Like article, ' + post.like_count + (post.like_count === 1 ? ' like' : ' likes')} onClick={() => setLike(!liked)}>
             <Heart aria-hidden="true" size={18} className="blog-like-heart" />
             <span>{busy === 'like' ? 'Saving…' : liked ? 'Liked' : 'Like'} · {post.like_count}</span>
           </button>
@@ -171,7 +236,8 @@ export default function Blog({ id }) {
             if (body.trim()) void change('comment', supabase.from('arnite_comments').insert({ post_id: id, body: body.trim() }), () => setBody(''))
           }}>
             <label htmlFor="comment" className="block font-semibold">Write a comment</label>
-            <textarea id="comment" rows={3} className={input} maxLength={2000} required value={body} onChange={(e) => setBody(e.target.value)} />
+            <p id="comment-guidelines" className="text-sm text-[#68645e]">Keep the discussion respectful. Offensive language is not allowed.</p>
+            <textarea id="comment" aria-describedby="comment-guidelines" rows={3} className={input} maxLength={2000} required value={body} onChange={(e) => setBody(e.target.value)} />
             <button className={action} disabled={Boolean(busy) || !body.trim()} aria-busy={busy === 'comment'}>{busy === 'comment' ? 'Posting…' : 'Post comment'}</button>
           </form>
         )}

@@ -1,0 +1,15 @@
+# Respectful blog comments and tactile likes
+
+The client preserves comments rejected by the server and provides a correction message. The database proposal is a BEFORE INSERT / UPDATE OF body trigger, not an exposed RPC, and also applies to callers that bypass the web UI. It does not change existing grants, RLS, quotas, stored historical comments or moderation rights.
+
+The deliberately small English, Roman Hindi and Devanagari list matches whole words after compatibility normalization and removal of specific invisible characters. A few common obfuscated forms are also recognized. It cannot recognize every slang, language, transliteration, contextual insult or future spelling. It can reject a quotation containing an otherwise forbidden word. This should complement human moderation, and not be represented as a flawless toxicity classifier. Existing comments are not removed automatically. The trigger evaluates a bounded input, does not transmit any text to a third party, and reports a generic error without printing the submitted text.
+
+## Activation
+- Review the actual current production comment table, its current size constraint and auth/RLS policies; do not disable existing write quotas or change grants.
+- Run the proposal against an isolated database with the current production schema and updated migrations. This draft deliberately uses a proposal file while CLI-generated migration naming and hosted verification are pending.
+- Use `supabase migration new arnite_comment_language_guard` in the authorized checkout and copy the reviewed SQL into the generated migration, after checking existing migration filenames. Update the DB regression to read that migration.
+- Verify the hosted staging path as one explicitly designated test account: valid comment accepted, rejected comment not saved, direct authenticated REST write rejected, viewer rejected, and counts/likes unchanged. Verify mobile touch gestures on a real phone where possible.
+- Only after the current-head tests and review pass, apply the migration to the authorized production project before enabling the UI release, then verify the read-only catalog shows the trigger attached. The old UI will show a generic error if a rejected comment arrives between migration and release.
+- Rollback if needed: `DROP TRIGGER IF EXISTS arnite_comment_language_guard ON public.arnite_comments; DROP FUNCTION IF EXISTS arnite_private.enforce_comment_language();` No historical comment edits are needed.
+
+The gesture is intentionally scoped to an eligible article's cover image: a second timely tap at the same point sets like, never unlike. An already liked image can animate without another write. The normal accessible Like button still toggles and is available for coverless articles. Drag, long press and multitouch do not count as a tap. Touch action manipulation is restricted to the image; the rest of the page preserves native zoom/scroll/text selection. The visual confirmation waits for the successful write, does not manufacture counts and is suppressed for reduced motion. No idle animation or additional network requests are introduced.
