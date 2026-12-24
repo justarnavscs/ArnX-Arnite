@@ -69,7 +69,7 @@ async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, en
       ] })
     }
     if (moderation && path.endsWith('/arnite_account_control_status_for')) return route.fulfill({ json: {
-      enabled: moderation.enabled, creator: moderation.creator !== false, restrictions: moderation.restriction ? [moderation.restriction] : [],
+      enabled: moderation.enabled, creator: moderation.creator !== false, canary:true, allowed_ids:[moderation.target], restrictions: moderation.restriction ? [moderation.restriction] : [],
     } })
     if (moderation && path.endsWith('/arnite_restrict_account')) {
       const body = request.postDataJSON()

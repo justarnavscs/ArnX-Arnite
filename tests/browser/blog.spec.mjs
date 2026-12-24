@@ -167,3 +167,102 @@ test('like feedback waits for the real save and reconciles with the article coun
   await expect(reaction).toHaveAttribute('aria-pressed', 'true')
   await expect(reaction).toHaveAccessibleName('Like article, 1 like')
 })
+
+
+test.describe('tactile reactions and respectful comments on mobile', () => {
+  test.use({ viewport: { width: 320, height: 740 }, hasTouch: true, isMobile: true })
+  test('double-tap adds once, acknowledges actual save, and a rejected comment remains editable', async ({ page }) => {
+    let liked = false
+    let writes = 0
+    let comments = []
+    let allowSave
+    const saving = new Promise(resolve => { allowSave = resolve })
+    const user = { id: '2a777e91-8678-4251-8fff-c6ea0d753d81', email: 'reader@example.com', aud: 'authenticated' }
+    await page.route('https://example.com/cover.png', route => route.fulfill({
+      contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10"><rect width="20" height="10" fill="#785f3d"/></svg>'
+    }))
+    await page.route('https://arnite-test.example/**', async route => {
+      const request = route.request()
+      const path = new URL(request.url()).pathname
+      if (path.endsWith('/token')) return route.fulfill({ json: { user, access_token: 'test-access-token', refresh_token: 'test-refresh-token', expires_in: 3600 } })
+      if (path.endsWith('/arnite_account_acknowledgments')) return route.fulfill({ json: [{ policy_version: '2026-12-14' }] })
+      if (path.endsWith('/arnite_profiles')) return route.fulfill({ json: { role: 'commenter', display_name: 'Reader' } })
+      if (path.endsWith('/arnite_posts')) return route.fulfill({ json: { ...post, like_count: Number(liked) } })
+      if (path.endsWith('/arnite_comments')) {
+        if (request.method() === 'POST') {
+          const body = request.postDataJSON().body
+          if (body === 'fuck') return route.fulfill({ status: 422, json: { code: 'PT422', message: 'Please remove offensive language.' } })
+          comments = [{ id: 1, author_name: 'Reader', body }]
+          return route.fulfill({ status: 201, body: '' })
+        }
+        return route.fulfill({ json: comments })
+      }
+      if (path.endsWith('/arnite_likes')) {
+        if (request.method() === 'POST') {
+          writes++
+          await saving
+          liked = true
+          return route.fulfill({ status: 201, body: '' })
+        }
+        if (request.method() === 'DELETE') {
+          writes++
+          liked = false
+          return route.fulfill({ status: 204, body: '' })
+        }
+        return route.fulfill({ json: liked ? { post_id: post.id } : null })
+      }
+      return route.abort()
+    })
+    await page.goto('/signin')
+    await page.getByLabel('Email', { exact: true }).fill(user.email)
+    await page.getByLabel('Password', { exact: true }).fill('Test-password-123!')
+    await page.getByRole('button', { name: 'Log in', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible()
+    await page.goto('/blog/' + post.id)
+    const reaction = page.getByRole('button', { name: /^Like article,/ })
+    const surface = page.locator('.blog-like-surface')
+    await expect(surface).toBeVisible()
+    await surface.scrollIntoViewIfNeeded()
+    const box = await surface.boundingBox()
+    const x = box.x + box.width / 2, y = box.y + box.height / 2
+    try {
+      await page.touchscreen.tap(x, y)
+      expect(writes).toBe(0)
+      await page.waitForTimeout(400)
+      await page.touchscreen.tap(x, y)
+      await page.touchscreen.tap(x, y)
+      await expect(reaction).toHaveAttribute('aria-busy', 'true')
+      await expect(reaction).toHaveAttribute('aria-pressed', 'false')
+      expect(writes).toBe(1)
+      await expect(page.locator('.blog-heart-confirmation')).toHaveCount(0)
+      await page.touchscreen.tap(x, y)
+      await page.touchscreen.tap(x, y)
+      expect(writes).toBe(1)
+    } finally {
+      allowSave()
+    }
+    await expect(reaction).toHaveAttribute('aria-pressed', 'true')
+    await expect(reaction).toHaveAccessibleName('Like article, 1 like')
+    await expect(page.locator('.blog-heart-confirmation')).toHaveCount(1)
+    await page.touchscreen.tap(x, y)
+    await page.touchscreen.tap(x, y)
+    expect(writes).toBe(1)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(page.locator('.blog-heart-confirmation')).toBeHidden()
+    await reaction.focus()
+    await reaction.press('Enter')
+    await expect(reaction).toHaveAttribute('aria-pressed', 'false')
+    expect(writes).toBe(2)
+
+    const comment = page.getByLabel('Write a comment')
+    await comment.fill('fuck')
+    await page.getByRole('button', { name: 'Post comment' }).click()
+    await expect(page.getByText('Please remove offensive language and try again. Your comment is still here.')).toBeVisible()
+    await expect(comment).toHaveValue('fuck')
+    await comment.fill('Great article!')
+    await page.getByRole('button', { name: 'Post comment' }).click()
+    await expect(page.getByText('Great article!', { exact: true })).toBeVisible()
+    await expect(comment).toHaveValue('')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  })
+})

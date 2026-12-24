@@ -200,7 +200,7 @@ export default function AdminPanel() {
     async function checkControls() {
       try {
         const state = authResult(await supabase.rpc('arnite_account_control_status_for', { p_targets: JSON.parse(controlsKey) }))
-        if (alive) setControls({ actor: user.id, key: controlsKey, version: reload, value: state?.enabled === true && Array.isArray(state.restrictions) ? state : null })
+        if (alive) setControls({ actor: user.id, key: controlsKey, version: reload, value: state?.enabled === true && state.canary === true && Array.isArray(state.allowed_ids) && Array.isArray(state.restrictions) ? state : null })
       } catch {
         if (alive) setControls({ actor: user.id, key: controlsKey, version: reload, value: null })
       }
@@ -272,6 +272,7 @@ export default function AdminPanel() {
       )}
 
       <h2 className="mt-12 text-xl font-black">Users</h2>
+      {activeControls && <p className="mt-2 rounded-xl border border-amber-700/20 bg-amber-50 p-3 text-sm">Account controls are limited to three synthetic test accounts. Other users are not affected.</p>
       <p className="mt-2 text-sm text-[#68645e]">Only the owner can grant or revoke Writer. The owner account is locked.</p>
       <details className="mt-4 max-w-2xl rounded-2xl border border-black/10 bg-white/60 p-4 text-sm">
         <summary className="cursor-pointer font-semibold">What each role can do</summary>
@@ -339,7 +340,7 @@ export default function AdminPanel() {
                     )}
                   </td>
                 </tr>
-                {activeControls && u.uid !== user.id && u.role !== 'owner' && <tr className="border-b border-black/10">
+                {activeControls && activeControls.allowed_ids.includes(u.uid) && u.uid !== user.id && u.role !== 'owner' && <tr className="border-b border-black/10">
                   <td colSpan={5} className="px-3 pb-4 pt-1">
                     <AdminAccountControls key={user.id + u.uid} actor={user} actorRole={role} target={u}
                       restriction={activeControls.restrictions.find(item => item.id === u.uid)} onUpdated={() => setReload(n => n + 1)} />

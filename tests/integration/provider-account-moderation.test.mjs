@@ -97,7 +97,7 @@ async function signIn(client, account) {
 }
 
 async function makeAccount(admin, alias) {
-  const account = { email:'arnite-'+alias+'-'+randomBytes(5).toString('hex')+'@example.test',
+  const account = { email:/^fake[123]$/.test(alias)?alias+'@arnite-canary.invalid':'arnite-'+alias+'-'+randomBytes(5).toString('hex')+'@example.test',
     password:'Only-Fixture-42!'+randomBytes(15).toString('hex') }
   const created=staticResult(await admin.auth.admin.createUser({...account,email_confirm:true}), 'Create confirmed local fixture account')
   assert.ok(uuid.test(created?.user?.id ?? ''),'GoTrue returned a fixture account ID')
@@ -118,7 +118,9 @@ test('real isolated GoTrue: native MFA, ban denies fresh and retained sign-in, l
     const keys=readIsolatedEnv()
     const admin=sessionClient(keys.admin)
     const creator=await makeAccount(admin,'creator')
-    const member=await makeAccount(admin,'member')
+    const member=await makeAccount(admin,'fake1')
+    const extra2=await makeAccount(admin,'fake2')
+    const extra3=await makeAccount(admin,'fake3')
     const creatorClient=sessionClient(keys.anon), memberClient=sessionClient(keys.anon)
     await signIn(creatorClient,creator)
     const enrolled=await enrollAndVerify(creatorClient)
@@ -128,6 +130,10 @@ test('real isolated GoTrue: native MFA, ban denies fresh and retained sign-in, l
         values ('${creator.id}','2026-12-14'),('${member.id}','2026-12-14');
       update arnite_private.account_policy_config set enforce_account_access=true;
       select arnite_private.bind_arnite_creator('${creator.id}');
+      update public.arnite_profiles set display_name='Fake 1' where id='${member.id}';
+      update public.arnite_profiles set display_name='Fake 2' where id='${extra2.id}';
+      update public.arnite_profiles set display_name='Fake 3' where id='${extra3.id}';
+      select arnite_private.configure_account_control_canaries('${creator.id}',array['${member.id}'::uuid,'${extra2.id}'::uuid,'${extra3.id}'::uuid]);
       select arnite_private.enable_account_control('${creator.id}');`, 'Bind and enable only the disposable operator fixtures')
 
     const oldActor = sessionClient(keys.anon,enrolled.session.access_token)
