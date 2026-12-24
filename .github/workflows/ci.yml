@@ -22,7 +22,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
-      - run: node --test tests/build/public-release.test.mjs
+      - run: node --test tests/build/public-release.test.mjs tests/server/owner-traffic-snapshot.test.mjs
       - run: npm run build
       - run: npm run test:newsletter
       - run: npm run test:push
@@ -31,6 +31,9 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      - run: npx playwright test tests/browser/owner-traffic-snapshot.spec.mjs
+        env:
+          ARNITE_TEST_TRAFFIC_SNAPSHOT: 'true'
       - run: npx playwright test tests/browser/owner-authenticator.spec.mjs --grep 'Admin-only optional enrollment gate'
         env:
           ARNITE_TEST_ADMIN_MFA_ONLY: 'true'
