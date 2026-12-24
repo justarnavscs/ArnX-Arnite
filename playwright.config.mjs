@@ -13,6 +13,6 @@ export default defineConfig({
     command: 'vite --host 127.0.0.1 --port 4173 --strictPort',
     url: 'http://127.0.0.1:4173',
     reuseExistingServer: false,
-    env: { VITE_SUPABASE_URL: 'https://arnite-test.example', VITE_SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key', VITE_ARNITE_MEMBER_MFA_ENABLED: process.env.ARNITE_TEST_ADMIN_MFA_ONLY === 'true' ? 'false' : 'true', VITE_ARNITE_ADMIN_MFA_ENABLED: process.env.ARNITE_TEST_ADMIN_MFA_ONLY === 'true' ? 'true' : 'false', VITE_ARNITE_COOWNER_ENABLED: 'true', VITE_ARNITE_MANAGING_DIRECTOR_ENABLED: process.env.ARNITE_TEST_MD_OFF === 'true' ? 'false' : 'true' },
+    env: { VITE_SUPABASE_URL: 'https://arnite-test.example', VITE_SUPABASE_PUBLISHABLE_KEY: 'test-publishable-key', VITE_ARNITE_MEMBER_MFA_ENABLED: process.env.ARNITE_TEST_ADMIN_MFA_ONLY === 'true' ? 'false' : 'true', VITE_ARNITE_ADMIN_MFA_ENABLED: process.env.ARNITE_TEST_ADMIN_MFA_ONLY === 'true' ? 'true' : 'false', VITE_ARNITE_COOWNER_ENABLED: 'true', VITE_ARNITE_OWNER_TRAFFIC_SNAPSHOT_ENABLED: process.env.ARNITE_TEST_TRAFFIC_SNAPSHOT === 'true' ? 'true' : 'false', VITE_ARNITE_MANAGING_DIRECTOR_ENABLED: process.env.ARNITE_TEST_MD_OFF === 'true' ? 'false' : 'true' },
   },
 })
