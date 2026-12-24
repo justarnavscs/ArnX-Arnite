@@ -15,7 +15,8 @@ import { StaffIdleSettings } from './StaffIdleSession'
 import { isIdleStaffRole } from './staff-idle.js'
 import { PolicyCheck, PolicyLinks } from './PolicyLinks'
 import VerifyEmail from './VerifyEmail'
-import { AuthCaptcha, useAuthCaptcha } from './AuthCaptcha'
+import { AuthCaptcha } from './AuthCaptcha'
+import { useAuthCaptcha } from './useAuthCaptcha'
 import { passwordProblem } from './passwords'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
