@@ -8,7 +8,7 @@ import { clearPendingProvider, rememberSignInMethod, startPendingProvider } from
 const PROVIDER_LABELS = { google: 'Google', github: 'GitHub' }
 
 export function SignInMethods({ registration = false, consent = true }) {
-  const captcha = useAuthCaptcha()
+  const captcha = useAuthCaptcha(!registration && passkeysEnabled)
   const [state, setState] = useState({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [busy, setBusy] = useState('')
