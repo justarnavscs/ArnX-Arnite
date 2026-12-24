@@ -1,0 +1,128 @@
+import { useEffect, useRef, useState } from 'react'
+import { supabase } from '../lib/supabase'
+import { Alert, Button } from './ui'
+
+const FILE_LIMIT = 1_000_000
+const DISPLAY_LIMIT = 66_668
+const enabled = import.meta.env.VITE_ARNITE_ACCOUNT_AVATARS === 'true'
+const photoTypes = { jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp' }
+const extensionOf = file => file?.name?.split('.').pop()?.toLowerCase() || ''
+
+async function requestAvatar(userId, action, image, signal) {
+  const { data, error } = await supabase.auth.getSession()
+  if (error || data.session?.user.id !== userId) throw new Error('Sign in again to manage your photo.')
+  const response = await fetch('/api/avatar', {
+    method: 'POST', signal, cache: 'no-store', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + data.session.access_token },
+    body: JSON.stringify(action === 'replace' ? { action, ...image } : { action }),
+  })
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) throw Object.assign(new Error('Sign in again to manage your photo.'), { sessionUnavailable: true })
+    if (response.status === 429) throw new Error('Too many photo changes. Try again later.')
+    if (response.status === 422) throw new Error('This photo could not be processed.')
+    if (response.status === 409) throw new Error('Photo changed in another tab. Reload first.')
+    throw new Error('Photo service unavailable. Reload before trying again.')
+  }
+  const { image: saved, photoPresent, temporarilyUnavailable } = await response.json()
+  if (saved === null) return { src: null, present: photoPresent === true, unavailable: temporarilyUnavailable === true }
+  if (typeof saved !== 'string' || saved.length > DISPLAY_LIMIT || !/^[A-Za-z0-9+/]+={0,2}$/u.test(saved)) {
+    throw new Error('Photo temporarily unavailable.')
+  }
+  return { src: 'data:image/webp;base64,' + saved, present: true, unavailable: false }
+}
+
+function toBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = reject
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result.split(',')[1] : '')
+    reader.readAsDataURL(file)
+  })
+}
+
+export default function AccountAvatar({ userId, name }) {
+  const inFlight = useRef(false)
+  const [selected, setSelected] = useState(null)
+  const [image, setImage] = useState(null)
+  const [hasPhoto, setHasPhoto] = useState(false)
+  const [busy, setBusy] = useState(enabled ? 'Loading…' : '')
+  const [error, setError] = useState('')
+  const [status, setStatus] = useState('')
+  const [available, setAvailable] = useState(false)
+  const initials = String(name || '').trim().split(/\s+/u).slice(0, 2)
+    .map(word => String.fromCodePoint(word.codePointAt(0) || 65)).join('').toLocaleUpperCase()
+
+  useEffect(() => {
+    if (!enabled) return
+    const controller = new AbortController()
+    requestAvatar(userId, 'read', null, controller.signal).then(photo => {
+      if (!controller.signal.aborted) {
+        setImage(photo.src)
+        setHasPhoto(photo.present)
+        setAvailable(true)
+        if (photo.unavailable) setError('Photo temporarily unavailable. You can still remove it.')
+      }
+    }).catch(() => {
+      if (!controller.signal.aborted) setError('Photo temporarily unavailable.')
+    }).finally(() => {
+      if (!controller.signal.aborted) setBusy('')
+    })
+    return () => controller.abort()
+  }, [userId])
+
+  if (!enabled) return null
+
+  async function update(action, file) {
+    if (inFlight.current || busy || !available) return
+    setStatus('')
+    setError('')
+    if (action === 'replace' && (!Object.hasOwn(photoTypes, extensionOf(file)) || photoTypes[extensionOf(file)] !== file?.type || !file.size || file.size > FILE_LIMIT)) {
+      setError('Choose a JPEG, PNG or WebP image no larger than 1 MB.')
+      return
+    }
+    inFlight.current = true
+    setBusy(action === 'remove' ? 'Removing…' : 'Saving…')
+    try {
+      const photo = await requestAvatar(userId, action, file ? { image: await toBase64(file), extension: extensionOf(file), mime: file.type } : null)
+      setImage(photo.src)
+      setHasPhoto(photo.present)
+      setSelected(null)
+      setStatus(action === 'remove' ? 'Profile photo removed.' : 'Profile photo saved.')
+    } catch (err) {
+      if (err?.sessionUnavailable) { setImage(null); setHasPhoto(false); setAvailable(false); setSelected(null) }
+      setError(err instanceof Error ? err.message : 'Photo temporarily unavailable.')
+    } finally {
+      inFlight.current = false
+      setBusy('')
+    }
+  }
+
+  return <section aria-labelledby="account-avatar-title" className="mb-4 rounded-2xl border border-black/10 bg-white/60 p-6">
+    <h2 id="account-avatar-title" className="mb-3 font-semibold">Profile photo</h2>
+    <div className="flex flex-wrap items-center gap-4">
+      <div aria-hidden="true" className="grid h-16 w-16 place-items-center overflow-hidden rounded-full bg-[#ecdfcc] text-lg font-semibold text-[#4e3929]">
+        {image ? <img alt="" width="64" height="64" className="h-16 w-16 object-cover" src={image} onError={() => setImage(null)} /> : initials}
+      </div>
+      <div>
+        <label htmlFor="account-avatar-file" className="block font-semibold">Choose a private profile photo</label>
+        <p id="account-avatar-hint" className="mb-1 text-sm">JPEG, PNG or WebP up to 1 MB. Only the resized photo is kept.</p>
+        <input id="account-avatar-file" type="file" aria-describedby="account-avatar-hint" className="min-h-11 w-full max-w-64"
+          accept="image/jpeg,image/png,image/webp" disabled={Boolean(busy) || !available} onChange={event => {
+            const file = event.currentTarget.files?.[0]
+            event.currentTarget.value = ''
+            setError('')
+            setStatus('')
+            if (file && Object.hasOwn(photoTypes, extensionOf(file)) && photoTypes[extensionOf(file)] === file.type && file.size > 0 && file.size <= FILE_LIMIT) setSelected(file)
+            else {
+              setSelected(null)
+              if (file) setError('Choose a JPEG, PNG or WebP image no larger than 1 MB.')
+            }
+          }} />
+      </div>
+    </div>
+    {selected && <div className="mt-4 space-y-2"><p className="text-sm">Photo selected ({Math.ceil(selected.size/1024)} KB). Only you will see the saved photo.</p><Button disabled={Boolean(busy)} onClick={() => void update('replace', selected)}>Save photo</Button><Button variant="secondary" disabled={Boolean(busy)} onClick={() => setSelected(null)}>Cancel photo change</Button></div>}
+    {hasPhoto && <Button variant="secondary" disabled={Boolean(busy)} onClick={() => void update('remove')}>Remove photo</Button>}
+    {error && <Alert>{error}</Alert>}
+    {(busy || status) && <p role="status" className="mt-2 text-sm">{busy || status}</p>}
+  </section>
+}

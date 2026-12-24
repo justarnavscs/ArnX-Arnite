@@ -1,0 +1,66 @@
+import { expect,test } from '@playwright/test'
+const ID='67e5bb43-c6fa-4719-9d71-31f78680451f'
+const png='iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGNMmXaCgYGBiYGBgYGBAQAU3gHGhQQGWwAAAABJRU5ErkJggg=='
+const webp='UklGRroAAABXRUJQVlA4IK4AAAAwEQCdASoAAQABPm02mUmkIyKhICgAgA2JaW7hdrEe3AAAHf5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2ThQAD+/jSf//O1sMQVL//62vbeGFAAAAAAAAAAAAA='
+async function mock(page, initial={image:null}) {
+  const calls=[]
+  let current=initial
+  const user={id:ID,email:'avatar-fixture@example.test',aud:'authenticated',app_metadata:{},user_metadata:{}}
+  await page.route('https://arnite-test.example/**', route=>{
+    const url=new URL(route.request().url())
+    if(url.pathname.endsWith('/token')) return route.fulfill({json:{user,access_token:'fixture-access',refresh_token:'fixture-refresh',expires_in:3600}})
+    if(url.pathname.endsWith('/arnite_account_acknowledgments')) return route.fulfill({json:[{policy_version:'2026-12-14'}]})
+    if(url.pathname.endsWith('/arnite_profiles')) return route.fulfill({json:{role:'commenter',display_name:'Avatar fixture'}})
+    return route.fulfill({json:[]})
+  })
+  await page.route('**/api/avatar',route=>{
+    const request=route.request(), payload=request.postDataJSON()
+    expect(request.method()).toBe('POST')
+    expect(request.headers().authorization).toBe('Bearer fixture-access')
+    calls.push(payload)
+    if(payload.action==='replace') current={image:webp}
+    if(payload.action==='remove') current={image:null}
+    return route.fulfill({json:current})
+  })
+  return calls
+}
+async function signIn(page){
+  await page.goto('/signin')
+  await page.getByLabel('Email',{exact:true}).fill('avatar-fixture@example.test')
+  await page.getByLabel('Password',{exact:true}).fill('Test-password-123!')
+  await page.getByRole('button',{name:'Log in',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'Your account'})).toBeVisible()
+}
+test('private profile photo selection is reviewed before any upload and does not transmit filename or identity',async({page})=>{
+  await page.setViewportSize({width:360,height:800})
+  const calls=await mock(page)
+  await page.goto('/')
+  expect(calls).toHaveLength(0)
+  await signIn(page)
+  const field=page.getByLabel('Choose a private profile photo')
+  await expect(field).toBeEnabled()
+  const valid={name:'raw-private-name.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')}
+  await field.setInputFiles({...valid,name:'bad.svg'})
+  await expect(page.getByText('Choose a JPEG, PNG or WebP image no larger than 1 MB.')).toBeVisible()
+  await field.setInputFiles(valid)
+  await expect(page.getByRole('button',{name:'Save photo',exact:true})).toBeVisible()
+  expect(calls).toEqual([{action:'read'}])
+  await page.getByRole('button',{name:'Cancel photo change'}).click()
+  await expect(page.getByRole('button',{name:'Save photo',exact:true})).toHaveCount(0)
+  await field.setInputFiles(valid)
+  await page.getByRole('button',{name:'Save photo',exact:true}).click()
+  await expect(page.getByText('Profile photo saved.')).toBeVisible()
+  expect(calls).toEqual([{action:'read'},{action:'replace',image:png,extension:'png',mime:'image/png'}])
+  await expect(page.getByRole('button',{name:'Remove photo'})).toBeVisible()
+  await expect(page.getByText('raw-private-name.png')).toHaveCount(0)
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+})
+test('storage outage falls back to initials while allowing private removal',async({page})=>{
+  const calls=await mock(page,{image:null,photoPresent:true,temporarilyUnavailable:true})
+  await signIn(page)
+  await expect(page.getByText('Photo temporarily unavailable. You can still remove it.')).toBeVisible()
+  await expect(page.getByText('AF',{exact:true})).toBeVisible()
+  await page.getByRole('button',{name:'Remove photo'}).click()
+  await expect(page.getByText('Profile photo removed.')).toBeVisible()
+  expect(calls).toEqual([{action:'read'},{action:'remove'}])
+})

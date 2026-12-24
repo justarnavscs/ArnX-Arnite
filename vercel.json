@@ -14,7 +14,8 @@
       "codex/arnite-directory-filter-sort": false,
       "codex/arnite-book-detail-pages": false,
       "codex/arnite-books-admin-combined": false,
-      "codex/arnite-books-editorial-carousel": false
+      "codex/arnite-books-editorial-carousel": false,
+      "codex/arnite-private-r2-avatar": false
     }
   },
   "functions": {

@@ -1,0 +1,170 @@
+-- Private rollout candidate. Not an automatic migration.
+begin;
+create table arnite_private.avatar_files (
+  object_id uuid primary key default gen_random_uuid(),
+  owner_id uuid references public.arnite_profiles (id) on delete set null,
+  writer_session uuid,
+  state text not null check (state in ('pending', 'ready', 'retired')),
+  created_at timestamptz not null default clock_timestamp(),
+  cleanup_after timestamptz,
+  check ((state = 'retired') = (cleanup_after is not null)),
+  check ((state = 'pending') = (writer_session is not null))
+);
+create unique index arnite_avatar_active on arnite_private.avatar_files (owner_id) where state = 'ready';
+create unique index arnite_avatar_pending on arnite_private.avatar_files (owner_id) where state = 'pending';
+create index arnite_avatar_cleanup on arnite_private.avatar_files (state,cleanup_after,created_at);
+alter table arnite_private.avatar_files enable row level security;
+revoke all on arnite_private.avatar_files from public, anon, authenticated, service_role;
+
+create table arnite_private.avatar_usage (
+  owner_id uuid primary key references public.arnite_profiles (id) on delete cascade,
+  utc_day date not null,
+  attempts integer not null check (attempts between 1 and 3),
+  last_attempt timestamptz not null
+);
+create table arnite_private.avatar_site_usage (
+  singleton boolean primary key default true check (singleton),
+  utc_day date not null,
+  attempts integer not null check (attempts between 1 and 300)
+);
+alter table arnite_private.avatar_usage enable row level security;
+alter table arnite_private.avatar_site_usage enable row level security;
+revoke all on arnite_private.avatar_usage, arnite_private.avatar_site_usage from public, anon, authenticated, service_role;
+
+create function arnite_private.avatar_can_access(actor uuid, browser_session uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1
+    from auth.sessions s
+    join auth.users u on u.id = s.user_id
+    join public.arnite_profiles p on p.id = s.user_id
+    join public.arnite_account_acknowledgments a on a.user_id = s.user_id
+    join arnite_private.account_policy_config c on c.current_version = a.policy_version
+    where s.user_id = actor and s.id = browser_session and s.oauth_client_id is null
+      and not arnite_private.account_is_restricted(actor)
+      and (s.not_after is null or s.not_after > statement_timestamp())
+      and u.email_confirmed_at is not null and u.deleted_at is null
+      and (u.banned_until is null or u.banned_until <= statement_timestamp())
+  );
+$$;
+revoke all on function arnite_private.avatar_can_access(uuid,uuid) from public, anon, authenticated, service_role;
+
+create function public.arnite_avatar_operation(actor uuid, browser_session uuid, operation text, candidate uuid default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  ts timestamptz := clock_timestamp();
+  day_utc date := (ts at time zone 'UTC')::date;
+  previous uuid;
+  existing arnite_private.avatar_usage%rowtype;
+begin
+  if operation is null or operation not in ('read','start','finish','cancel','remove') then
+    raise exception 'Unknown photo action' using errcode = '22023';
+  end if;
+  -- Share moderation's lock through every read/write claim; no new operation after restriction commits.
+  perform arnite_private.assert_service_account_not_restricted(actor);
+  if not arnite_private.avatar_can_access(actor,browser_session) then
+    raise exception 'Photo access unavailable' using errcode = '42501';
+  end if;
+  if operation = 'read' then
+    select f.object_id into previous from arnite_private.avatar_files f where f.owner_id = actor and f.state = 'ready';
+    return jsonb_build_object('object',previous);
+  end if;
+  -- Serialize writes by the profile record, including remove vs. finish.
+  perform 1 from public.arnite_profiles p where p.id = actor for update;
+  if not found or not arnite_private.avatar_can_access(actor,browser_session) then
+    raise exception 'Photo access unavailable' using errcode = '42501';
+  end if;
+  if operation = 'remove' then
+    -- Withdrawal stays independent of upload quota; bound repeated remove attempts.
+    insert into arnite_private.write_limits as lim(user_id,action,window_start,request_count)
+      values(actor,'avatar_remove',ts,1)
+      on conflict on constraint write_limits_pkey do update set
+        request_count=case when lim.window_start <= ts-interval '1 minute' then 1 else lim.request_count+1 end,
+        window_start=case when lim.window_start <= ts-interval '1 minute' then ts else lim.window_start end
+      where lim.window_start <= ts-interval '1 minute' or lim.request_count < 10;
+    if not found then raise exception 'Photo limit reached' using errcode='PT429'; end if;
+  end if;
+  if operation = 'start' then
+    update arnite_private.avatar_files
+      set state = 'retired', writer_session = null, cleanup_after = ts + interval '15 minutes'
+      where owner_id = actor and state = 'pending' and created_at <= ts - interval '2 minutes';
+    if exists (select 1 from arnite_private.avatar_files where owner_id = actor and state = 'pending') then
+      raise exception 'Photo change already open' using errcode = 'PT409';
+    end if;
+    select a.* into existing from arnite_private.avatar_usage a where a.owner_id = actor;
+    if found and (existing.last_attempt > ts - interval '1 minute' or (existing.utc_day = day_utc and existing.attempts >= 3)) then
+      raise exception 'Photo limit reached' using errcode = 'PT429';
+    end if;
+    insert into arnite_private.avatar_site_usage as usage(utc_day,attempts) values(day_utc,1)
+      on conflict (singleton) do update set
+        attempts = case when usage.utc_day = excluded.utc_day then usage.attempts + 1 else 1 end,
+        utc_day = excluded.utc_day
+      where usage.utc_day <> excluded.utc_day or usage.attempts < 300;
+    if not found then raise exception 'Photo limit reached' using errcode = 'PT429'; end if;
+    -- The shared site quota row locks this check so parallel writers cannot overrun it.
+    if (select count(*) from arnite_private.avatar_files) >= 15000 then
+      raise exception 'Photo capacity reached' using errcode = 'PT429';
+    end if;
+    insert into arnite_private.avatar_usage as usage(owner_id,utc_day,attempts,last_attempt) values(actor,day_utc,1,ts)
+      on conflict (owner_id) do update set
+        attempts = case when usage.utc_day = excluded.utc_day then usage.attempts + 1 else 1 end,
+        utc_day = excluded.utc_day, last_attempt = excluded.last_attempt;
+    insert into arnite_private.avatar_files(owner_id,writer_session,state) values(actor,browser_session,'pending')
+      returning object_id into candidate;
+    return jsonb_build_object('object',candidate);
+  end if;
+  if operation = 'cancel' then
+    update arnite_private.avatar_files set state='retired',writer_session=null,cleanup_after=ts + interval '15 minutes'
+      where owner_id=actor and object_id=candidate and writer_session=browser_session and state='pending';
+    return '{}'::jsonb;
+  end if;
+  -- Retried finish of the same still-current immutable object is idempotent.
+  if operation = 'finish' and exists (select 1 from arnite_private.avatar_files
+    where owner_id=actor and object_id=candidate and state='ready') then
+    return jsonb_build_object('previous',null);
+  end if;
+  if operation = 'finish' and not exists (
+    select 1 from arnite_private.avatar_files
+      where owner_id=actor and object_id=candidate and writer_session=browser_session and state='pending'
+        and created_at > ts - interval '2 minutes'
+  ) then
+    raise exception 'Photo change no longer open' using errcode = 'PT409';
+  end if;
+  update arnite_private.avatar_files set state='retired',cleanup_after=ts
+    where owner_id=actor and state='ready' returning object_id into previous;
+  if operation = 'finish' then
+    update arnite_private.avatar_files set state='ready',writer_session=null where object_id=candidate;
+  else
+    update arnite_private.avatar_files set state='retired',writer_session=null,cleanup_after=ts + interval '15 minutes'
+      where owner_id=actor and state='pending';
+  end if;
+  return jsonb_build_object('previous',previous);
+end;
+$$;
+revoke all on function public.arnite_avatar_operation(uuid,uuid,text,uuid) from public, anon, authenticated;
+grant execute on function public.arnite_avatar_operation(uuid,uuid,text,uuid) to service_role;
+
+-- Called internally after a known commit, or from a separately configured
+-- background cleaner. Never pass object IDs from a browser.
+create function public.arnite_avatar_cleanup(operation text, candidate uuid default null)
+returns setof uuid language plpgsql security definer set search_path = '' as $$
+begin
+  if operation = 'list' then
+    return query select f.object_id from arnite_private.avatar_files f
+     where (candidate is null or f.object_id=candidate) and
+       (f.cleanup_after <= statement_timestamp()
+        or ((f.owner_id is null or f.state='pending') and f.created_at < statement_timestamp() - interval '15 minutes'))
+     order by f.created_at, f.object_id limit 100;
+  elsif operation = 'ack' and candidate is not null then
+    return query delete from arnite_private.avatar_files f where f.object_id=candidate and
+      (f.cleanup_after <= statement_timestamp()
+       or ((f.owner_id is null or f.state='pending') and f.created_at < statement_timestamp() - interval '15 minutes'))
+      returning f.object_id;
+  else
+    raise exception 'Unknown cleanup action' using errcode = '22023';
+  end if;
+end;
+$$;
+revoke all on function public.arnite_avatar_cleanup(text,uuid) from public, anon, authenticated;
+grant execute on function public.arnite_avatar_cleanup(text,uuid) to service_role;
+commit;

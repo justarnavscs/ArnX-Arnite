@@ -10,6 +10,7 @@ import { Alert, Button, Field, Shell } from './ui'
 import { AddPasskey, SignInMethods } from './AuthMethods'
 import PasswordHelp from './PasswordHelp'
 import OwnerAuthenticator from './OwnerAuthenticator'
+import AccountAvatar from './AccountAvatar'
 import AdminHoldButton from './AdminHoldButton'
 import { StaffIdleSettings } from './StaffIdleSession'
 import { isIdleStaffRole } from './staff-idle.js'
@@ -334,6 +335,7 @@ export function Account() {
   const staff = role === 'owner' || role === 'admin'
   return (
     <Shell title="Your account" subtitle="Manage your profile, security and preferences." wide>
+      <AccountAvatar key={user.id} userId={user.id} name={profile.displayName} />
       <form onSubmit={submit} className="mb-4 space-y-4 rounded-2xl border border-black/10 bg-white/60 p-6">
         <Field label="Display name" id="display-name" autoComplete="name" value={name}
           onChange={(event) => { setName(event.target.value); setSaved(false) }} required maxLength={60} />
