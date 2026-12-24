@@ -23,6 +23,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+      - run: node --test tests/server/network-ip-plan.test.mjs tests/server/network-ip-workflow.test.mjs
       - run: npm run test:newsletter
       - run: npm run test:push
       - run: node --test tests/server/roles.test.mjs
