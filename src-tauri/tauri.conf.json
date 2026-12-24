@@ -8,7 +8,16 @@
     "frontendDist": "../dist-android/site"
   },
   "app": {
-    "windows": [{ "label": "main", "title": "Arnite", "create": false, "useHttpsScheme": true }],
+    "windows": [
+      {
+        "label": "main",
+        "title": "Arnite",
+        "create": false,
+        "useHttpsScheme": true,
+        "backgroundColor": "#112b45",
+        "devtools": false
+      }
+    ],
     "security": {
       "csp": {
         "default-src": "'none'",
@@ -26,7 +35,12 @@
   },
   "bundle": {
     "active": true,
-    "icon": ["icons/icon.png"],
-    "android": { "minSdkVersion": 26, "versionCode": 2 }
+    "icon": [
+      "icons/icon.png"
+    ],
+    "android": {
+      "minSdkVersion": 26,
+      "versionCode": 2
+    }
   }
 }
