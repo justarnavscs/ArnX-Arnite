@@ -66,9 +66,11 @@ jobs:
           bt="$ANDROID_HOME/build-tools/37.0.0"
           "$bt/aapt2" dump badging "$apk" > "$RUNNER_TEMP/arnite-package.txt"
           # Report exact package gates independently; no secret or user data is present.
-          grep -E "^(package:|sdkVersion:|targetSdkVersion:|native-code:)" "$RUNNER_TEMP/arnite-package.txt" || true
+          grep -E "^(package:|minSdkVersion:|sdkVersion:|targetSdkVersion:|native-code:)" "$RUNNER_TEMP/arnite-package.txt" || true
           grep -Eq "^package: name='me\.arnite\.studio' versionCode='2' versionName='1\.1\.0'" "$RUNNER_TEMP/arnite-package.txt"
-          grep -Fx "sdkVersion:'26'" "$RUNNER_TEMP/arnite-package.txt"
+          # Build Tools 37 renamed sdkVersion to minSdkVersion. Require exactly API 26 either way.
+          grep -Ex "(minSdkVersion|sdkVersion):'26'" "$RUNNER_TEMP/arnite-package.txt"
+          grep -Fx "targetSdkVersion:'37'" "$RUNNER_TEMP/arnite-package.txt"
           grep -Ex "native-code: 'arm64-v8a'[[:space:]]*" "$RUNNER_TEMP/arnite-package.txt"
           "$bt/aapt2" dump xmltree "$apk" --file AndroidManifest.xml > "$RUNNER_TEMP/arnite-manifest.txt"
           grep -E "android:(allowBackup|usesCleartextTraffic|debuggable)" "$RUNNER_TEMP/arnite-manifest.txt" || true
@@ -89,7 +91,7 @@ jobs:
           grep -Eiq 'No signature|Missing META-INF/MANIFEST.MF' "$RUNNER_TEMP/arnite-signature.txt"
           mkdir -p android-probe
           cp "$apk" android-probe/Arnite-arm64-unsigned.apk
-          (cd android-probe && sha256sum Arnite-arm64-unsigned.apk > Arnite-arm64-unsigned.apk.sha256)
+          (cd android-probe && sha256sum Arnite-arm64-unsigned.apk | tee Arnite-arm64-unsigned.apk.sha256)
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: arnite-arm64-unsigned-probe
