@@ -8,6 +8,7 @@ on:
       - android/standalone/**
       - src-tauri/**
       - src/**
+      - package.json
       - package-lock.json
 
 permissions:
