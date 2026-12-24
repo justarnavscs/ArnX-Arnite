@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { authResult, exchangeCallback, supabase } from '../lib/supabase'
 import { AuthContext } from './authContext'
 import { ACCOUNT_POLICY_VERSION } from '../config/account-policy'
+import { createIdentityReadGuard } from './identity-read-guard.mjs'
 
 export default function AuthProvider({ children }) {
   const [state, setState] = useState({ status: 'loading' })
@@ -10,14 +11,13 @@ export default function AuthProvider({ children }) {
 
   useEffect(() => {
     let active = true
-    let request = 0
-    let currentId
+    const guard = createIdentityReadGuard()
     let timer
 
     async function load(user, quiet = false) {
-      const id = ++request
-      const apply = (next) => { if (active && request === id) setState(next) }
-      if (!user) return apply({ status: 'out' })
+      const ticket = guard.startRead(user?.id)
+      if (!active || !ticket) return
+      const apply = (next) => { if (active) setState(previous => active && guard.currentRead(ticket) ? next : previous) }
       if (quiet === false) apply({ status: 'loading' })
       try {
         const [profileResult, policyResult] = await Promise.all([
@@ -27,20 +27,22 @@ export default function AuthProvider({ children }) {
         ])
         const row = authResult(profileResult)
         const acknowledged = Boolean(authResult(policyResult))
-        if (active && request === id) setState((previous) => ({
+        if (active) setState((previous) => active && guard.currentRead(ticket) ? ({
           status: 'ready', user, role: row.role, profile: { displayName: row.display_name },
           acknowledged: acknowledged || (previous.user?.id === user.id && previous.acknowledged) || false,
-        }))
+        }) : previous)
       } catch {
         apply({ status: 'error' })
       }
     }
 
     function schedule(user) {
-      if (user?.id && currentId === user.id) return
-      currentId = user?.id
+      if (!active || !guard.activate(user?.id ?? null)) return
       clearTimeout(timer)
-      timer = setTimeout(() => { if (active) void load(user) }, 0)
+      // Invalidate all prior reads synchronously, before the next API request.
+      // Never leave the previous account's profile visible during an identity change.
+      setState({ status: user ? 'loading' : 'out' })
+      if (user) timer = setTimeout(() => { if (active) void load(user) }, 0)
     }
 
     const pending = exchangeCallback()
@@ -52,9 +54,15 @@ export default function AuthProvider({ children }) {
     })
     // Access checks are enforced in Postgres on each database request.
     const recheck = () => {
-      void supabase.auth.getSession().then(({ data }) => {
-        if (active && data?.session?.user) void load(data.session.user, true)
-      })
+      // getSession itself is asynchronous, so capture the generation before it starts.
+      const snapshot = guard.snapshot()
+      if (!snapshot.identity) return
+      void supabase.auth.getSession().then(({ data, error }) => {
+        if (!active || !guard.sameIdentity(snapshot) || error) return
+        const user = data?.session?.user
+        if (!user) schedule(null)
+        else if (user.id === snapshot.identity) void load(user, true)
+      }).catch(() => {})
     }
     window.addEventListener('focus', recheck)
     const interval = setInterval(() => { if (!document.hidden) recheck() }, 30000)

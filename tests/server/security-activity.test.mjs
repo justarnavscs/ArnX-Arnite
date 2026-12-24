@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
 import test from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
+import { deviceAuthSchema } from '../helpers/device-auth-schema.mjs'
 
 const OWNER = '10000000-0000-4000-8000-000000000201'
 const ADMIN = '10000000-0000-4000-8000-000000000202'
@@ -19,13 +20,11 @@ test('security activity is scoped, sanitized and capped by the database', async 
     create role service_role nologin;
     create schema auth;
     create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb);
-    create table auth.sessions (id uuid primary key, user_id uuid not null, not_after timestamptz);
+    ${deviceAuthSchema}
     create table auth.audit_log_entries (
       instance_id uuid, id uuid primary key default gen_random_uuid(),
       payload json, created_at timestamptz, ip_address text
     );
-    create function auth.jwt() returns jsonb language sql stable as
-      'select coalesce(nullif(current_setting(''request.jwt.claims'', true), ''''), ''{}'')::jsonb';
     create function auth.uid() returns uuid language sql stable as
       'select nullif(auth.jwt()->>''sub'', '''')::uuid';
     grant usage on schema auth to anon, authenticated;

@@ -1,0 +1,33 @@
+.account-preview-frame{width:100%;min-width:0;max-width:30rem;margin-inline:auto;perspective:900px}
+.account-preview-card{
+  position:relative;isolation:isolate;overflow:hidden;border-radius:1.55rem;
+  min-width:0;padding:clamp(.85rem,4vw,1.5rem);color:#f7f0e4;
+  border:1px solid #8eadae;
+  background:linear-gradient(145deg,#365364 0%,#213b48 40%,#172d38 76%,#24434b 100%);
+  box-shadow:0 14px 30px #13343f25,inset 0 1px 0 #ffffff8c,inset 0 0 22px #abd6d91f;
+  transform:rotateX(var(--card-rx,0deg)) rotateY(var(--card-ry,0deg));
+  transition:transform .18s ease-out;
+}
+.account-preview-card::before{
+  content:"";position:absolute;z-index:-1;inset:-30%;pointer-events:none;
+  background:radial-gradient(ellipse at 28% 14%,#e2f3f63b,transparent 50%),linear-gradient(115deg,transparent 36%,#bfe2e91c 48%,transparent 61%);
+  transform:translateX(var(--card-shine,0%));transition:transform .18s ease-out
+}
+.account-preview-card[data-card-held]{transform:scale(.985) rotateX(var(--card-rx,0deg)) rotateY(var(--card-ry,0deg))}
+.account-preview-top,.account-preview-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem 1rem}
+.account-preview-wordmark{font-weight:900;font-size:.85rem;letter-spacing:.2em}
+.account-preview-edition{font-size:.72rem;color:#e0eeef;border:1px solid #b8d4d466;border-radius:100px;padding:.3rem .65rem;background:#102a3640}
+.account-preview-person{display:grid;grid-template-columns:3rem minmax(0,1fr);align-items:center;gap:.85rem;min-height:7.7rem;padding-block:.85rem}
+.account-preview-avatar{display:grid;place-items:center;width:3rem;height:3rem;border-radius:50%;border:1px solid #d9e9e2a0;background:linear-gradient(145deg,#b7cfd0,#708d96);box-shadow:inset 0 1px 1px #ffffffa0;color:#183542;font-weight:900;font-size:1.05rem;overflow:hidden}
+.account-preview-content{min-width:0}
+.account-preview-caption{font-size:.66rem;font-weight:700;letter-spacing:.13em;color:#d3e1e0}
+.account-preview-name{margin:.25rem 0 0;color:white;font-size:clamp(1.05rem,4vw,1.45rem);line-height:1.2;font-weight:800;overflow-wrap:anywhere;word-break:break-word}
+.account-preview-footer{font-size:.62rem;font-weight:700;letter-spacing:.09em;color:#e1ecea;border-top:1px solid #ffffff40;padding-top:.75rem}
+.account-preview-state{font-size:.72rem;letter-spacing:normal}
+.pref-solid .account-preview-card{background:#213b48;box-shadow:none}
+.pref-solid .account-preview-card::before{display:none}
+.pref-reduced .account-preview-card,.pref-reduced .account-preview-card[data-card-held]{transform:none;transition:none}
+.pref-reduced .account-preview-card::before{transform:none;transition:none}
+@media(prefers-reduced-motion:reduce){
+  .account-preview-card,.account-preview-card[data-card-held],.account-preview-card::before{transform:none;transition:none}
+}

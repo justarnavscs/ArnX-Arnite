@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import Link from '../components/Link'
+import AdminAccountControls from './AdminAccountControls'
 import NotificationActivity from '../admin/NotificationActivity'
 import { SecurityActivityList } from './SecurityActivity'
 import { authResult, supabase } from '../lib/supabase'
@@ -141,6 +142,7 @@ export default function AdminPanel() {
 
   const [data, setData] = useState({ status: 'loading', users: [] })
   const [reload, setReload] = useState(0)
+  const [controls, setControls] = useState(null)
   const [search, setSearch] = useState('')
   const [searchField, setSearchField] = useState('auto')
   const [roleFilter, setRoleFilter] = useState('all')
@@ -190,6 +192,23 @@ export default function AdminPanel() {
     status:data.status, rows:localRows.slice(localOffset, localOffset + PAGE_SIZE), hasNext:localRows.length>localOffset+PAGE_SIZE,
   } : serverPage.key===requestKey ? serverPage : { status:'loading', rows:[], hasNext:false }
   const { rows, hasNext, status: tableStatus } = currentPage
+
+  const controlsKey = JSON.stringify(rows.map(u => u.uid))
+  useEffect(() => {
+    if (!isOwner || !user?.id || tableStatus !== 'ready') return undefined
+    let alive = true
+    async function checkControls() {
+      try {
+        const state = authResult(await supabase.rpc('arnite_account_control_status_for', { p_targets: JSON.parse(controlsKey) }))
+        if (alive) setControls({ actor: user.id, key: controlsKey, version: reload, value: state?.enabled === true && state.canary === true && Array.isArray(state.allowed_ids) && Array.isArray(state.restrictions) ? state : null })
+      } catch {
+        if (alive) setControls({ actor: user.id, key: controlsKey, version: reload, value: null })
+      }
+    }
+    void checkControls()
+    return () => { alive = false }
+  }, [isOwner, user?.id, controlsKey, reload, tableStatus])
+  const activeControls = isOwner && controls?.actor === user?.id && controls?.key === controlsKey && controls?.version === reload ? controls?.value : null
 
   function refreshDirectory() {
     setData({ status:'loading', users:[] })
@@ -253,6 +272,7 @@ export default function AdminPanel() {
       )}
 
       <h2 className="mt-12 text-xl font-black">Users</h2>
+      {activeControls && <p className="mt-2 rounded-xl border border-amber-700/20 bg-amber-50 p-3 text-sm">Account controls are limited to three synthetic test accounts. Other users are not affected.</p>}
       <p className="mt-2 text-sm text-[#68645e]">Only the owner can grant or revoke Writer. The owner account is locked.</p>
       <details className="mt-4 max-w-2xl rounded-2xl border border-black/10 bg-white/60 p-4 text-sm">
         <summary className="cursor-pointer font-semibold">What each role can do</summary>
@@ -301,7 +321,8 @@ export default function AdminPanel() {
               {tableStatus === 'loading' && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={5}>Loading…</td></tr>}
               {tableStatus === 'ready' && rows.length === 0 && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={5}>No users found.</td></tr>}
               {rows.map((u) => (
-                <tr key={u.uid} className="border-b border-black/5 last:border-0">
+                <Fragment key={u.uid}>
+                <tr className="border-b border-black/5 last:border-0">
                   <td className="px-3 py-3 font-semibold [overflow-wrap:anywhere]">{u.displayName}</td>
                   <td className="px-3 py-3 text-[#68645e] [overflow-wrap:anywhere]">{u.email}</td>
                   <td className="whitespace-nowrap px-3 py-3 text-sm tabular-nums text-[#68645e]">{new Date(u.createdAt).toLocaleDateString('en-IN')}</td>
@@ -319,6 +340,13 @@ export default function AdminPanel() {
                     )}
                   </td>
                 </tr>
+                {activeControls && activeControls.allowed_ids.includes(u.uid) && u.uid !== user.id && u.role !== 'owner' && <tr className="border-b border-black/10">
+                  <td colSpan={5} className="px-3 pb-4 pt-1">
+                    <AdminAccountControls key={user.id + u.uid} actor={user} actorRole={role} target={u}
+                      restriction={activeControls.restrictions.find(item => item.id === u.uid)} onUpdated={() => setReload(n => n + 1)} />
+                  </td>
+                </tr>}
+                </Fragment>
               ))}
             </tbody>
           </table>

@@ -14,7 +14,7 @@ const factor = { id: factorId, factor_type: 'totp', status: 'verified', friendly
 const encode = (input) => Buffer.from(JSON.stringify(input)).toString('base64url')
 
 async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, enrollDisabled = false,
-  realElevation = true, wrongSignature = false, verifiedEmail = true, qrMarkup = svg, setupKey = sampleSetupKey } = {}) {
+  realElevation = true, wrongSignature = false, verifiedEmail = true, qrMarkup = svg, setupKey = sampleSetupKey, moderation = null } = {}) {
   const keys = generateKeyPairSync('ec', { namedCurve: 'P-256' })
   const alt = wrongSignature ? generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey : null
   const kid = randomUUID()
@@ -59,6 +59,28 @@ async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, en
       if (body.code !== testCode) return fail('mfa_verification_failed')
       factors = [factor]
       return route.fulfill({ json: token(realElevation ? 'aal2' : 'aal1') })
+    }
+    if (path.endsWith('/arnite_owner_notification_activity')) return route.fulfill({ json: [] })
+    if (path.endsWith('/arnite_posts')) return route.fulfill({ json: [{ id: ownerId, title: 'Fixture article', summary: 'Preserved message' }] })
+    if (moderation && path.endsWith('/arnite_profiles') && !new URL(request.url()).searchParams.has('id')) {
+      return route.fulfill({ json: [
+        { id: ownerId, display_name: 'Fixture owner', email, role, created_at: '2026-12-16T00:00:00Z' },
+        { id: moderation.target, display_name: 'Fixture member', email: 'member@example.test', role: 'commenter', created_at: '2026-12-16T00:00:00Z' },
+      ] })
+    }
+    if (moderation && path.endsWith('/arnite_account_control_status_for')) return route.fulfill({ json: {
+      enabled: moderation.enabled, creator: moderation.creator !== false, canary:true, allowed_ids:[moderation.target], restrictions: moderation.restriction ? [moderation.restriction] : [],
+    } })
+    if (moderation && path.endsWith('/arnite_restrict_account')) {
+      const body = request.postDataJSON()
+      moderation.requests.push(body)
+      const payload = JSON.parse(Buffer.from(request.headers().authorization.split('.')[1], 'base64url'))
+      if (payload.aal !== 'aal2') return route.fulfill({ status: 428, json: { code: 'PT428', message: 'Verify' } })
+      expect(body.p_target).toBe(moderation.target)
+      moderation.restriction = body.p_operation==='cleared' ? null : {
+        id: moderation.target, status: body.p_operation, expires_at: body.p_operation==='suspended' ? '2026-12-31T00:00:00Z' : null,
+      }
+      return route.fulfill({ json: null })
     }
     if (path.endsWith('/arnite_profiles')) return route.fulfill({ json: { display_name: 'Fixture owner', role } })
     if (path.endsWith('/arnite_account_acknowledgments')) return route.fulfill({ json: [{ policy_version: '2026-12-14' }] })
@@ -218,3 +240,59 @@ test('an unconfirmed post-enrollment session has a distinct message', async () =
   await expect(confirmAuthenticatorEnrollmentSession(auth, ownerId)).rejects.toMatchObject({ code: 'arnite_mfa_enrollment_session_changed' })
   expect(ownerAuthenticatorMessage({ code: 'arnite_mfa_enrollment_session_changed' }, 'Generic error')).toContain('same signed-in account after setup')
 })
+
+test('direct per-user block controls require explicit confirmation and fresh authenticator proof', async ({ page }) => {
+  const moderation = { enabled: true, target: '5cc40c89-e769-4106-9126-b21ec457d7a3', requests: [], restriction: null }
+  const writes = await mockOwnerAuth(page, { alreadyEnrolled: true, moderation })
+  await logIn(page)
+  await page.goto('/admin')
+  const member = page.getByRole('region', { name: 'Moderate Fixture member' })
+  await expect(member).toBeVisible()
+  await expect(page.getByRole('link', { name: /Manage IP blocks in Vercel/ })).toHaveAttribute('href', 'https://vercel.com/justarnavscs-projects/arnite/firewall/rules')
+  await expect(page.getByRole('region', { name: 'Moderate Fixture owner' })).toHaveCount(0)
+  await expect(member.getByRole('button', { name: 'Unblock', exact: true })).toHaveCount(0)
+  await member.getByRole('button', { name: 'Ban', exact: true }).click()
+  await expect(member.getByText('member@example.test')).toBeVisible()
+  await member.getByRole('button', { name: 'Cancel', exact: true }).click()
+  expect(moderation.requests).toEqual([])
+  await member.getByRole('button', { name: 'Suspend', exact: true }).click()
+  await member.getByLabel('Duration').selectOption('168')
+  const suspend = member.getByRole('button', { name: 'Confirm suspension', exact: true })
+  await suspend.click()
+  await expect(member.getByText('Verify this browser first.', { exact: false })).toBeVisible()
+  await expect(suspend).toBeDisabled()
+  await member.getByLabel('Six-digit authenticator code').fill(testCode)
+  await member.getByRole('button', { name: 'Verify code', exact: true }).click()
+  await expect(member.getByText('Browser verified. Review and confirm the action again.')).toBeVisible()
+  expect(moderation.requests).toHaveLength(1)
+  expect(writes).toEqual(['challenge', 'verify'])
+  await suspend.click()
+  await expect(member.getByRole('status').filter({ hasText: /Suspended until/ })).toBeVisible()
+  expect(moderation.requests).toEqual([
+    { p_target: moderation.target, p_operation: 'suspended', p_hours: 168 },
+    { p_target: moderation.target, p_operation: 'suspended', p_hours: 168 },
+  ])
+  await member.getByRole('button', { name: 'Ban', exact: true }).click()
+  await member.getByRole('button', { name: 'Confirm ban', exact: true }).click()
+  await expect(member.getByRole('status').filter({ hasText: 'Banned indefinitely' })).toBeVisible()
+  await expect(member.getByRole('button', { name: 'Suspend', exact: true })).toBeDisabled()
+  await member.getByRole('button', { name: 'Unblock', exact: true }).click()
+  await member.getByRole('button', { name: 'Confirm unblock', exact: true }).click()
+  await expect(member.getByRole('status').filter({ hasText: 'Not restricted' })).toBeVisible()
+  expect(moderation.requests.slice(2)).toEqual([
+    { p_target: moderation.target, p_operation: 'banned', p_hours: null },
+    { p_target: moderation.target, p_operation: 'cleared', p_hours: null },
+  ])
+})
+
+test('inactive moderation rollout never offers an account block action', async ({ page }) => {
+  const moderation = { enabled: false, target: '5cc40c89-e769-4106-9126-b21ec457d7a3', requests: [], restriction: null }
+  await mockOwnerAuth(page, { alreadyEnrolled: true, moderation })
+  await logIn(page)
+  await page.goto('/admin')
+  await expect(page.getByText('Fixture member')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Moderate Fixture member' })).toHaveCount(0)
+  expect(moderation.requests).toEqual([])
+})
+
+
