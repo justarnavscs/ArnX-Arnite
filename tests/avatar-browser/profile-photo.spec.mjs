@@ -31,7 +31,9 @@ async function signIn(page){
   await page.getByRole('button',{name:'Log in',exact:true}).click()
   await expect(page.getByRole('heading',{name:'Your account'})).toBeVisible()
 }
+const off=process.env.ARNITE_TEST_AVATAR_OFF==='true'
 test('private profile photo selection is reviewed before any upload and does not transmit filename or identity',async({page})=>{
+  test.skip(off,'flag-off build is checked separately')
   await page.setViewportSize({width:360,height:800})
   const calls=await mock(page)
   await page.goto('/')
@@ -56,6 +58,7 @@ test('private profile photo selection is reviewed before any upload and does not
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })
 test('storage outage falls back to initials while allowing private removal',async({page})=>{
+  test.skip(off,'flag-off build is checked separately')
   const calls=await mock(page,{image:null,photoPresent:true,temporarilyUnavailable:true})
   await signIn(page)
   await expect(page.getByText('Photo temporarily unavailable. You can still remove it.')).toBeVisible()
@@ -63,4 +66,14 @@ test('storage outage falls back to initials while allowing private removal',asyn
   await page.getByRole('button',{name:'Remove photo'}).click()
   await expect(page.getByText('Profile photo removed.')).toBeVisible()
   expect(calls).toEqual([{action:'read'},{action:'remove'}])
+})
+
+test('production-default flag off renders ordinary account without photo request or upload controls',async({page})=>{
+  test.skip(!off,'flag-on build is checked separately')
+  const calls=await mock(page)
+  await signIn(page)
+  await expect(page.getByRole('heading',{name:'Your account'})).toBeVisible()
+  await expect(page.getByLabel('Choose a private profile photo')).toHaveCount(0)
+  await expect(page.getByRole('region',{name:'Profile photo'})).toHaveCount(0)
+  expect(calls).toHaveLength(0)
 })

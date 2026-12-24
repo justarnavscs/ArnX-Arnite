@@ -1,6 +1,4 @@
-import { avatarHandler } from '../server/avatars/handler.mjs'
+import { avatarRoute } from '../server/avatars/route.mjs'
 
-// Keep the public route fail-closed until the private R2 adapter, database
-// migration, cleanup job and policy review in docs/rollouts/arnite-avatars.md pass.
-// No existing profile/homepage request calls this route.
-export default avatarHandler()
+// Default off unless both explicit production flags and pinned config pass.
+export default avatarRoute()
