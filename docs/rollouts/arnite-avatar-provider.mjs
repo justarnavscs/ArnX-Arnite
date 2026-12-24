@@ -99,7 +99,7 @@ export function providerFromEnv(env = process.env) {
     if (!origin || url.protocol !== 'https:' || !/^[a-z0-9]+\.supabase\.co$/u.test(url.hostname) ||
         url.href !== url.origin + '/' || !env.ARNITE_AVATAR_SUPABASE_SERVICE_KEY ||
         !normalizedStoreId(storeId) || normalizedStoreId(storeId) !== normalizedStoreId(env.BLOB_STORE_ID) ||
-        !env.VERCEL_OIDC_TOKEN || env.BLOB_READ_WRITE_TOKEN) return null
+        !env.VERCEL_OIDC_TOKEN || env.BLOB_READ_WRITE_TOKEN || env.VERCEL_BLOB_API_URL || env.NEXT_PUBLIC_VERCEL_BLOB_API_URL) return null
     const backend = createClient(url.href, env.ARNITE_AVATAR_SUPABASE_SERVICE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       global: { fetch: (resource, init) => fetch(resource, {

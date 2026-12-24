@@ -23,7 +23,7 @@ jobs:
       - run: npm ci
       # Disposable runner only. No deploy, no provider credentials, no source lockfile changes committed.
       - run: cp package-lock.json "$RUNNER_TEMP/arnite-avatar-lock-before.json"
-      - run: npm install --save-exact --ignore-scripts sharp@0.35.6 @vercel/blob@2.5.0
+      - run: npm install --save-exact --ignore-scripts sharp@0.35.6 @vercel/blob@3.0.1
       # Emit only public npm metadata deltas from the disposable install; never env, credentials or files outside these two manifests.
       - run: |
           node --input-type=module <<'NODE'
