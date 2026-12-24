@@ -26,6 +26,7 @@ test('staged creator hierarchy, temporary expiry, indefinite ban, unban and revo
   for (const file of (await readdir('supabase/migrations')).filter(n => n.endsWith('.sql')).sort()) {
     await db.exec(await readFile('supabase/migrations/' + file,'utf8'))
   }
+  await db.exec(await readFile('docs/rollouts/arnite-role-step-up-candidate.sql','utf8'))
   const id = n => '00000000-0000-4000-8000-' + String(n).padStart(12,'0')
   const [creator, admin, delegate, member, moderator, other] = Array.from({length:6}, (_,i)=>id(i+1))
   const sid = actor=>id(10+Number(actor.slice(-2)))
@@ -70,6 +71,7 @@ test('staged creator hierarchy, temporary expiry, indefinite ban, unban and revo
   await assert.rejects(bind(creator),code('42501'))
   await assert.rejects(control(member,'banned'),code('PT503'))
   await assert.rejects(role(delegate,'owner'),code('22023'))
+  await assert.rejects(role(delegate,'writer'),code('PT503'))
   await db.exec('reset role')
   await bind(creator)
   await assert.rejects(bind(creator),code('42501'))
@@ -77,12 +79,18 @@ test('staged creator hierarchy, temporary expiry, indefinite ban, unban and revo
   await enable(creator)
   await as(creator, sid(creator), epoch-310)
   await assert.rejects(control(member,'banned'),code('PT428'))
+  await assert.rejects(role(delegate,'writer'),code('PT428'))
+  await assert.rejects(query('select public.arnite_set_admin($1,true)',[delegate]),code('PT428'))
   await as(creator,sid(creator),epoch,'aal1')
   await assert.rejects(control(member,'banned'),code('PT428'))
+  await assert.rejects(role(delegate,'writer'),code('PT428'))
+  await as(creator,sid(admin))
+  await assert.rejects(role(delegate,'writer'),code('42501'))
   await as(creator)
   await assert.rejects(control(creator,'banned'),code('42501'))
   await assert.rejects(role(creator,'viewer'),code('42501'))
   await role(delegate,'writer')
+  await role(delegate,'writer') // idempotent: only one role_changed audit event
   await as(admin)
   await assert.rejects(role(delegate,'viewer'),code('42501'))
   await assert.rejects(role(other,'writer'),code('42501'))
@@ -147,5 +155,5 @@ test('staged creator hierarchy, temporary expiry, indefinite ban, unban and revo
   await assert.rejects(query("update public.arnite_profiles set role='viewer' where id=$1",[creator]),code('42501'))
   assert.equal((await query('select role from public.arnite_profiles where id=$1',[creator]))[0].role,'owner')
   assert.deepEqual((await query('select action from arnite_private.account_control_events order by event_id')).map(x=>x.action),
-    ['banned','cleared','suspended','banned','cleared'])
+    ['role_changed','banned','cleared','suspended','banned','cleared'])
 })
