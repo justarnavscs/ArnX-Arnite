@@ -392,3 +392,24 @@ test('password recovery for enrolled account requires existing factor, never aut
   await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible()
   expect(writes).toEqual(['password update','challenge','verify','password update'])
 })
+
+test('general native controls are ordinary-member-only with conspicuous retained-JWT limitation',async({page})=>{
+ const moderation={enabled:false,target:'5cc40c89-e769-4106-9126-b21ec457d7a3',requests:[],restriction:null}
+ await mockOwnerAuth(page,{alreadyEnrolled:true,moderation})
+ let requestedActions=0
+ await page.route('**/api/general-account-controls',async route=>{
+  const body=route.request().postDataJSON()
+  if(body.targets)return route.fulfill({json:{enabled:true,scope:'native-provider-and-existing-session-revocation',allowed_ids:[moderation.target],restrictions:[]}})
+  requestedActions++;return route.fulfill({status:503,json:{error:'Not confirmed'}})
+ })
+ await logIn(page);await page.goto('/admin')
+ await expect(page.getByText(/Preissued JWTs may retain direct API access until expiry/)).toBeVisible()
+ const member=page.getByRole('region',{name:'Moderate Fixture member'})
+ await expect(member).toBeVisible()
+ await expect(page.getByRole('region',{name:'Moderate Fixture owner'})).toHaveCount(0)
+ await member.getByRole('button',{name:'Ban',exact:true}).click()
+ const dialog=page.getByRole('dialog')
+ await expect(dialog.getByText(/Preissued JWTs may still access direct APIs until expiry/)).toBeVisible()
+ await dialog.getByRole('button',{name:'Cancel',exact:true}).click()
+ expect(requestedActions).toBe(0)
+})
