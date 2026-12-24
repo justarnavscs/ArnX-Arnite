@@ -7,6 +7,9 @@ create table arnite_private.avatar_files (
   state text not null check (state in ('pending', 'ready', 'retired')),
   created_at timestamptz not null default clock_timestamp(),
   cleanup_after timestamptz,
+  cleanup_claim uuid,
+  cleanup_claim_until timestamptz,
+  check ((cleanup_claim is null) = (cleanup_claim_until is null)),
   check ((state = 'retired') = (cleanup_after is not null)),
   check ((state = 'pending') = (writer_session is not null))
 );
@@ -27,6 +30,13 @@ create table arnite_private.avatar_site_usage (
   utc_day date not null,
   attempts integer not null check (attempts between 1 and 30)
 );
+-- One daily cron claim globally; targeted retirement cleanup remains separate.
+create table arnite_private.avatar_cleanup_budget (
+  singleton boolean primary key default true check (singleton),
+  utc_day date not null
+);
+alter table arnite_private.avatar_cleanup_budget enable row level security;
+revoke all on arnite_private.avatar_cleanup_budget from public, anon, authenticated, service_role;
 create table arnite_private.avatar_read_usage (
   owner_id uuid primary key references public.arnite_profiles(id) on delete cascade,
   utc_day date not null,
@@ -184,27 +194,57 @@ $$;
 revoke all on function public.arnite_avatar_operation(uuid,uuid,text,uuid) from public, anon, authenticated;
 grant execute on function public.arnite_avatar_operation(uuid,uuid,text,uuid) to service_role;
 
--- Called internally after a known commit, or from a separately configured
--- background cleaner. Never pass object IDs from a browser.
-create function public.arnite_avatar_cleanup(operation text, candidate uuid default null)
+-- Called internally after a known commit, or by the authenticated daily job.
+-- A random lease binds deletion acknowledgment to the exact claimed immutable
+-- object. Unconfirmed or interrupted deletions remain eligible after expiry.
+-- No object IDs or claim IDs come from a browser.
+create function public.arnite_avatar_cleanup(operation text, candidate uuid default null, claim_ref uuid default null)
 returns setof uuid language plpgsql security definer set search_path = '' as $$
+declare
+  ts timestamptz := clock_timestamp();
+  day_utc date := (ts at time zone 'UTC')::date;
+  claim_limit integer;
 begin
-  if operation = 'list' then
-    return query select f.object_id from arnite_private.avatar_files f
-     where (candidate is null or f.object_id=candidate) and
-       (f.cleanup_after <= statement_timestamp()
-        or ((f.owner_id is null or f.state='pending') and f.created_at < statement_timestamp() - interval '15 minutes'))
-     order by f.created_at, f.object_id limit 100;
-  elsif operation = 'ack' and candidate is not null then
-    return query delete from arnite_private.avatar_files f where f.object_id=candidate and
-      (f.cleanup_after <= statement_timestamp()
-       or ((f.owner_id is null or f.state='pending') and f.created_at < statement_timestamp() - interval '15 minutes'))
+  if claim_ref is null or operation is null or operation not in ('claim','claim_daily','ack')
+    or (operation in ('claim','ack') and candidate is null)
+    or (operation='claim_daily' and candidate is not null) then
+    raise exception 'Unknown cleanup action' using errcode = '22023';
+  end if;
+
+  if operation in ('claim','claim_daily') then
+    claim_limit := case when operation='claim_daily' then 60 else 1 end;
+    if operation='claim_daily' then
+      -- A daily retry or concurrent call cannot claim another full batch.
+      -- The lease still expires so later days/targeted operations may retry.
+      insert into arnite_private.avatar_cleanup_budget as budget(utc_day) values(day_utc)
+        on conflict(singleton) do update set utc_day=excluded.utc_day
+        where budget.utc_day<excluded.utc_day;
+      if not found then return; end if;
+    end if;
+    return query
+      with eligible as (
+        select f.object_id from arnite_private.avatar_files f
+        where (candidate is null or f.object_id=candidate)
+          and (f.cleanup_claim_until is null or f.cleanup_claim_until <= ts)
+          and (f.cleanup_after <= ts
+            or ((f.owner_id is null or f.state='pending') and f.created_at < ts-interval '15 minutes'))
+        order by f.created_at,f.object_id
+        limit claim_limit for update skip locked
+      )
+      update arnite_private.avatar_files f
+      set cleanup_claim=claim_ref,cleanup_claim_until=ts+interval '5 minutes'
+      from eligible where f.object_id=eligible.object_id
       returning f.object_id;
   else
-    raise exception 'Unknown cleanup action' using errcode = '22023';
+    -- A failed, late, unclaimed or wrong-lease ack never removes the row.
+    return query delete from arnite_private.avatar_files f where f.object_id=candidate
+      and f.cleanup_claim=claim_ref and f.cleanup_claim_until>ts
+      and (f.cleanup_after <= ts
+        or ((f.owner_id is null or f.state='pending') and f.created_at < ts-interval '15 minutes'))
+      returning f.object_id;
   end if;
 end;
 $$;
-revoke all on function public.arnite_avatar_cleanup(text,uuid) from public, anon, authenticated;
-grant execute on function public.arnite_avatar_cleanup(text,uuid) to service_role;
+revoke all on function public.arnite_avatar_cleanup(text,uuid,uuid) from public, anon, authenticated, service_role;
+grant execute on function public.arnite_avatar_cleanup(text,uuid,uuid) to service_role;
 commit;

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
-import { encodeProfilePhoto, providerFromEnv, makePrivateAvatarStorage } from '../../docs/rollouts/arnite-avatar-provider.mjs'
+import { encodeProfilePhoto, providerFromEnv, makePrivateAvatarStorage, cleanupProviderFromEnv } from '../../docs/rollouts/arnite-avatar-provider.mjs'
 import { validateWebpOutput } from '../../server/avatars/raster.mjs'
 const source=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/4QC6RXhpZgAATU0AKgAAAAgAAwESAAMAAAABAAYAAAE7AAIAAAAZAAAAMoglAAQAAAABAAAATAAAAABzeW50aGV0aWMtYXZhdGFyLWZpeHR1cmUAAAAEAAEAAgAAAAJOAAAAAAIABQAAAAMAAACCAAMAAgAAAAJFAAAAAAQABQAAAAMAAACaAAAAAAAAAAwAAAABAAAAIgAAAAEAAAA4AAAAAQAAABcAAAABAAAALQAAAAEAAAAGAAAAAf/bAEMABgQFBgUEBgYFBgcHBggKEAoKCQkKFA4PDBAXFBgYFxQWFhodJR8aGyMcFhYgLCAjJicpKikZHy0wLSgwJSgpKP/bAEMBBwcHCggKEwoKEygaFhooKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKP/AABEIAAMABAMBIgACEQEDEQH/xAAfAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgv/xAC1EAACAQMDAgQDBQUEBAAAAX0BAgMABBEFEiExQQYTUWEHInEUMoGRoQgjQrHBFVLR8CQzYnKCCQoWFxgZGiUmJygpKjQ1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4eLj5OXm5+jp6vHy8/T19vf4+fr/xAAfAQADAQEBAQEBAQEBAAAAAAAAAQIDBAUGBwgJCgv/xAC1EQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/ANGiiivpj54//9k=','base64')
 const animated=Buffer.from('UklGRsQAAABXRUJQVlA4WAoAAAACAAAAAQAAAQAAQU5JTQYAAAAAAAAAAABBTk1GSgAAAAAAAAAAAAEAAAEAACwBAAJWUDggMgAAADABAJ0BKgIAAgABQCYloAADcAD+8ut///mwP/bz/wR6Af//0uD//pcH//S4P/SkAAAAQU5NRkYAAAAAAAAAAAABAAABAAAsAQAAVlA4IC4AAAA0AQCdASoCAAIAAAAmJaAAA3AA/vtV4///S4P/+lwf/9Lg/9Lg//rV5Vesq6AA','base64')
@@ -88,4 +88,20 @@ test('hosted OIDC setup relies on trusted runtime and SDK request context, never
   assert.equal(providerFromEnv({...base,BLOB_READ_WRITE_TOKEN:'not-allowed'}),null)
   assert.equal(providerFromEnv({...base,VERCEL_BLOB_API_URL:'https://wrong.example'}),null)
   assert.equal(providerFromEnv({...base,NEXT_PUBLIC_VERCEL_BLOB_API_URL:'https://wrong.example'}),null)
+})
+
+test('cleanup provider is separately production-gated; disabled upload does not block retirement job',()=>{
+  const base={
+    ARNITE_AVATAR_CLEANUP_ENABLED:'true',VERCEL:'1',VERCEL_ENV:'production',
+    VITE_SUPABASE_URL:'https://fixtureproject.supabase.co/',
+    ARNITE_AVATAR_SUPABASE_SERVICE_KEY:'fixture-service-not-real',
+    ARNITE_AVATAR_BLOB_STORE_ID:'store_Testabc1234',BLOB_STORE_ID:'store_Testabc1234',
+  }
+  assert.equal(providerFromEnv(base),null)
+  const cleanup=cleanupProviderFromEnv(base)
+  assert.deepEqual(Object.keys(cleanup),['cleanupDaily'])
+  assert.equal(typeof cleanup.cleanupDaily,'function')
+  assert.equal(cleanupProviderFromEnv({...base,ARNITE_AVATAR_CLEANUP_ENABLED:'false'}),null)
+  assert.equal(cleanupProviderFromEnv({...base,VERCEL_ENV:'preview'}),null)
+  assert.equal(cleanupProviderFromEnv({...base,BLOB_READ_WRITE_TOKEN:'no'}),null)
 })

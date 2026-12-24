@@ -3,7 +3,7 @@ import Link from '../components/Link'
 import { authResult, authUrl, confirmRecoverySession, exchangeCallback, supabase } from '../lib/supabase'
 import { navigate } from '../lib/route'
 import { useAuth } from './authContext'
-import { roleName, roleSummary, isCoowner } from './roles'
+import { roleName, roleSummary, isCoowner, isManagingDirector } from './roles'
 import { authMessage, authenticatedRestrictionNotice, isExistingSignup, isMaskedRecoveryRequest, recoveryRequestNotice, signInMessage } from './errors'
 import { readLastSignInMethod, rememberSignInMethod, SIGN_IN_METHOD_LABELS } from '../lib/sign-in-history.js'
 import { Alert, Button, Field, Shell } from './ui'
@@ -399,6 +399,13 @@ export function Account() {
       <AccountSettings />
       <div className="mt-6 space-y-4">
         {staff && <AdminHoldButton />}
+        {isManagingDirector(role) && <section aria-label="Managing Director workspace" className="space-y-3 rounded-2xl border border-black/10 bg-white/65 p-4">
+          <h2 className="font-bold">Managing Director workspace</h2>
+          <p className="text-sm">Verify your authenticator before using editorial tools.</p>
+          <Link href="/editor" className="block min-h-11 text-sm font-semibold underline">Blog editor</Link>
+          <Link href="/blog" className="block min-h-11 text-sm font-semibold underline">Find comments to moderate</Link>
+          <Link href="/site-editor" className="block min-h-11 text-sm font-semibold underline">Visual site editor</Link>
+        </section>}
         {role === 'writer' && <Link href="/editor" className="block text-sm font-semibold underline">Open my drafts</Link>}
         {role === 'moderator' && <Link href="/blog" className="block text-sm font-semibold underline">Find comments to moderate</Link>}
         <AddPasskey />
