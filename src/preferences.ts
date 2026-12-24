@@ -1,4 +1,4 @@
-export const defaults = { solid: false, reduced: false, large: false, contrast: false, ads: false, haptics: false }
+export const defaults = { solid: false, reduced: false, large: false, contrast: false, ads: false, haptics: false, analytics: false }
 export type Preferences = typeof defaults
 const key = 'arnite.display.v1'
 export function readPreferences(): Preferences {
@@ -11,7 +11,7 @@ export function readPreferences(): Preferences {
 }
 export function applyPreferences(p: Preferences) {
   for (const [name, enabled] of Object.entries(p)) {
-    document.documentElement.classList.toggle('pref-' + name, enabled)
+    if (name !== 'analytics') document.documentElement.classList.toggle('pref-' + name, enabled)
   }
 }
 export function savePreferences(p: Preferences) {

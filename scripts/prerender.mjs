@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
+import { analyticsDocuments, analyticsEnabled, insertPublicAnalytics } from './public-analytics.mjs';
 
 const root = process.cwd();
 const distDir = path.join(root, 'dist');
@@ -71,6 +72,16 @@ for (const name of ['index.html', 'auth.html', 'blog.html']) {
   await fs.writeFile(file, secured);
 }
 for (const url of hashes.keys()) if (url.endsWith('.woff2') && url.includes('-latin-')) shell.add(url);
+// Publish the optional same-origin analytics helper solely on public reading
+// documents. Do not inject it on auth HTML or include it in the offline shell.
+if (analyticsEnabled(process.env)) {
+  const script = await fs.readFile(path.join(distDir, 'analytics', 'reader.js'))
+  for (const name of analyticsDocuments) {
+    const file = path.join(distDir, name)
+    const markup = await fs.readFile(file, 'utf8')
+    await fs.writeFile(file, insertPublicAnalytics(markup, name, script, process.env), 'utf8')
+  }
+}
 const worker = path.join(distDir, 'sw.js');
 const code = await fs.readFile(worker, 'utf8');
 const version = digest(code + await fs.readFile(htmlPath, 'utf8') + JSON.stringify([...hashes])).slice(0, 24);
