@@ -65,12 +65,21 @@ async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, en
     if (moderation && path.endsWith('/arnite_profiles') && !new URL(request.url()).searchParams.has('id')) {
       return route.fulfill({ json: [
         { id: ownerId, display_name: 'Fixture owner', email, role, created_at: '2026-12-16T00:00:00Z' },
-        { id: moderation.target, display_name: 'Fixture member', email: 'member@example.test', role: 'commenter', created_at: '2026-12-16T00:00:00Z' },
+        { id: moderation.target, display_name: 'Fixture member', email: 'member@example.test', role: moderation.assignedRole || 'commenter', created_at: '2026-12-16T00:00:00Z' },
       ] })
     }
     if (moderation && path.endsWith('/arnite_account_control_status_for')) return route.fulfill({ json: {
       enabled: moderation.enabled, creator: moderation.creator !== false, restrictions: moderation.restriction ? [moderation.restriction] : [],
     } })
+    if (moderation && path.endsWith('/arnite_set_role')) {
+      const payload = JSON.parse(Buffer.from(request.headers().authorization.split('.')[1], 'base64url'))
+      const body = request.postDataJSON()
+      moderation.roleRequests.push(body)
+      if (payload.aal !== 'aal2') return route.fulfill({status:428,json:{code:'PT428',message:'Verify'}})
+      expect(body.target).toBe(moderation.target)
+      moderation.assignedRole=body.new_role
+      return route.fulfill({json:null})
+    }
     if (moderation && path.endsWith('/arnite_restrict_account')) {
       const body = request.postDataJSON()
       moderation.requests.push(body)
@@ -278,3 +287,35 @@ test('inactive moderation rollout never offers an account block action', async (
 })
 
 
+
+test('role change always asks for fresh authenticator and a separate confirmation', async ({page})=>{
+  const moderation={enabled:true,target:'5cc40c89-e769-4106-9126-b21ec457d7a3',requests:[],roleRequests:[]}
+  const writes=await mockOwnerAuth(page,{alreadyEnrolled:true,moderation})
+  await logIn(page)
+  await page.goto('/admin')
+  const select=page.getByLabel('Role for Fixture member')
+  await expect(select).toBeVisible()
+  await select.selectOption('writer')
+  let step=page.getByRole('region',{name:'Verify role change'})
+  await expect(step.getByRole('button',{name:'Confirm role change'})).toHaveCount(0)
+  await step.getByRole('button',{name:'Cancel verification'}).click()
+  expect(moderation.roleRequests).toEqual([])
+  await select.selectOption('writer')
+  step=page.getByRole('region',{name:'Verify role change'})
+  await step.getByLabel('Six-digit authenticator code').fill('654321')
+  await step.getByRole('button',{name:'Verify code'}).click()
+  await expect(step.getByRole('alert')).toBeVisible()
+  expect(moderation.roleRequests).toEqual([])
+  await step.getByLabel('Six-digit authenticator code').fill(testCode)
+  await step.getByRole('button',{name:'Verify code'}).click()
+  await expect(step.getByRole('button',{name:'Confirm role change'})).toBeVisible()
+  expect(moderation.roleRequests).toEqual([])
+  await step.getByRole('button',{name:'Confirm role change'}).click()
+  await expect(page.getByText('Role updated to Writer.')).toBeVisible()
+  expect(moderation.roleRequests).toEqual([{target:moderation.target,new_role:'writer'}])
+  expect(writes).toEqual(['challenge','verify','challenge','verify'])
+  await expect(select).toHaveValue('writer')
+  await select.selectOption('viewer')
+  await expect(page.getByRole('region',{name:'Verify role change'}).getByLabel('Six-digit authenticator code')).toBeVisible()
+  expect(moderation.roleRequests).toHaveLength(1)
+})

@@ -92,7 +92,7 @@ test('moderator removes a confirmed public comment but cannot enter either edito
 })
 
 for (const role of ['owner', 'admin']) {
-  test(`${role} sees the directory; only owner can confirm a Writer assignment`, async ({ page }) => {
+  test(`${role} sees the directory; role assignment stays hidden until provider guard is enabled`, async ({ page }) => {
     let assigned = 'commenter'
     const changes = []
     await login(page, role, (route, url) => {
@@ -123,26 +123,8 @@ for (const role of ['owner', 'admin']) {
     await page.getByText('What each role can do').click()
     await expect(page.getByText(/Creates and edits own unpublished drafts/)).toBeVisible()
     await expect(page.getByLabel('Role for Fixture staff')).toHaveCount(0)
-    const select = page.getByLabel('Role for Fixture member')
-    if (role === 'admin') {
-      await expect(select).toBeVisible()
-      await expect(select.locator('option[value="writer"]')).toHaveCount(0)
-      page.once('dialog', dialog => dialog.accept())
-      await select.selectOption('viewer')
-      await expect(select).toHaveValue('viewer')
-      expect(changes).toEqual([{ target: memberId, new_role: 'viewer' }])
-      return
-    }
-    page.once('dialog', dialog => dialog.dismiss())
-    await select.selectOption('writer')
-    await expect(select).toHaveValue('commenter')
+    await expect(page.getByLabel('Role for Fixture member')).toHaveCount(0)
     expect(changes).toHaveLength(0)
-    page.once('dialog', dialog => dialog.accept())
-    await select.selectOption('writer')
-    await expect(page.getByText('Role updated to Writer.')).toBeVisible()
-    await expect(select).toHaveValue('writer')
-    await expect(overview.getByLabel('Staff share of loaded profiles')).toHaveText('100%')
-    expect(changes).toEqual([{ target: memberId, new_role: 'writer' }])
   })
 }
 
