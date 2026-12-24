@@ -8,7 +8,7 @@ import { useAuth } from '../auth/authContext'
 import { canModerateComments, canWriteBlog } from '../auth/roles'
 import { NewsletterSignup } from '../newsletter/Newsletter'
 import { Alert, Shell } from '../auth/ui'
-import { cleanArticle, commentFields, contributors, postFields, safeCover } from './content'
+import { cleanArticle, commentFields, contributors, loadPublicPostCards, postFields, safeCover } from './content'
 
 const input = 'w-full rounded-xl border border-black/15 bg-white p-3'
 const action = 'rounded-lg border border-black/15 px-4 py-2 text-sm font-semibold disabled:opacity-50'
@@ -101,16 +101,25 @@ export default function Blog({ id }) {
   const canContribute = acknowledged && contributors.includes(role)
   const userId = status === 'ready' && acknowledged ? user.id : null
 
+  // The public list is identical for every reader; it does not refetch when
+  // authentication or private profile checks finish. Detail reads still do.
   useEffect(() => {
+    if (id) return
+    const controller = new AbortController()
+    void loadPublicPostCards(controller.signal).then(posts => {
+      if (!controller.signal.aborted) setState({ posts })
+    }).catch(() => {
+      if (!controller.signal.aborted) setState({ failed: true })
+    })
+    return () => controller.abort()
+  }, [id])
+
+  useEffect(() => {
+    if (!id) return
     let active = true
     async function load() {
       try {
         const query = supabase.from('arnite_posts').select(postFields).eq('published', true)
-        if (!id) {
-          const posts = authResult(await query.order('created_at', { ascending: false }).limit(100))
-          if (active) setState({ posts })
-          return
-        }
         const post = authResult(await query.eq('id', id).maybeSingle())
         if (!post) { if (active) setState({}); return }
         const [comments, like] = await Promise.all([
