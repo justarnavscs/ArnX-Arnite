@@ -3,6 +3,7 @@ import Settings from './Settings'
 import Portfolio from './Portfolio'
 import PermissionReminder from './push/PermissionReminder'
 import { isAndroidApp } from './lib/android'
+import { AndroidBrowserHandoff, AndroidChrome } from './components/AndroidChrome'
 import { isAuthPath, isBlogPath, usePath } from './lib/route'
 import { loadAndroidPublicContent, loadPublicContent } from './editor/public-content'
 
@@ -57,8 +58,15 @@ export default function App() {
     document.title = title
     return () => { if (document.title === title) document.title = previous }
   }, [path])
+  if (isAndroidApp) {
+    const local = path === '/settings' || path === '/install'
+      ? <Settings install={path === '/install'} />
+      : isBlogPath(path)
+        ? <Suspense fallback={<p role="status">Loading blog…</p>}><AndroidBlog key={path} id={path.split('/')[2]} /></Suspense>
+        : isAuthPath(path) ? <AndroidBrowserHandoff path={path}/> : <PublicPortfolio />
+    return <AndroidChrome path={path}>{local}</AndroidChrome>
+  }
   if (path === '/settings' || path === '/install') return <Settings install={path === '/install'} />
-  if (isAndroidApp && isBlogPath(path)) return <Suspense fallback={<p>Loading blog…</p>}><AndroidBlog key={path} id={path.split('/')[2]} /></Suspense>
   if (isAuthPath(path)) {
     return (
       <Suspense fallback={<div className="min-h-screen bg-[#f5f3ef]" />}>
