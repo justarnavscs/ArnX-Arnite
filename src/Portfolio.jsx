@@ -47,7 +47,7 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
   const signedIn = useHomepageAccount(!preview && !editing);
 
   const links = [
-    ['home','#home'], ['about-me','#about'], ['projects','#projects'], ['writing','#writing'], ['blog','/blog'], ['connect','#contact']
+    ['home','#home'], ['about-me','#about'], ['projects','#projects'], ['writing','#writing'], ['books-on-google-play','/books.html'], ['blog','/blog'], ['connect','#contact']
   ];
   return (
     <div className={'studio ' + (preview ? 'preview' : '')} onClickCapture={preview ? handleEditClick : undefined}>
@@ -59,7 +59,7 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
           <span>{text('the-studio-arnx')}</span>
         </a>
         <nav className="desk-nav" aria-label="Main">
-          {links.map(([label, href]) => <a key={href} href={href}>{text(label)}</a>)}
+          {links.map(([label, href]) => <a key={href} href={href}>{href === "/books.html" ? "Books" : text(label)}</a>)}
         </nav>
         <div className="tools">
           <a href="/settings" aria-label="Settings" title="Settings" className="circle toolbar-settings"><Settings2 size={20}/></a>
@@ -71,8 +71,8 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
             onClick={() => setMenuOpen(open => !open)}>{menuOpen ? <X/> : <Menu size={21}/>}</button>
         </div>
         {menuOpen && <nav className="phone-nav frost" aria-label="Portfolio">
-          {[...links, ['books-on-google-play','#books'], ['expertise','#expertise'], ['my-interests','#interests'], ['faq','#faq'], ...(signedIn ? [] : [['sign-in','/signin']])].map(([label,href]) =>
-            <a key={href} href={href} onClick={() => setMenuOpen(false)}>{text(label)}</a>)}
+          {[...links, ['expertise','#expertise'], ['my-interests','#interests'], ['faq','#faq'], ...(signedIn ? [] : [['sign-in','/signin']])].map(([label,href]) =>
+            <a key={href} href={href} onClick={() => setMenuOpen(false)}>{href === "/books.html" ? "Books" : text(label)}</a>)}
           <a href="/settings">Settings</a><a href="/install">Install app</a>
         </nav>}
       </header>
@@ -98,11 +98,11 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
                 </section>
                 <Spotlight value={value}/>
               </div>
-              <section id="books" aria-labelledby="profile-books-heading" className="shelf">
+              {editing && <section aria-labelledby="profile-books-heading" className="shelf">
                 <h2 id="profile-books-heading"><BookOpen size={17}/>{text("books-on-google-play")}</h2>
                 <p className="pb-2 text-sm"><a className="underline underline-offset-4" href="/books.html">Books by Arnav Agarwal</a></p>
                 <ul>{bookFields.map(book => <li key={book.url}><a href={value(book.url)} target="_blank" rel="noopener noreferrer">{text(book.title)}<ArrowUpRight size={15}/></a></li>)}</ul>
-              </section>
+              </section>}
             </div>
           </div>
         </section>
@@ -206,9 +206,9 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
               <BookOpen size={32} className="text-[#98764e]" />
               <h3 className="mt-6 text-2xl font-black">{text("published-books-by-arnav-agarwal")}</h3>
               <p className="mt-3 max-w-2xl text-sm leading-7 text-[#68645e]">{text("the-following-titles-are-listed-in-my-google-pla")}</p>
-              <ol className="mt-6 grid gap-3 sm:grid-cols-2">
+              {editing ? <ol className="mt-6 grid gap-3 sm:grid-cols-2">
                 {bookFields.map((book, index) => <li key={book.url} className="flex gap-3 border-b border-black/10 pb-3 text-sm leading-6 text-[#4f4a43]"><span className="font-bold text-[#98764e]">{String(index + 1).padStart(2, '0')}</span><a href={value(book.url)} target="_blank" rel="noopener noreferrer" className="underline decoration-[#b89b72] underline-offset-4 hover:text-[#806342]">{text(book.title)}</a></li>)}
-              </ol>
+              </ol> : <a href="/books.html" className="mt-5 inline-flex min-h-11 items-center rounded-full border border-black/20 px-5 text-sm font-bold text-[#6b4a2e]">Books by Arnav Agarwal <ArrowUpRight className="ml-2" size={16} /></a>}
             </div>
           </div>
         </section>

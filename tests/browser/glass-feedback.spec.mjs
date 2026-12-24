@@ -66,10 +66,11 @@ test('Android-sized touch hold brightens feedback without opening until release;
     const menu = page.getByRole('navigation', { name: 'Portfolio' })
     await expect(menu).toBeVisible()
     await expect(menu).toHaveCSS('backdrop-filter', 'none')
-    await menu.getByRole('link', { name: /books on google play/i }).tap()
-    await expect(page).toHaveURL(/#books$/)
-    await expect(menu).toHaveCount(0)
-    await expect(page.locator('#books')).toBeInViewport()
+    await menu.getByRole('link', { name: 'Books', exact: true }).tap()
+    await expect(page).toHaveURL(/\/books\.html$/)
+    await expect(page.locator('.phone-nav')).toHaveCount(0)
+    await expect(page.getByRole('heading', {name:'Books by Arnav Agarwal'})).toBeInViewport()
+    await expect(page.locator('.book-card')).toHaveCount(10)
   } finally { await context.close() }
 })
 

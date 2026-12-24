@@ -1,5 +1,21 @@
 {
-  "git": { "deploymentEnabled": { "codex/arnite-direct-account-controls-main": false, "codex/arnite-respectful-blog-reactions": false,"codex/arnite-account-settings-completion":false,"codex/arnite-glass-admin-overview":false,"codex/arnite-writer-production":false,"codex/arnite-author-discovery":false,"codex/arnite-home-tactile-depth":false,"codex/arnite-reel-interactions":false,"codex/arnite-public-reading-fallback":false,"codex/arnite-directory-filter-sort":false,"codex/arnite-book-detail-pages":false,"codex/arnite-books-admin-combined":false} },
+  "git": {
+    "deploymentEnabled": {
+      "codex/arnite-direct-account-controls-main": false,
+      "codex/arnite-respectful-blog-reactions": false,
+      "codex/arnite-account-settings-completion": false,
+      "codex/arnite-glass-admin-overview": false,
+      "codex/arnite-writer-production": false,
+      "codex/arnite-author-discovery": false,
+      "codex/arnite-home-tactile-depth": false,
+      "codex/arnite-reel-interactions": false,
+      "codex/arnite-public-reading-fallback": false,
+      "codex/arnite-directory-filter-sort": false,
+      "codex/arnite-book-detail-pages": false,
+      "codex/arnite-books-admin-combined": false,
+      "codex/arnite-books-editorial-carousel": false
+    }
+  },
   "functions": {
     "api/newsletter.js": {
       "maxDuration": 45
@@ -19,6 +35,46 @@
     }
   },
   "rewrites": [
+    {
+      "source": "/b/101",
+      "destination": "/books/rewire-your-mind.html"
+    },
+    {
+      "source": "/b/102",
+      "destination": "/books/jarvis-ai.html"
+    },
+    {
+      "source": "/b/103",
+      "destination": "/books/the-elite-output-matrix.html"
+    },
+    {
+      "source": "/b/104",
+      "destination": "/books/bound-to-ashes.html"
+    },
+    {
+      "source": "/b/105",
+      "destination": "/books/the-dopamine-of-seduction.html"
+    },
+    {
+      "source": "/b/106",
+      "destination": "/books/ai-the-silicon-generation.html"
+    },
+    {
+      "source": "/b/107",
+      "destination": "/books/the-only-protocol.html"
+    },
+    {
+      "source": "/b/108",
+      "destination": "/books/the-universal-ledger.html"
+    },
+    {
+      "source": "/b/109",
+      "destination": "/books/the-html-protocol.html"
+    },
+    {
+      "source": "/b/110",
+      "destination": "/books/the-synch-protocol.html"
+    },
     {
       "source": "/sitemap.xml",
       "destination": "/api/sitemap"
