@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import Link from '../components/Link'
 import AdminAccountControls from './AdminAccountControls'
+import { accountControlRequest } from './account-control-client.js'
 import NotificationActivity from '../admin/NotificationActivity'
 import { SecurityActivityList } from './SecurityActivity'
 import { authResult, supabase } from '../lib/supabase'
@@ -199,7 +200,7 @@ export default function AdminPanel() {
     let alive = true
     async function checkControls() {
       try {
-        const state = authResult(await supabase.rpc('arnite_account_control_status_for', { p_targets: JSON.parse(controlsKey) }))
+        const state = await accountControlRequest(user.id,{ targets: JSON.parse(controlsKey) })
         if (alive) setControls({ actor: user.id, key: controlsKey, version: reload, value: state?.enabled === true && state.canary === true && Array.isArray(state.allowed_ids) && Array.isArray(state.restrictions) ? state : null })
       } catch {
         if (alive) setControls({ actor: user.id, key: controlsKey, version: reload, value: null })
