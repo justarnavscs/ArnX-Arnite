@@ -1,0 +1,30 @@
+[Unit]
+Description=ArnX signed inference guard
+After=network.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=arnx-guard
+Group=arnx-guard
+WorkingDirectory=/opt/arnx-guard
+EnvironmentFile=/etc/arnx-guard/signing.env
+ExecStart=/usr/bin/node /opt/arnx-guard/cli.mjs serve /etc/arnx-guard/registry
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_UNIX
+CapabilityBoundingSet=
+UMask=0077
+LimitCORE=0
+MemoryMax=2G
+
+[Install]
+WantedBy=multi-user.target

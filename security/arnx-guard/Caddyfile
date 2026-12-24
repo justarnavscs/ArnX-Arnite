@@ -1,0 +1,5 @@
+{$ARNX_HOOK_HOST} {
+    @outside not remote_ip 160.79.106.0/24
+    respond @outside 403
+    reverse_proxy /inference 127.0.0.1:8000
+}
