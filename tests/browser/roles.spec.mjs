@@ -190,3 +190,43 @@ test('signed-in account settings link to real features and only request recovery
   await page.getByRole('link', { name: 'Back to your account' }).click()
   await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible()
 })
+
+test('network panel is creator only and disabled server never shows change controls', async ({page})=>{
+  let calls=0
+  await page.route('**/api/network-ip',route=>{
+    calls++
+    expect(route.request().postDataJSON()).toEqual({action:'list'})
+    return route.fulfill({status:503,json:{error:'Network control is not connected.'}})
+  })
+  await login(page,'owner',(route,url)=>url.pathname.endsWith('/arnite_profiles')?route.fulfill({json:[{...user,role:'owner',display_name:'Creator',created_at:post.created_at}]}):route.abort())
+  await page.goto('/admin')
+  const panel=page.getByRole('region',{name:'Network blocks'})
+  await expect(panel).toBeVisible()
+  await page.setViewportSize({width:320,height:760})
+  await panel.getByRole('button',{name:'Check network connection'}).click()
+  await expect(panel.getByRole('status')).toHaveText('Network control is not connected.')
+  await expect(panel.getByRole('button',{name:'Observe',exact:true})).toHaveCount(0)
+  expect(calls).toBe(1)
+  expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
+})
+test('mock network panel only sends an explicit confirmed exact-IP action', async ({page})=>{
+  const requests=[]
+  await page.route('**/api/network-ip',route=>{
+    const data=route.request().postDataJSON();requests.push(data)
+    return route.fulfill({json:{version: data.action==='change'?5:4,rules:data.action==='change'?[{id:'ip_test',ip:'192.0.2.11',action:'log'}]:[]}})
+  })
+  await login(page,'owner',(route,url)=>url.pathname.endsWith('/arnite_profiles')?route.fulfill({json:[{...user,role:'owner',display_name:'Creator',created_at:post.created_at}]}):route.abort())
+  await page.goto('/admin')
+  const panel=page.getByRole('region',{name:'Network blocks'})
+  await panel.getByRole('button',{name:'Check network connection'}).click()
+  await panel.getByRole('textbox',{name:'Single IP address'}).fill('192.0.2.11')
+  await panel.getByRole('button',{name:'Observe',exact:true}).click()
+  expect(requests).toHaveLength(1)
+  await panel.getByRole('button',{name:'Cancel'}).click()
+  expect(requests).toHaveLength(1)
+  await panel.getByRole('button',{name:'Observe',exact:true}).click()
+  await panel.getByRole('button',{name:'Confirm change'}).click()
+  await expect(panel.getByRole('status')).toHaveText('Firewall change verified.')
+  expect(requests).toHaveLength(2)
+  expect(requests[1]).toEqual({action:'change',operation:'observe',version:4,ip:'192.0.2.11',requestId:expect.any(String)})
+})
