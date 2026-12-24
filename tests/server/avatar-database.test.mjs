@@ -23,7 +23,7 @@ test('synthetic avatar ledger enforces private access, quota, replace and cleanu
       create role anon nologin; create role authenticated nologin; create role service_role nologin; create role supabase_auth_admin nologin;
       create schema auth;
       create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb,deleted_at timestamptz,banned_until timestamptz);
-      create table auth.sessions(id uuid primary key,user_id uuid not null references auth.users(id) on delete cascade,not_after timestamptz,aal text,factor_id uuid,oauth_client_id uuid);
+      create table auth.sessions(id uuid primary key,user_id uuid not null references auth.users(id) on delete cascade,not_after timestamptz,aal text,factor_id uuid,oauth_client_id uuid,created_at timestamptz default now(),user_agent text);
       create table auth.mfa_factors(id uuid primary key,user_id uuid,factor_type text,status text);
       create table auth.refresh_tokens(session_id uuid references auth.sessions(id) on delete cascade);
       create table auth.mfa_amr_claims(session_id uuid references auth.sessions(id) on delete cascade);

@@ -36,6 +36,25 @@ jobs:
           ARNITE_TEST_ADMIN_MFA_ONLY: 'true'
       - run: npx playwright test --config playwright.avatar.config.mjs
       # Disposable runner only. No deploy, no provider credentials, no source lockfile changes committed.
+      - run: cp package-lock.json "$RUNNER_TEMP/arnite-avatar-lock-before.json"
       - run: npm install --save-exact --ignore-scripts sharp@0.35.6 @vercel/blob@2.5.0
+      # Emit only public npm metadata deltas from the disposable install; never env, credentials or files outside these two manifests.
+      - run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs'
+          import { execFileSync } from 'node:child_process'
+          const before=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/arnite-avatar-lock-before.json','utf8'))
+          const after=JSON.parse(fs.readFileSync('package-lock.json','utf8'))
+          if(Object.values(after.packages).some(x=>x.resolved&&!x.resolved.startsWith('https://registry.npmjs.org/'))) throw Error('Non-public registry dependency')
+          const delta={}
+          for(const [key,value] of Object.entries(after.packages)) if(JSON.stringify(value)!==JSON.stringify(before.packages[key])) delta[key]=value
+          const removed=Object.keys(before.packages).filter(key=>!(key in after.packages))
+          const manifest=fs.readFileSync('package.json','utf8')
+          console.log('ARNITE_LOCK_PKG '+JSON.stringify(manifest))
+          console.log('ARNITE_LOCK_REMOVED '+JSON.stringify(removed))
+          for(const [key,value] of Object.entries(delta)) console.log('ARNITE_LOCK_DELTA '+JSON.stringify([key,value]))
+          console.log('ARNITE_LOCK_HASH '+execFileSync('git',['hash-object','package-lock.json'],{encoding:'utf8'}).trim())
+          console.log('ARNITE_PKG_HASH '+execFileSync('git',['hash-object','package.json'],{encoding:'utf8'}).trim())
+          NODE
       - run: npm audit --omit=dev --audit-level=high
       - run: node --test tests/avatar-provider/encoder.test.mjs
