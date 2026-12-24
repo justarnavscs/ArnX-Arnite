@@ -63,8 +63,10 @@ test('staged creator hierarchy, temporary expiry, indefinite ban, unban and revo
   const control = (actor, operation, hours=null)=>query('select public.arnite_restrict_account($1,$2,$3)',[actor,operation,hours])
   const role = (actor, next)=>query('select public.arnite_set_role($1,$2)',[actor,next])
   const status = async ()=>(await query('select public.arnite_account_control_status() as state'))[0].state
+  const pageStatus = async targets=>(await query('select public.arnite_account_control_status_for($1::uuid[]) as state',[targets]))[0].state
   await as(creator)
   assert.deepEqual(await status(),{enabled:false})
+  assert.deepEqual(await pageStatus([member]),{enabled:false})
   await assert.rejects(bind(creator),code('42501'))
   await assert.rejects(control(member,'banned'),code('PT503'))
   await assert.rejects(role(delegate,'owner'),code('22023'))
@@ -90,6 +92,7 @@ test('staged creator hierarchy, temporary expiry, indefinite ban, unban and revo
   await assert.rejects(control(member,'banned'),code('42501'))
   await assert.rejects(control(member,'cleared'),code('42501'))
   await assert.rejects(status(),code('42501'))
+  await assert.rejects(pageStatus([member]),code('42501'))
   await as(creator)
   await control(delegate,'banned')
   await as(delegate)
@@ -101,6 +104,9 @@ test('staged creator hierarchy, temporary expiry, indefinite ban, unban and revo
   await assert.rejects(control(member,'suspended',0),code('22023'))
   await control(member,'suspended',1)
   assert.equal((await status()).restrictions[0].status,'suspended')
+  assert.equal((await pageStatus([member])).restrictions[0].id,member)
+  assert.deepEqual((await pageStatus([other])).restrictions,[])
+  await assert.rejects(pageStatus(Array(51).fill(member)),code('22023'))
   await as(member)
   assert.deepEqual(await query('select id from public.arnite_profiles'),[])
   assert.deepEqual(await query('select title from public.arnite_posts'),[{title:'Public'}])
