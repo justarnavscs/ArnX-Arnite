@@ -21,7 +21,7 @@ test('all short links rewrite internally to exact canonical books; no duplicate 
 })
 
 test('320px menu opens the dedicated shelf; keyboard next and swipe remain contained',async ({ browser })=>{
-  const context=await browser.newContext({viewport:{width:320,height:760},isMobile:true,hasTouch:true,reducedMotion:'reduce'})
+  const context=await browser.newContext({baseURL:'http://127.0.0.1:4173',viewport:{width:320,height:760},isMobile:true,hasTouch:true,reducedMotion:'reduce'})
   const page=await context.newPage()
   await page.goto('/')
   const skip=page.getByRole('button',{name:/skip/i})
@@ -40,10 +40,12 @@ test('320px menu opens the dedicated shelf; keyboard next and swipe remain conta
   await page.keyboard.press('Enter')
   await expect.poll(()=>shelf.evaluate(e=>e.scrollLeft)).toBeGreaterThan(220)
   await expect(second.getByRole('link',{name:/Google Play Books/})).toBeVisible()
-  await shelf.scrollIntoViewIfNeeded()
+  await second.locator('.book-art').scrollIntoViewIfNeeded()
   const card=await second.locator('.book-art').boundingBox()
   const client=await context.newCDPSession(page)
-  if(card && card.y>0 && card.y+60<760){
+  expect(card).not.toBeNull()
+  expect(card.y+60).toBeLessThan(760)
+  {
     const y=Math.min(card.y+60,700),x=260
     await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]})
     for(const move of [210,160,110,55]) await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:move,y}]})
@@ -51,6 +53,7 @@ test('320px menu opens the dedicated shelf; keyboard next and swipe remain conta
     await expect.poll(()=>shelf.evaluate(e=>e.scrollLeft)).toBeGreaterThan(450)
   }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+  await test.info().attach('bookshop-mobile',{body:await page.screenshot(),contentType:'image/png'})
   await context.close()
 })
 
@@ -69,4 +72,6 @@ test('desktop shelf displays real covers in two columns with accessible direct P
     await expect(card.getByRole('link',{name:/Google Play Books/})).toHaveAttribute('href',/^https:\/\/play\.google\.com\/store\/books\/details\//)
   }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+  await page.goto('/books.html')
+  await test.info().attach('bookshop-desktop',{body:await page.screenshot(),contentType:'image/png'})
 })
