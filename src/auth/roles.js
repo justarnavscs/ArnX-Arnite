@@ -1,7 +1,7 @@
 const roles = {
   owner: ['Owner', 'Manages the site, staff roles, blog, notifications and owner logs.'],
   admin: ['Admin', 'Edits and publishes all blog posts, moderates comments and views the staff directory.'],
-  writer: ['Writer', 'Creates and edits own unpublished drafts. Cannot publish, edit other articles or set a cover image.'],
+  writer: ['Writer', 'Creates and edits own unpublished drafts; can publish them after saving. Cannot edit published articles, other authors’ drafts or set a cover image.'],
   moderator: ['Moderator', 'Reviews and removes comments on published posts. Cannot edit posts or manage accounts.'],
   commenter: ['Commenter', 'Reads published posts and can comment and like.'],
   viewer: ['Viewer', 'Reads published posts without commenting or liking.'],

@@ -33,14 +33,19 @@ async function login(page, role, rest) {
   await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible()
 }
 
-test('writer enters My drafts on mobile, with no controls or payload to publish or set an image', async ({ page }) => {
+test('writer enters My drafts on mobile, and publishes only a saved draft without setting its cover', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  let saved
+  let saved, published
   await login(page, 'writer', (route, url) => {
     if (!url.pathname.endsWith('/arnite_posts')) return route.abort()
     if (route.request().method() === 'POST') {
       saved = route.request().postDataJSON()
       return route.fulfill({ json: { ...post, ...saved, published: false } })
+    }
+    if (route.request().method() === 'PATCH') {
+      published = route.request().postDataJSON()
+      expect(url.searchParams.get('id')).toBe('eq.' + postId)
+      return route.fulfill({ json: { ...post, ...published } })
     }
     expect(url.searchParams.get('published')).toBe('eq.false')
     expect(url.searchParams.get('select')).not.toContain('draft_writer_id')
@@ -58,6 +63,11 @@ test('writer enters My drafts on mobile, with no controls or payload to publish 
   await page.getByRole('button', { name: 'Save draft' }).click()
   await expect(page.getByText('Draft saved.')).toBeVisible()
   expect(saved).toEqual({ title: 'An original draft', summary: 'Draft summary', body_html: '<p>Private first draft.</p>' })
+  await page.getByLabel('Publish on the blog').check()
+  await page.getByRole('button',{name:'Publish changes'}).click()
+  await expect(page.getByRole('link',{name:'View live post'})).toBeVisible()
+  expect(published).toEqual({...saved, published:true})
+  await expect(page.getByRole('button',{name:/An original draft/})).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await page.goto('/admin')
   await expect(page.getByRole('heading', { name: 'Not authorised' })).toBeVisible()

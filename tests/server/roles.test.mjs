@@ -58,6 +58,7 @@ test('least-privilege role rollout preserves staff editorial access and enforces
   const roleMigration = migrations.find(f => f.endsWith('_arnite_least_privilege_roles.sql'))
   assert.ok(roleMigration)
   await db.exec(await readFile(folder + roleMigration, 'utf8'))
+  await db.exec(await readFile('docs/rollouts/arnite-writer-own-publication-candidate.sql','utf8'))
   assert.deepEqual((await query('select role from public.arnite_profiles order by id')).map(row => row.role),
     ['owner','admin','commenter','commenter','moderator','commenter','viewer','commenter'], 'no assigned roles changed during migration')
   assert.equal((await query("select count(*)::int as total from public.arnite_posts where draft_writer_id is not null"))[0].total, 0, 'no existing draft assigned')
@@ -98,7 +99,7 @@ test('least-privilege role rollout preserves staff editorial access and enforces
   await assert.rejects(query("insert into public.arnite_posts(title,summary,body_html,published) values('Forced','Summary','<p>Story</p>',true)"),denied)
   await assert.rejects(query("insert into public.arnite_posts(title,summary,body_html,cover_url) values('Forced','Summary','<p>Story</p>','https://fixture.test/cover')"),denied)
   await assert.rejects(query("update public.arnite_posts set cover_url='https://fixture.test/cover' where id=$1",[mine.id]),denied)
-  await assert.rejects(query('update public.arnite_posts set published=true where id=$1',[mine.id]),denied)
+  assert.deepEqual(await query('update public.arnite_posts set published=true where id=$1 returning id',[foreign.id]), [])
   for (const post of [PUBLIC, STAFF_DRAFT, OLD_POST, foreign.id]) {
     assert.deepEqual(await query("update public.arnite_posts set title='Forbidden' where id=$1 returning id",[post]), [])
   }
@@ -116,11 +117,12 @@ test('least-privilege role rollout preserves staff editorial access and enforces
   await subject(WRITER)
   assert.equal((await query("update public.arnite_posts set summary='Writer changed copy' where id=$1 returning id",[mine.id])).length,1)
   await assert.rejects(query('update public.arnite_posts set cover_url=null where id=$1',[mine.id]),denied)
-  await subject(ADMIN)
+  await subject(WRITER)
   assert.deepEqual(await query('update public.arnite_posts set published=true where id=$1 returning published',[mine.id]),[{published:true}])
+  assert.deepEqual(await query('update public.arnite_posts set published=false where id=$1 returning id',[mine.id]),[])
   await subject(null,'anon')
   assert.ok((await visible()).includes(mine.id))
-  await subject(ADMIN)
+  await subject(OWNER)
   await query('update public.arnite_posts set published=false where id=$1',[mine.id])
   await subject(WRITER)
   assert.ok(!(await drafts()).includes(mine.id), 'archiving never reopens previous author access')

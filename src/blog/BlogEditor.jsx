@@ -39,6 +39,7 @@ function PostForm({ post, onSave, canPublish }) {
       if (form.cover_url && !coverUrl) return setError('Use an HTTPS URL for the cover image.')
       Object.assign(values, { published: Boolean(form.published), cover_url: coverUrl || null, cover_alt: form.cover_alt?.trim() || '' })
     }
+    if (!canPublish && form.id && form.published) values.published = true
     saving.current = true
     setBusy(true)
     const wasEditable = editor.isEditable
@@ -125,10 +126,11 @@ function PostForm({ post, onSave, canPublish }) {
         </div>
         <EditorContent editor={editor} />
       </div>
-      {canPublish && <label className="flex items-center gap-2 text-sm font-semibold">
+      {(canPublish || form.id) && <label className="flex items-center gap-2 text-sm font-semibold">
         <input type="checkbox" checked={Boolean(form.published)} onChange={(e) => { setSaved(false); setForm({ ...form, published: e.target.checked }) }} />
         Publish on the blog
       </label>}
+      {!canPublish && form.id && <p className="text-xs text-[#68645e]">Once published, only editorial staff can edit or archive the article. Save your draft first, then choose Publish.</p>}
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" aria-busy={busy} disabled={busy || !editor}
@@ -153,6 +155,7 @@ export default function BlogEditor({ canPublish }) {
   const [error, setError] = useState('')
   const [selected, setSelected] = useState(null)
   const [formKey, setFormKey] = useState(0)
+  const [publishedId, setPublishedId] = useState(null)
   useEffect(() => {
     let active = true
     async function load() {
@@ -169,18 +172,20 @@ export default function BlogEditor({ canPublish }) {
     return () => { active = false }
   }, [canPublish])
   function choose(post) {
+    setPublishedId(null)
     setSelected(post)
     setFormKey((key) => key + 1)
   }
   return (
     <Shell title={canPublish ? 'Blog editor' : 'My drafts'} wide
-      subtitle={canPublish ? undefined : 'Your drafts are private to you and the editors. An admin or the owner adds cover images and publishes.'}>
+      subtitle={canPublish ? undefined : 'Your drafts are private to you and the editors. You can publish your own saved drafts. Editorial staff manage cover images and published articles.'}>
       <div className="mb-5 flex flex-wrap gap-4">
         {canPublish ? <Link className="underline" href="/admin">Admin panel</Link>
           : <Link className="underline" href="/account">Your account</Link>}
         <Link className="underline" href="/blog">Public blog</Link>
       </div>
       <Alert>{error}</Alert>
+      {publishedId && <p role="status" className="mb-4 text-sm font-semibold">Post published. <Link className="underline" href={`/blog/${publishedId}`}>View live post</Link></p>}
       {!posts && !error && <p>{canPublish ? 'Loading posts…' : 'Loading drafts…'}</p>}
       {posts && (
         <div className="grid gap-8 md:grid-cols-[14rem_1fr]">
@@ -193,6 +198,13 @@ export default function BlogEditor({ canPublish }) {
             ))}
           </aside>
           <PostForm key={formKey} post={selected || blank} canPublish={canPublish} onSave={(post) => {
+            if (!canPublish && post.published) {
+              setPublishedId(post.id)
+              setSelected(null)
+              setFormKey((key) => key + 1)
+              setPosts((items) => items.filter((item) => item.id !== post.id))
+              return
+            }
             setSelected(post)
             setPosts((items) => items.some((item) => item.id === post.id)
               ? items.map((item) => item.id === post.id ? post : item)
