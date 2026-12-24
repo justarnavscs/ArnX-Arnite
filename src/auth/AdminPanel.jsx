@@ -6,7 +6,7 @@ import NotificationActivity from '../admin/NotificationActivity'
 import { SecurityActivityList } from './SecurityActivity'
 import { authResult, supabase } from '../lib/supabase'
 import { useAuth } from './authContext'
-import { assignableRoles, roleName, roleSummary } from './roles'
+import { assignableRoles, roleName, roleSummary, coownerFeatureEnabled, isCoowner } from './roles'
 import { Alert, Shell } from './ui'
 
 const PAGE_SIZE = 25
@@ -139,7 +139,8 @@ function AdminOverview({ data, role }) {
 export default function AdminPanel() {
   const { user, role } = useAuth()
   const isOwner = role === 'owner'
-  const isStaff = isOwner || role === 'admin'
+  const delegated = isCoowner(role)
+  const isStaff = isOwner || role === 'admin' || delegated
 
   const [data, setData] = useState({ status: 'loading', users: [] })
   const [reload, setReload] = useState(0)
@@ -235,8 +236,21 @@ export default function AdminPanel() {
     )
   }
 
+  async function changeCoowner(target, promote) {
+    if (!coownerFeatureEnabled || !isOwner || target.uid === user.id || target.role !== (promote ? 'admin' : 'co_owner')) return
+    if (!window.confirm((promote ? 'Assign Co-owner to ' : 'Revoke Co-owner from ') + target.displayName + '? The original Owner remains protected.')) return
+    setBusyUid(target.uid); setMessage(''); setSuccess('')
+    try {
+      authResult(await supabase.rpc('arnite_set_coowner', { target:target.uid, expected_role:target.role, promote }))
+      setSuccess(promote ? 'Co-owner assigned.' : 'Co-owner revoked; Admin retained.')
+      refreshDirectory()
+    } catch(error) {
+      setMessage(error?.code === 'PT428' ? 'Verify a fresh owner authenticator, then review and confirm again.' : 'Co-owner change rejected. Check the account eligibility and refresh.')
+    } finally { setBusyUid(null) }
+  }
+
   async function setRole(uid, newRole) {
-    if (!isStaff || uid === user.id || !assignableRoles.includes(newRole) || (!isOwner && newRole === 'writer')) return
+    if (!isStaff || uid === user.id || !assignableRoles.includes(newRole) || (!isOwner && !delegated && newRole === 'writer')) return
     setBusyUid(uid)
     setMessage('')
     setSuccess('')
@@ -245,7 +259,7 @@ export default function AdminPanel() {
       setSuccess(`Role updated to ${roleName(newRole)}.`)
       refreshDirectory()
     } catch (error) {
-      setMessage(error?.code === 'PT429' ? 'Too many role changes. Wait a minute and try again.' : 'That role change was rejected. Refresh and check your permissions.')
+      setMessage(error?.code === 'PT428' ? 'Verify a fresh authenticator in Your account, then review this role change again.' : error?.code === 'PT429' ? 'Too many role changes. Wait a minute and try again.' : 'That role change was rejected. Refresh and check your permissions.')
     } finally {
       setBusyUid(null)
     }
@@ -255,7 +269,7 @@ export default function AdminPanel() {
     <Shell wide title="Admin panel" subtitle={`Signed in as ${roleName(role).toLowerCase()} · ${user.email}`}>
       <div className="mb-6 flex flex-wrap items-center gap-3 text-sm">
         <Link href="/account" className="font-semibold text-[#806342] underline">Your account</Link>
-        {isOwner && <Link href="/site-editor" className="font-semibold text-[#806342] underline">Visual site editor</Link>}
+        {(isOwner || delegated) && <Link href="/site-editor" className="font-semibold text-[#806342] underline">Visual site editor</Link>}
         {isOwner && <Link href="/push-editor" className="font-semibold text-[#806342] underline">Browser notification sender</Link>}
         {isOwner && <Link href="/newsletter-admin" className="font-semibold text-[#806342] underline">Email campaign sender</Link>}
         <Link href="/editor" className="font-semibold text-[#806342] underline">Blog editor</Link>
@@ -289,7 +303,7 @@ export default function AdminPanel() {
       <details className="mt-4 max-w-2xl rounded-2xl border border-black/10 bg-white/60 p-4 text-sm">
         <summary className="cursor-pointer font-semibold">What each role can do</summary>
         <dl className="mt-3 space-y-2">
-          {['owner', ...assignableRoles].map((value) => <div key={value}>
+          {['owner', ...(coownerFeatureEnabled ? ['co_owner'] : []), ...assignableRoles].map((value) => <div key={value}>
             <dt className="font-bold">{roleName(value)}</dt><dd className="text-[#68645e]">{roleSummary(value)}</dd>
           </div>)}
         </dl>
@@ -340,14 +354,15 @@ export default function AdminPanel() {
                   <td className="whitespace-nowrap px-3 py-3 text-sm tabular-nums text-[#68645e]">{new Date(u.createdAt).toLocaleDateString('en-IN')}</td>
                   <td className="px-3 py-3"><span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${Object.hasOwn(PILL, u.role) ? PILL[u.role] : PILL.user}`}>{roleName(u.role)}</span></td>
                   <td className="px-3 py-3 text-right">
-                    {u.uid !== user.id && u.role !== 'owner' && assignableRoles.includes(u.role) && (isOwner || !['admin', 'writer'].includes(u.role)) && (
+                    {coownerFeatureEnabled && isOwner && u.uid !== user.id && ['admin','co_owner'].includes(u.role) && <button type="button" className="mb-2 block rounded-xl border px-3 py-2 text-sm" disabled={busyUid!==null} onClick={() => void changeCoowner(u,u.role==='admin')}>{u.role==='admin'?'Assign Co-owner':'Revoke Co-owner'}</button>}
+                    {u.uid !== user.id && u.role !== 'owner' && assignableRoles.includes(u.role) && (isOwner || delegated || !['admin', 'writer'].includes(u.role)) && (
                       <select aria-label={`Role for ${u.displayName}`} value={u.role} disabled={busyUid !== null}
                         className="min-h-11 w-full rounded-lg border border-black/20 bg-white px-2 text-sm"
                         onChange={(event) => {
                           const next = event.target.value
                           if (window.confirm(`Change ${u.displayName} to ${roleName(next)}?\n\n${roleSummary(next)}`)) void setRole(u.uid, next)
                         }}>
-                        {assignableRoles.filter((value) => isOwner || value !== 'writer').map((value) => <option key={value} value={value}>{roleName(value)}</option>)}
+                        {assignableRoles.filter((value) => isOwner || delegated || value !== 'writer').map((value) => <option key={value} value={value}>{roleName(value)}</option>)}
                       </select>
                     )}
                   </td>

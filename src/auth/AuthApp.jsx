@@ -6,7 +6,7 @@ import AccountAgreement from './AccountAgreement'
 import AuthProvider from './AuthProvider'
 import VerifyEmail from './VerifyEmail'
 import { useAuth } from './authContext'
-import { canPublishBlog, canWriteBlog } from './roles'
+import { canPublishBlog, canWriteBlog, isCoowner } from './roles'
 import { Account, Forgot, LoadError, ResetPassword, SignIn, SignUp } from './pages'
 import { NewsletterPreferences } from '../newsletter/Newsletter'
 import { Shell } from './ui'
@@ -82,8 +82,8 @@ function PrivateWorkspace({ path, user, role, acknowledged }) {
     return <Suspense fallback={<Shell title="Browser notification sender">Loading…</Shell>}><PushEditor key={user.id} /></Suspense>
   }
   if (path === '/site-editor') {
-    if (role !== 'owner') return <Shell title="Not authorised" subtitle="Only the site owner can edit the homepage." />
-    return <Suspense fallback={<Shell title="Visual site editor">Loading…</Shell>}><SiteEditor key={user.id} /></Suspense>
+    if (role !== 'owner' && !isCoowner(role)) return <Shell title="Not authorised" subtitle="Only the site owner and authorised Co-owner can edit homepage drafts." />
+    return <Suspense fallback={<Shell title="Visual site editor">Loading…</Shell>}><SiteEditor key={user.id} canPublish={role === 'owner'} /></Suspense>
   }
   if (path === '/editor') {
     if (!canWriteBlog(role)) return <Shell title="Not authorised" subtitle="Blog drafts are only available to writers, admins and the owner." />
