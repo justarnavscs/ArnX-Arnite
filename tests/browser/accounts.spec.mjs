@@ -19,6 +19,7 @@ async function mockSupabase(page, { accepted = true, existing = false } = {}) {
     if (existing && pathname.endsWith('/signup')) {
       return route.fulfill({ status: 422, json: { error_code: 'user_already_exists', msg: 'User already registered' } })
     }
+    if (pathname.endsWith('/user') && request.method() === 'GET') return route.fulfill({ json: user })
     if (pathname.endsWith('/signup') || pathname.endsWith('/user')) return route.fulfill({ json: { user } })
     if (pathname.endsWith('/verify')) { confirmed = true; return route.fulfill({ json: session }) }
     if (pathname.endsWith('/recover') || pathname.endsWith('/logout') || pathname.endsWith('/resend')) return route.fulfill({ json: {} })
@@ -54,7 +55,7 @@ test('sign in, edit a profile, preserve the session and restrict the admin UI', 
   await page.getByLabel('Email', { exact: true }).fill(email)
   await page.getByLabel('Password', { exact: true }).fill('incorrect')
   await page.getByRole('button', { name: 'Log in', exact: true }).click()
-  await expect(page.getByRole('alert')).toHaveText('Incorrect email or password.')
+  await expect(page.getByRole('alert')).toHaveText('Unable to log in. Check your email and password. Account access may also be restricted; resetting a password does not lift a ban or suspension.')
   await expect(page.getByText(/Last used on this browser/)).toHaveCount(0)
   await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Log in', exact: true }).click()
@@ -95,7 +96,7 @@ test('signup and password recovery send PKCE requests and process the callback',
   await page.goto('/forgot')
   await page.getByLabel('Email').fill(email)
   await page.getByRole('button', { name: 'Send reset link' }).click()
-  await expect(page.getByText(/If an account exists/)).toBeVisible()
+  await expect(page.getByText(/If the address is eligible for recovery/)).toBeVisible()
   const recover = calls.find((call) => call.pathname.endsWith('/recover'))
   expect(recover.redirect).toMatch(/\/reset$/)
   expect(recover.body.code_challenge).toBeTruthy()

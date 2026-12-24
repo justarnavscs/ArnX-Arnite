@@ -3,7 +3,7 @@ export function isAuthRateLimited(error) {
 }
 
 export function isExistingSignup(error) {
-  return ['user_already_exists', 'email_exists', 'email_already_confirmed'].includes(error?.code)
+  return ['user_already_exists', 'email_exists', 'email_already_confirmed', 'user_banned'].includes(error?.code)
 }
 
 export function authMessage(error) {
@@ -26,3 +26,21 @@ export function authMessage(error) {
       return 'Something went wrong. Please try again.'
   }
 }
+
+
+// GoTrue can return user_banned before validating the password or email OTP.
+// These branches must not expose separate account-existence/status messages.
+export function signInMessage(error) {
+  if (['invalid_credentials', 'user_not_found', 'user_banned'].includes(error?.code)) {
+    return 'Unable to log in. Check your email and password. Account access may also be restricted; resetting a password does not lift a ban or suspension.'
+  }
+  return authMessage(error)
+}
+
+export function isMaskedRecoveryRequest(error) {
+  return ['user_not_found', 'user_banned'].includes(error?.code)
+}
+
+export const recoveryRequestNotice = 'If the address is eligible for recovery, a reset email may arrive. Check your spam folder too. Password reset does not lift a ban or suspension.'
+export const recoveryVerificationNotice = 'This reset code or link could not be verified, or account access may be restricted. A new password will not lift a ban or suspension.'
+export const authenticatedRestrictionNotice = 'This account’s access is restricted. Resetting its password cannot remove a ban or suspension. Contact the site administrator if you believe this is incorrect.'
