@@ -5,6 +5,7 @@ import { confirmAuthenticatorEnrollmentSession, ownerAuthenticatorMessage } from
 const api = 'https://arnite-test.example'
 const ownerId = '41fc4085-ad5f-4040-a161-4b787bb43f67'
 const factorId = '153abcad-81ad-4c6d-bc9f-3976451c9c16'
+const backupId = '253abcad-81ad-4c6d-bc9f-3976451c9c16'
 const challengeId = '718cae12-84f1-45d3-b87a-2865638386c2'
 const email = 'test-owner@example.test'
 const testCode = '123456'
@@ -39,25 +40,34 @@ async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, en
     if (path === '/auth/v1/.well-known/jwks.json') return route.fulfill({ json: { keys: [jwk] } })
     if (path === '/auth/v1/settings') return route.fulfill({ json: { external: {} } })
     if (path === '/auth/v1/token') return route.fulfill({ json: token('aal1') })
+    if (path === '/auth/v1/verify') return route.fulfill({ json: token('aal1') })
+    if (path === '/auth/v1/user' && request.method() === 'PUT') {
+      writes.push('password update')
+      const payload = JSON.parse(Buffer.from(request.headers().authorization.split('.')[1], 'base64url'))
+      if (factors.some(f => f.status==='verified') && payload.aal !== 'aal2') return fail('insufficient_aal')
+      return route.fulfill({ json: user() })
+    }
     if (path === '/auth/v1/user') return route.fulfill({ json: user() })
     if (path === '/auth/v1/logout') return route.fulfill({ status: 204 })
     if (path === '/auth/v1/factors') {
       writes.push('enroll')
       expect(request.postDataJSON()).toMatchObject({ factor_type: 'totp', issuer: 'Arnite' })
       if (enrollDisabled) return fail('mfa_totp_enroll_not_enabled')
-      factors = [{ ...factor, status: 'unverified' }]
-      return route.fulfill({ json: { id: factorId, type: 'totp', totp: { qr_code: qrMarkup, secret: setupKey } } })
+      const id = request.postDataJSON().friendly_name ? backupId : factorId
+      factors = [...factors.filter(f => f.id !== id), { ...factor, id, status: 'unverified' }]
+      return route.fulfill({ json: { id, type: 'totp', totp: { qr_code: qrMarkup, secret: setupKey } } })
     }
-    if (path === '/auth/v1/factors/' + factorId + '/challenge') {
+    if ([factorId,backupId].some(id => path === '/auth/v1/factors/' + id + '/challenge')) {
       writes.push('challenge')
       return route.fulfill({ json: { id: challengeId, type: 'totp', expires_at: Math.floor(Date.now() / 1000) + 60 } })
     }
-    if (path === '/auth/v1/factors/' + factorId + '/verify') {
+    if ([factorId,backupId].some(id => path === '/auth/v1/factors/' + id + '/verify')) {
       writes.push('verify')
       const body = request.postDataJSON()
       expect(body.challenge_id).toBe(challengeId)
       if (body.code !== testCode) return fail('mfa_verification_failed')
-      factors = [factor]
+      const id = path.split('/')[4]
+      factors = factors.map(f => f.id===id ? {...f,status:'verified'} : f)
       return route.fulfill({ json: token(realElevation ? 'aal2' : 'aal1') })
     }
     if (path.endsWith('/arnite_owner_notification_activity')) return route.fulfill({ json: [] })
@@ -296,3 +306,38 @@ test('inactive moderation rollout never offers an account block action', async (
 })
 
 
+
+test('verified member can enroll a separate backup authenticator after primary confirmation', async ({ page }) => {
+  const writes = await mockOwnerAuth(page, { role: 'commenter' })
+  await logIn(page)
+  await openSettings(page)
+  await page.getByRole('button', { name: 'Set up an authenticator app' }).click()
+  await submitCode(page, testCode)
+  await expect(page.getByRole('button', { name: 'Add backup authenticator' })).toBeVisible()
+  await page.getByRole('button', { name: 'Add backup authenticator' }).click()
+  await expect(page.getByText(/Scan this only on your separate backup device/)).toBeVisible()
+  await submitCode(page, testCode)
+  await expect(page.getByText('Multiple verified authenticators:', { exact: true })).toBeVisible()
+  expect(writes).toEqual(['enroll','challenge','verify','enroll','challenge','verify'])
+})
+
+test('password recovery for enrolled account requires existing factor, never automatically updates password after challenge', async ({ page }) => {
+  const writes = await mockOwnerAuth(page, { role: 'commenter', alreadyEnrolled: true })
+  await page.goto('/reset')
+  await page.getByLabel('Email address').fill(email)
+  await page.getByLabel('Verification code or link').fill('123456')
+  await page.getByRole('button', { name: 'Verify reset' }).click()
+  await expect(page.getByRole('heading', { name: 'Choose a new password' })).toBeVisible()
+  await page.getByLabel('New password', { exact: true }).fill('Synthetic-password-75!')
+  await page.getByLabel('Confirm password', { exact: true }).fill('Synthetic-password-75!')
+  await page.getByRole('button', { name: 'Update password' }).click()
+  await expect(page.getByRole('heading', { name: 'Verify your authenticator to continue' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Set up an authenticator app' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Verify this browser' }).click()
+  await submitCode(page, testCode)
+  await expect(page.getByText(/Authenticator verified. Review your new password/)).toBeVisible()
+  expect(writes).toEqual(['password update','challenge','verify'])
+  await page.getByRole('button', { name: 'Update password' }).click()
+  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible()
+  expect(writes).toEqual(['password update','challenge','verify','password update'])
+})
