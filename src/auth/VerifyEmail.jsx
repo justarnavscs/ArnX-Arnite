@@ -98,7 +98,7 @@ export default function VerifyEmail({ initialEmail = '', purpose = 'signup', onV
         <Field id="verification" label="Verification code or link" autoComplete="one-time-code"
           spellCheck={false} autoCapitalize="none" maxLength={4096} required value={value} onChange={(e) => setValue(e.target.value)} />
         <Button type="submit" busy={busy === 'verify'} disabled={Boolean(busy) || !value.trim()}>{recovery ? 'Verify reset' : 'Verify email'}</Button>
-        <AuthCaptcha captcha={captcha} busy={Boolean(busy)} />
+        <AuthCaptcha enabled={captcha.enabled} status={captcha.status} containerRef={captcha.container} onReset={captcha.reset} busy={Boolean(busy)} />
         <Button variant="secondary" busy={busy === 'resend'} disabled={Boolean(busy) || cooldown > 0 || !captcha.ready} onClick={resend}>
           {cooldown ? `Resend in ${cooldown}s` : recovery ? 'Resend reset email' : 'Resend verification email'}
         </Button>
