@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import Link from '../components/Link'
+import NetworkControls from './NetworkControls'
 import NotificationActivity from '../admin/NotificationActivity'
 import { SecurityActivityList } from './SecurityActivity'
 import { authResult, supabase } from '../lib/supabase'
@@ -170,20 +171,7 @@ export default function AdminPanel() {
       {isOwner && <NotificationActivity key={reload} />}
       {isOwner && <SecurityActivityList userId={user.id} siteWide />}
 
-      {isOwner && (
-        <section aria-labelledby="network-blocks" className="mt-8 rounded-2xl border border-black/10 bg-white p-5">
-          <h2 id="network-blocks" className="text-lg font-black">Network blocks</h2>
-          <p className="mt-2 max-w-prose text-sm leading-6">
-            Block an address on Arnite through Vercel’s firewall. Vercel checks your access separately.
-            A project IP block stays in effect until removed. An IP can be shared by several people;
-            use account moderation instead when the issue is with one account.
-          </p>
-          <a href="https://vercel.com/justarnavscs-projects/arnite/firewall/rules" target="_blank" rel="noopener noreferrer"
-            className="mt-2 inline-flex min-h-11 items-center rounded-full border border-black/20 px-4 text-sm font-bold underline">
-            Manage IP blocks in Vercel <span className="sr-only"> (opens in a new tab)</span>
-          </a>
-        </section>
-      )}
+      {isOwner && <NetworkControls />}
 
       <h2 className="mt-12 text-xl font-black">Users</h2>
       <p className="mt-2 text-sm text-[#68645e]">Only the owner can grant or revoke Writer. The owner account is locked.</p>
