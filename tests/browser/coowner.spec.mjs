@@ -37,6 +37,8 @@ test('Co-owner dashboard has ordinary roles and draft editor, never native owner
  await expect(page.getByRole('button',{name:'Assign Co-owner'})).toHaveCount(0)
  await expect(page.getByRole('link',{name:'Browser notification sender'})).toHaveCount(0)
  await page.goto('/site-editor')
+ await expect(page.getByRole('heading',{name:'Visual site editor'})).toBeVisible()
+ await expect(page.getByRole('button',{name:'Save private draft'})).toBeVisible()
  await expect(page.getByRole('button',{name:'Publish draft'})).toHaveCount(0)
  await page.goto('/push-editor')
  await expect(page.getByRole('heading',{name:'Not authorised'})).toBeVisible()
