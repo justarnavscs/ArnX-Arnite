@@ -69,7 +69,7 @@ async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, en
       ] })
     }
     if (moderation && path.endsWith('/arnite_account_control_status')) return route.fulfill({ json: {
-      enabled: moderation.enabled, creator: true, restrictions: moderation.restriction ? [moderation.restriction] : [],
+      enabled: moderation.enabled, creator: moderation.creator !== false, restrictions: moderation.restriction ? [moderation.restriction] : [],
     } })
     if (moderation && path.endsWith('/arnite_restrict_account')) {
       const body = request.postDataJSON()
@@ -274,6 +274,7 @@ test('direct per-user block controls require explicit confirmation and fresh aut
   await page.goto('/admin')
   const member = page.getByRole('region', { name: 'Moderate Fixture member' })
   await expect(member).toBeVisible()
+  await expect(page.getByRole('link', { name: /Manage IP blocks in Vercel/ })).toHaveAttribute('href', 'https://vercel.com/justarnavscs-projects/arnite/firewall/rules')
   await expect(page.getByRole('region', { name: 'Moderate Fixture owner' })).toHaveCount(0)
   await expect(member.getByRole('button', { name: 'Unblock', exact: true })).toHaveCount(0)
   await member.getByRole('button', { name: 'Ban', exact: true }).click()
@@ -317,5 +318,16 @@ test('inactive moderation rollout never offers an account block action', async (
   await page.goto('/admin')
   await expect(page.getByText('Fixture member')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Moderate Fixture member' })).toHaveCount(0)
+  expect(moderation.requests).toEqual([])
+})
+
+
+test('delegated owner can moderate lower accounts but cannot open the external IP control shortcut', async ({ page }) => {
+  const moderation = { enabled: true, creator: false, target: '5cc40c89-e769-4106-9126-b21ec457d7a3', requests: [], restriction: null }
+  await mockOwnerAuth(page, { alreadyEnrolled: true, moderation })
+  await logIn(page)
+  await page.goto('/admin')
+  await expect(page.getByRole('region', { name: 'Moderate Fixture member' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Manage IP blocks in Vercel/ })).toHaveCount(0)
   expect(moderation.requests).toEqual([])
 })
