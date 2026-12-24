@@ -32,7 +32,8 @@ function loadTurnstile() {
   return loader
 }
 
-export function useAuthCaptcha() {
+export function useAuthCaptcha(needed = true) {
+  const enabled = captchaEnabled && needed
   const container = useRef(null)
   const proof = useRef(null)
   const inFlight = useRef(false)
@@ -41,7 +42,7 @@ export function useAuthCaptcha() {
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
-    if (!captchaEnabled) return
+    if (!enabled) return
     let active = true
     let api
     let widget
@@ -83,7 +84,7 @@ export function useAuthCaptcha() {
       proof.current = null
       if (api && widget !== undefined) api.remove(widget)
     }
-  }, [generation])
+  }, [generation, enabled])
 
   function reset() {
     proof.current = null
@@ -93,7 +94,7 @@ export function useAuthCaptcha() {
   }
 
   async function protectedRequest(request) {
-    if (!captchaEnabled) return request({})
+    if (!enabled) return request({})
     if (inFlight.current) throw Object.assign(new Error('Attempt in progress'), { code: 'captcha_failed' })
     const current = proof.current
     if (!current || Date.now() >= current.expiresAt) {
@@ -111,7 +112,7 @@ export function useAuthCaptcha() {
     }
   }
 
-  return { enabled: captchaEnabled, ready: !captchaEnabled || ready, status, container, reset, protectedRequest }
+  return { enabled, ready: !enabled || ready, status, container, reset, protectedRequest }
 }
 
 export function AuthCaptcha({ captcha, busy = false }) {
