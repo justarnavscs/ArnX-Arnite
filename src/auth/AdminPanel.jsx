@@ -127,7 +127,7 @@ export default function AdminPanel() {
   }, [isStaff, reload])
 
   useEffect(() => {
-    if (!isStaff || !user?.id) return undefined
+    if (!isOwner || !user?.id) return undefined
     let alive = true
     async function checkControls() {
       try {
@@ -139,8 +139,8 @@ export default function AdminPanel() {
     }
     void checkControls()
     return () => { alive = false }
-  }, [isStaff, user?.id, reload])
-  const activeControls = controls?.actor === user?.id ? controls?.value : null
+  }, [isOwner, user?.id, reload])
+  const activeControls = isOwner && controls?.actor === user?.id ? controls?.value : null
 
   const rows = useMemo(() => {
     const needle = search.trim().toLowerCase()
@@ -228,14 +228,20 @@ export default function AdminPanel() {
         <div className="overflow-x-auto rounded-2xl border border-black/10 bg-white/60">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="border-b border-black/10 text-xs uppercase tracking-[.12em] text-[#806342]">
-              <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Joined</th><th className="px-4 py-3">Role</th><th className="px-4 py-3 text-right">Change role</th>{activeControls && <th className="px-4 py-3">Account actions</th>}</tr>
+              <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Joined</th><th className="px-4 py-3">Role</th><th className="px-4 py-3 text-right">Change role</th></tr>
             </thead>
             <tbody>
-              {data.status === 'loading' && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={activeControls ? 6 : 5}>Loading…</td></tr>}
-              {data.status === 'ready' && rows.length === 0 && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={activeControls ? 6 : 5}>No users found.</td></tr>}
+              {data.status === 'loading' && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={5}>Loading…</td></tr>}
+              {data.status === 'ready' && rows.length === 0 && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={5}>No users found.</td></tr>}
               {rows.map((u) => (
                 <tr key={u.uid} className="border-b border-black/5 last:border-0">
-                  <td className="px-4 py-3 font-semibold">{u.displayName}</td>
+                  <td className="px-4 py-3 align-top">
+                    <span className="font-semibold">{u.displayName}</span>
+                    {activeControls && <div className="mt-3 font-normal">
+                      <AdminAccountControls key={user.id + u.uid} actor={user} actorRole={role} target={u}
+                        restriction={activeControls.restrictions.find(item => item.id === u.uid)} onUpdated={() => setReload(n => n + 1)} />
+                    </div>}
+                  </td>
                   <td className="px-4 py-3 text-[#68645e]">{u.email}</td>
                   <td className="px-4 py-3 text-[#68645e]">{new Date(u.createdAt).toLocaleDateString('en-IN')}</td>
                   <td className="px-4 py-3"><span className={`rounded-full px-3 py-1 text-xs font-bold ${Object.hasOwn(PILL, u.role) ? PILL[u.role] : PILL.user}`}>{roleName(u.role)}</span></td>
@@ -251,10 +257,6 @@ export default function AdminPanel() {
                       </select>
                     )}
                   </td>
-                  {activeControls && <td className="px-4 py-3 align-top">
-                    <AdminAccountControls key={user.id + u.uid} actor={user} actorRole={role} target={u}
-                      restriction={activeControls.restrictions.find(item => item.id === u.uid)} onUpdated={() => setReload(n => n + 1)} />
-                  </td>}
                 </tr>
               ))}
             </tbody>
