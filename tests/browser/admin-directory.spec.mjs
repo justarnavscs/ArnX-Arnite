@@ -69,8 +69,8 @@ test('role filter and sorting work immediately for a small directory with pagina
   await expect(region).toHaveAttribute('tabindex','0')
   expect(await region.evaluate(el=>el.scrollWidth>el.clientWidth && el.getBoundingClientRect().right<=innerWidth)).toBe(true)
   await page.getByLabel('Sort users').selectOption('nameAsc')
-  await expect(table.getByText('Moderator',{exact:true})).toBeVisible()
-  await expect(table.getByText('Commenter',{exact:true}).first()).toBeVisible()
+  await expect(table.locator('tbody td:nth-child(4) span').filter({hasText:/^Moderator$/})).toBeVisible()
+  await expect(table.locator('tbody td:nth-child(4) span').filter({hasText:/^Commenter$/}).first()).toBeVisible()
   const rows=table.locator('tbody tr')
   const layout=await rows.evaluateAll(elements=>elements.map(row=>{
     const date=row.cells[2], badge=row.cells[3].querySelector('span'), select=row.cells[4].querySelector('select')
