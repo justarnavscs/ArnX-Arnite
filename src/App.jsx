@@ -16,6 +16,7 @@ const accountTitles = Object.freeze({
   "forgot": "Reset password request",
   "reset": "Set a new password",
   "account": "Your account",
+  "active-devices": "Active devices",
   "account-activity": "Security activity",
   "admin": "Admin",
   "editor": "Blog editor",

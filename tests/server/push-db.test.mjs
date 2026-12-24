@@ -1,5 +1,6 @@
 import test from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
+import { deviceAuthSchema } from '../helpers/device-auth-schema.mjs'
 import { readFile, readdir } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 
@@ -12,6 +13,7 @@ test('isolated Postgres denies raw browser access and checks account consent, wi
   create role service_role nologin;
   create schema auth;
   create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb);
+    ${deviceAuthSchema}
   create function auth.uid() returns uuid language sql stable as
   'select nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid';
   grant usage on schema auth to anon, authenticated;
