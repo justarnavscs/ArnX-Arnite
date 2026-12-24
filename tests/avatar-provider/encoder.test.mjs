@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
-import { encodeProfilePhoto, providerFromEnv } from '../../docs/rollouts/arnite-avatar-provider.mjs'
+import { encodeProfilePhoto, providerFromEnv, makePrivateAvatarStorage } from '../../docs/rollouts/arnite-avatar-provider.mjs'
 import { validateWebpOutput } from '../../server/avatars/raster.mjs'
 const source=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/4QC6RXhpZgAATU0AKgAAAAgAAwESAAMAAAABAAYAAAE7AAIAAAAZAAAAMoglAAQAAAABAAAATAAAAABzeW50aGV0aWMtYXZhdGFyLWZpeHR1cmUAAAAEAAEAAgAAAAJOAAAAAAIABQAAAAMAAACCAAMAAgAAAAJFAAAAAAQABQAAAAMAAACaAAAAAAAAAAwAAAABAAAAIgAAAAEAAAA4AAAAAQAAABcAAAABAAAALQAAAAEAAAAGAAAAAf/bAEMABgQFBgUEBgYFBgcHBggKEAoKCQkKFA4PDBAXFBgYFxQWFhodJR8aGyMcFhYgLCAjJicpKikZHy0wLSgwJSgpKP/bAEMBBwcHCggKEwoKEygaFhooKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKP/AABEIAAMABAMBIgACEQEDEQH/xAAfAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgv/xAC1EAACAQMDAgQDBQUEBAAAAX0BAgMABBEFEiExQQYTUWEHInEUMoGRoQgjQrHBFVLR8CQzYnKCCQoWFxgZGiUmJygpKjQ1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4eLj5OXm5+jp6vHy8/T19vf4+fr/xAAfAQADAQEBAQEBAQEBAAAAAAAAAQIDBAUGBwgJCgv/xAC1EQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/ANGiiivpj54//9k=','base64')
 const animated=Buffer.from('UklGRsQAAABXRUJQVlA4WAoAAAACAAAAAQAAAQAAQU5JTQYAAAAAAAAAAABBTk1GSgAAAAAAAAAAAAEAAAEAACwBAAJWUDggMgAAADABAJ0BKgIAAgABQCYloAADcAD+8ut///mwP/bz/wR6Af//0uD//pcH//S4P/SkAAAAQU5NRkYAAAAAAAAAAAABAAABAAAsAQAAVlA4IC4AAAA0AQCdASoCAAIAAAAmJaAAA3AA/vtV4///S4P/+lwf/9Lg/9Lg//rV5Vesq6AA','base64')
@@ -26,4 +26,48 @@ test('real decoder rejects animation, spoofed script, trailing bytes and huge di
   huge.writeUInt16BE(65535,sof+5);huge.writeUInt16BE(65535,sof+7)
   assert.equal(await encodeProfilePhoto(huge,'jpeg'),null)
   assert.equal(providerFromEnv({}),null)
+})
+
+test('private Blob adapter pins immutable paths, private access, and never passes a static token', async () => {
+  const store='store_testabc1234', id='00000000-0000-4000-8000-000000000001'
+  const key='avatars/v1/'+id+'.webp', bytes=await encodeProfilePhoto(source,'jpeg')
+  const meta={pathname:key, contentType:'image/webp', url:'https://testabc1234.private.blob.vercel-storage.com/'+key,size:bytes.length}
+  const calls=[]
+  const storeApi=makePrivateAvatarStorage(store,{
+    put: async (path,content,opts) => {
+      calls.push(['put',path]);assert.equal(content,bytes)
+      assert.equal(opts.storeId,store);assert.equal(opts.access,'private')
+      assert.equal(opts.allowOverwrite,false);assert.equal(opts.addRandomSuffix,false)
+      assert.equal(opts.multipart,false);assert.equal(opts.contentType,'image/webp')
+      assert.equal(opts.token,undefined);assert.ok(opts.abortSignal)
+      return meta
+    },
+    get: async (path,opts) => {
+      calls.push(['get',path]);assert.equal(opts.access,'private');assert.equal(opts.useCache,false);assert.equal(opts.storeId,store)
+      return {statusCode:200,blob:meta,stream:new ReadableStream({start(c){c.enqueue(bytes);c.close()}})}
+    },
+    del: async (path,opts) => {calls.push(['del',path]);assert.equal(opts.storeId,store);assert.equal(opts.token,undefined)},
+  })
+  await storeApi.put(key,bytes)
+  assert.deepEqual(await storeApi.read(key),bytes)
+  await storeApi.remove(key)
+  assert.deepEqual(calls,[['put',key],['get',key],['del',key]])
+  await assert.rejects(storeApi.put('https://evil.test/',bytes))
+  await assert.rejects(storeApi.read('../secret'))
+  assert.equal(calls.length,3)
+})
+test('private Blob adapter rejects public/mismatched metadata, and bounds returned bytes',async()=>{
+  const key='avatars/v1/00000000-0000-4000-8000-000000000001.webp'
+  const bytes=await encodeProfilePhoto(source,'jpeg')
+  const base={pathname:key,contentType:'image/webp',url:'https://testabc1234.private.blob.vercel-storage.com/'+key,size:bytes.length}
+  for(const meta of [{...base,url:'https://testabc1234.public.blob.vercel-storage.com/'+key},{...base,pathname:'other'}, {...base,size:50_001},{...base,size:bytes.length-1}]) {
+    const store=makePrivateAvatarStorage('store_testabc1234',{
+      put:async()=>meta,get:async()=>({statusCode:200,blob:meta,stream:new ReadableStream({start(c){c.enqueue(bytes);c.close()}})})
+    })
+    await assert.rejects(store.read(key))
+    if(meta.url!==base.url || meta.pathname!==base.pathname) await assert.rejects(store.put(key,bytes))
+  }
+  const missing=makePrivateAvatarStorage('store_testabc1234',{get:async()=>null})
+  assert.equal(await missing.read(key),null)
+  assert.equal(providerFromEnv({ARNITE_ACCOUNT_AVATARS:'true',ARNITE_AVATAR_BLOB_STORE_ID:'store_testabc1234',BLOB_STORE_ID:'store_wrong1234'}),null)
 })

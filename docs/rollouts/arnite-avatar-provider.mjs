@@ -1,7 +1,7 @@
-// Rollout reference. Until dependencies are installed and hosted checks pass,
+// Vercel private Blob rollout reference. Until dependencies are installed and hosted checks pass,
 // api/avatar.mjs intentionally does not import or call this module.
 import { createClient } from '@supabase/supabase-js'
-import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3'
+import { put as blobPut, get as blobGet, del as blobDel } from '@vercel/blob'
 import sharp from 'sharp'
 import { configuredBrowserOrigin } from '../../server/browser-origin.mjs'
 import { validateRasterContainer, MAX_PIXELS } from '../../server/avatars/raster.mjs'
@@ -26,17 +26,80 @@ export async function encodeProfilePhoto(input, type) {
   return null
 }
 
+// Deliberately accept only DB-issued immutable keys and a pinned private store.
+// Never accept a URL or provider credential from the browser.
+const storageKey = /^avatars\/v1\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/u
+const normalizedStoreId = value => typeof value === 'string' && /^(?:store_)?[a-z0-9]{8,64}$/iu.test(value) ? value.replace(/^store_/iu,'').toLowerCase() : null
+
+export function makePrivateAvatarStorage(storeId, sdk = { put: blobPut, get: blobGet, del: blobDel }) {
+  if (!normalizedStoreId(storeId)) throw new TypeError('Invalid store')
+  const expectedHost = normalizedStoreId(storeId) + '.private.blob.vercel-storage.com'
+  const scopedKey = key => {
+    if (typeof key !== 'string' || !storageKey.test(key)) throw new TypeError('Invalid photo key')
+    return key
+  }
+  const options = () => ({ storeId, abortSignal: AbortSignal.timeout(ABORT_MS) })
+  function matches(meta, key) {
+    try {
+      const url = new URL(meta?.url)
+      return meta.pathname === key && url.protocol === 'https:' && url.host === expectedHost &&
+        url.pathname === '/' + key && !url.username && !url.password && !url.search && !url.hash && meta.contentType === 'image/webp'
+    } catch { return false }
+  }
+  return {
+    put: async (key, image) => {
+      scopedKey(key)
+      if (!Buffer.isBuffer(image) || !(image.length > 0 && image.length <= MAX_OUTPUT)) throw new Error('Invalid photo size')
+      const output = await sdk.put(key, image, {
+        ...options(), access: 'private', contentType: 'image/webp', addRandomSuffix: false,
+        allowOverwrite: false, multipart: false, cacheControlMaxAge: 60,
+      })
+      if (!matches(output,key)) throw new Error('Unexpected photo location')
+    },
+    read: async key => {
+      scopedKey(key)
+      const out = await sdk.get(key, { ...options(), access: 'private', useCache: false })
+      if (!out) return null
+      const stream = out.stream
+      if (out.statusCode !== 200 || !matches(out.blob,key) || !Number.isSafeInteger(out.blob.size) ||
+          !(out.blob.size > 0 && out.blob.size <= MAX_OUTPUT) || !stream) {
+        await stream?.cancel().catch(() => {})
+        throw new Error('Unexpected photo response')
+      }
+      const reader = stream.getReader()
+      const chunks=[]
+      let size=0
+      try {
+        for (;;) {
+          const next = await reader.read()
+          if (next.done) break
+          if (!(next.value instanceof Uint8Array)) throw new Error('Invalid photo bytes')
+          size += next.value.byteLength
+          if (size > MAX_OUTPUT || size > out.blob.size) throw new Error('Invalid photo size')
+          chunks.push(Buffer.from(next.value))
+        }
+        if (size !== out.blob.size) throw new Error('Incomplete photo')
+        return Buffer.concat(chunks,size)
+      } finally {
+        await reader.cancel().catch(() => {})
+        reader.releaseLock()
+      }
+    },
+    remove: key => sdk.del(scopedKey(key), options()),
+  }
+}
+
 export function providerFromEnv(env = process.env) {
   if (env.ARNITE_ACCOUNT_AVATARS !== 'true') return null
   try {
     const origin = configuredBrowserOrigin(env.ARNITE_AVATAR_ORIGIN || 'https://www.arnite.me', env)
     const url = new URL(env.VITE_SUPABASE_URL)
-    const account = env.ARNITE_AVATAR_R2_ACCOUNT
-    const bucket = env.ARNITE_AVATAR_R2_BUCKET
+    // Use the automatically rotated project OIDC, never a static fallback token.
+    const storeId = env.ARNITE_AVATAR_BLOB_STORE_ID
     if (!origin || url.protocol !== 'https:' || !/^[a-z0-9]+\.supabase\.co$/u.test(url.hostname) ||
         url.href !== url.origin + '/' || !env.ARNITE_AVATAR_SUPABASE_SERVICE_KEY ||
-        !/^[a-f0-9]{32}$/u.test(account || '') || !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/u.test(bucket || '') ||
-        !env.ARNITE_AVATAR_R2_ACCESS_KEY_ID || !env.ARNITE_AVATAR_R2_SECRET_ACCESS_KEY) return null
+        !normalizedStoreId(storeId) || normalizedStoreId(storeId) !== normalizedStoreId(env.BLOB_STORE_ID) ||
+        !env.VERCEL_OIDC_TOKEN || env.BLOB_READ_WRITE_TOKEN) return null
     const backend = createClient(url.href, env.ARNITE_AVATAR_SUPABASE_SERVICE_KEY, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       global: { fetch: (resource, init) => fetch(resource, {
@@ -44,12 +107,7 @@ export function providerFromEnv(env = process.env) {
           ? AbortSignal.any([init.signal, AbortSignal.timeout(ABORT_MS)]) : AbortSignal.timeout(ABORT_MS),
       }) },
     })
-    const storage = new S3Client({
-      region: 'auto', endpoint: 'https://' + account + '.r2.cloudflarestorage.com', forcePathStyle: true,
-      credentials: { accessKeyId: env.ARNITE_AVATAR_R2_ACCESS_KEY_ID, secretAccessKey: env.ARNITE_AVATAR_R2_SECRET_ACCESS_KEY },
-      maxAttempts: 1,
-    })
-    const send = command => storage.send(command, { abortSignal: AbortSignal.timeout(ABORT_MS) })
+    const storage = makePrivateAvatarStorage(storeId)
     async function rpc(name, payload) {
       const result = await backend.rpc(name, payload)
       if (result.error) throw result.error
@@ -58,7 +116,7 @@ export function providerFromEnv(env = process.env) {
     async function cleanup(candidate) {
       const objects = await rpc('arnite_avatar_cleanup', { operation: 'list', candidate })
       for (const object of objects || []) {
-        await send(new DeleteObjectCommand({ Bucket: bucket, Key: avatarObjectKey(object) }))
+        await storage.remove(avatarObjectKey(object))
         await rpc('arnite_avatar_cleanup', { operation: 'ack', candidate: object })
       }
     }
@@ -75,24 +133,8 @@ export function providerFromEnv(env = process.env) {
       operation: ({ actor, session }, operation, candidate = null) =>
         rpc('arnite_avatar_operation', { actor, browser_session: session, operation, candidate }),
       encode: encodeProfilePhoto,
-      put: (key, image) => send(new PutObjectCommand({
-        Bucket: bucket, Key: key, Body: image, ContentType: 'image/webp', CacheControl: 'private, no-store',
-      })),
-      read: async key => {
-        const output = await send(new GetObjectCommand({ Bucket: bucket, Key: key }))
-        const chunks = []
-        let size = 0
-        try {
-          if (output.ContentType !== 'image/webp' || !(output.ContentLength > 0 && output.ContentLength <= MAX_OUTPUT)) throw new Error('Invalid photo size')
-          for await (const segment of output.Body) {
-            size += segment.length
-            if (size > MAX_OUTPUT) throw new Error('Invalid photo size')
-            chunks.push(segment)
-          }
-          if (size !== output.ContentLength) throw new Error('Incomplete photo')
-          return Buffer.concat(chunks, size)
-        } finally { output.Body?.destroy?.() }
-      },
+      put: storage.put,
+      read: storage.read,
     }
   } catch { return null }
 }

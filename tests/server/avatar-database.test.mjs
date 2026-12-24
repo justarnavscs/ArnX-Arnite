@@ -40,6 +40,9 @@ test('synthetic avatar ledger enforces private access, quota, replace and cleanu
       await run('insert into auth.sessions(id,user_id) values($1,$2)',[sid,id])
     }
     for(const id of [one,two]) await run("insert into public.arnite_account_acknowledgments(user_id,policy_version) values($1,'2026-12-14')",[id])
+    // Install exact independent general-native moderation proposal in this
+    // synthetic PostgreSQL fixture only; no production migrations or users.
+    await db.exec(readFileSync(new URL('../../docs/rollouts/arnite-general-native-moderation.sql',import.meta.url),'utf8'))
     await db.exec(migration)
     const acl = (await run(`select has_function_privilege('anon','public.arnite_avatar_operation(uuid,uuid,text,uuid)','execute') anon_allowed,
       has_function_privilege('authenticated','public.arnite_avatar_cleanup(text,uuid)','execute') user_cleanup,
@@ -55,6 +58,14 @@ test('synthetic avatar ledger enforces private access, quota, replace and cleanu
     assert.deepEqual(await op(one,session1,'finish',first),{previous:null})
     assert.deepEqual(await op(one,session1,'finish',first),{previous:null})
     assert.deepEqual(await op(one,session1,'read'),{object:first})
+    await run("update arnite_private.avatar_read_usage set reads=10 where owner_id=$1",[one])
+    assert.deepEqual(await op(one,session1,'read'),{object:null,photoPresent:true,temporarilyUnavailable:true})
+    assert.deepEqual(await op(one,session1,'read_check'),{object:first})
+    await run("update arnite_private.avatar_read_usage set reads=1 where owner_id=$1",[one])
+    await run("update arnite_private.avatar_site_reads set reads=200")
+    assert.deepEqual(await op(one,session1,'read'),{object:null,photoPresent:true,temporarilyUnavailable:true})
+    assert.deepEqual(await op(one,session1,'read_check'),{object:first})
+    await run("update arnite_private.avatar_site_reads set reads=1")
     assert.deepEqual(await op(two,session2,'read'),{object:null})
     await assert.rejects(op(one,session1,'start'),{code:'PT429'})
     await run('update arnite_private.avatar_usage set last_attempt=now()-interval \'2 minutes\' where owner_id=$1',[one])
@@ -71,16 +82,23 @@ test('synthetic avatar ledger enforces private access, quota, replace and cleanu
     await run('delete from auth.users where id=$1',[one])
     await run('update arnite_private.avatar_files set created_at=now()-interval \'20 minutes\' where object_id=$1',[second])
     assert.deepEqual(await cleanup('list'),[second])
-    await run('insert into arnite_private.account_control_canaries(account_id,ordinal) values($1,1)',[two])
-    await run("insert into arnite_private.account_restrictions(account_id,status) values($1,'banned')",[two])
-    await assert.rejects(op(two,session2,'read'),{code:'42501'})
-    await assert.rejects(op(two,session2,'start'),{code:'42501'})
-    await run("update arnite_private.account_restrictions set status='cleared' where account_id=$1",[two])
+    await run("insert into arnite_private.general_moderation_targets(account_id,status,request_id) values($1,'pending_restrict',gen_random_uuid())",[two])
+    for(const status of ['pending_restrict','pending_clear','banned']) {
+      await run("update arnite_private.general_moderation_targets set status=$2 where account_id=$1",[two,status])
+      await assert.rejects(op(two,session2,'read'),{code:'42501'})
+      await assert.rejects(op(two,session2,'start'),{code:'42501'})
+    }
+    await run("update arnite_private.general_moderation_targets set status='suspended',expires_at=now()+interval '1 hour' where account_id=$1",[two])
+    await assert.rejects(op(two,session2,'read_check'),{code:'42501'})
+    await run("update arnite_private.general_moderation_targets set status='cleared',expires_at=null where account_id=$1",[two])
     await run('delete from auth.sessions where id=$1',[session2])
     await assert.rejects(op(two,session2,'read'),{code:'42501'})
     await run('insert into auth.sessions(id,user_id,oauth_client_id) values($1,$2,$3)',[session2,two,three])
     await assert.rejects(op(two,session2,'read'),{code:'42501'})
     await run('update auth.sessions set oauth_client_id=null where id=$1',[session2])
+    await run("update arnite_private.avatar_site_usage set attempts=30")
+    await assert.rejects(op(two,session2,'start'),{code:'PT429'})
+    await run("update arnite_private.avatar_site_usage set attempts=2")
     const third = (await op(two,session2,'start')).object
     await op(two,session2,'remove')
     await assert.rejects(op(two,session2,'finish',third),{code:'PT409'})

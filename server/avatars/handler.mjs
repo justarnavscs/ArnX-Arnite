@@ -70,13 +70,15 @@ export function avatarHandler({ origin, identity, operation, encode, put, read, 
       }
       if (input.action === 'read') {
         const result = await operation(principal, 'read')
-        if (result.object === null) return reply(200, { image: null })
+        if (result.object === null) return reply(200, result.temporarilyUnavailable === true && result.photoPresent === true
+          ? { image: null, photoPresent: true, temporarilyUnavailable: true }
+          : { image: null })
         let image
         try { image = await read(avatarObjectKey(result.object)) }
         catch { image = null }
         // Recheck account/session and immutable object pointer after object delivery.
         // A removed/replaced/blocked account must not receive stale bytes.
-        const current = await operation(principal, 'read')
+        const current = await operation(principal, 'read_check')
         if (current.object !== result.object) return reply(409, { error: 'Photo changed in another tab. Reload before retrying.' })
         return approvedWebp(image)
           ? reply(200, { image: image.toString('base64') })
@@ -105,7 +107,7 @@ export function avatarHandler({ origin, identity, operation, encode, put, read, 
       committing = true
       const result = await operation(principal, 'finish', reserved)
       await bestEffort(result.previous)
-      const current = await operation(principal, 'read')
+      const current = await operation(principal, 'read_check')
       if (current.object !== reserved) return reply(409, { error: 'Photo changed in another tab. Reload before retrying.' })
       return reply(200, { image: image.toString('base64') })
     } catch (error) {

@@ -34,7 +34,7 @@ function setup(overrides = {}) {
     operation: async (principal, action, key) => {
       assert.deepEqual(principal, { actor: account, session })
       calls.push(action)
-      if (action === 'read' || action === 'start') return { object: file }
+      if (action === 'read' || action === 'read_check' || action === 'start') return { object: file }
       if (action === 'finish') assert.equal(key, file)
       return { previous: old }
     },
@@ -75,7 +75,7 @@ test('authorizes and reserves before encoding, stores only encoded bytes and con
   const out = await send(handler, request(upload))
   assert.equal(out.code, 200)
   assert.equal(out.result.image, webp.toString('base64'))
-  assert.deepEqual(calls, ['verify','start','encode','put','finish',old,'read'])
+  assert.deepEqual(calls, ['verify','start','encode','put','finish',old,'read_check'])
 })
 
 test('unsupported or oversized processed output never reaches storage', async () => {
@@ -105,10 +105,10 @@ test('ambiguous commit cannot cancel or delete a potentially active photo', asyn
   assert.deepEqual(calls, ['verify','encode','put'])
 })
 
-test('private read obtains only the database-selected object and degrades on R2 failure', async () => {
+test('private read obtains only the database-selected object and degrades on private Blob failure', async () => {
   const ok = setup()
   assert.equal((await send(ok.handler, request({ action: 'read' }))).result.image, webp.toString('base64'))
-  assert.deepEqual(ok.calls, ['verify','read','fetch-object','read'])
+  assert.deepEqual(ok.calls, ['verify','read','fetch-object','read_check'])
   const unavailable = setup({ read: async () => { throw new Error('upstream') } })
   const out = await send(unavailable.handler, request({ action: 'read' }))
   assert.equal(out.code, 200)
@@ -145,7 +145,7 @@ test('server independently checks declaration and complete raster container; no 
 test('does not return stale photo after replacement or restriction during object read', async () => {
   let reads=0
   const {handler} = setup({operation:async (_,action)=>{
-    assert.equal(action,'read')
+    assert.equal(action,reads===0?'read':'read_check')
     if (++reads===2) throw {code:'42501'}
     return {object:file}
   }})
@@ -184,4 +184,17 @@ test('real JPEG marker stream and early dimension caps reject oversized or trail
   tooLarge.writeUInt16BE(65535,sof+7)
   assert.equal(validateRasterContainer(tooLarge,'jpg','image/jpeg'),null)
   assert.equal(validateRasterContainer(Buffer.concat([jpeg,Buffer.from('<script>')]),'jpg','image/jpeg'),null)
+})
+
+test('site or account read quota preserves distinct initials fallback and never reaches storage', async () => {
+  const calls = []
+  const limited = setup({operation:async (_,action) => {
+    calls.push(action)
+    return {object:null,photoPresent:true,temporarilyUnavailable:true}
+  }})
+  const out=await send(limited.handler,request({action:'read'}))
+  assert.equal(out.code,200)
+  assert.deepEqual(out.result,{image:null,photoPresent:true,temporarilyUnavailable:true})
+  assert.deepEqual(calls,['read'])
+  assert.deepEqual(limited.calls,['verify'])
 })

@@ -1,4 +1,4 @@
--- Private rollout candidate. Not an automatic migration.
+-- Private Blob rollout candidate; requires the exact deployed general native moderation schema. Not an automatic migration.
 begin;
 create table arnite_private.avatar_files (
   object_id uuid primary key default gen_random_uuid(),
@@ -25,8 +25,21 @@ create table arnite_private.avatar_usage (
 create table arnite_private.avatar_site_usage (
   singleton boolean primary key default true check (singleton),
   utc_day date not null,
-  attempts integer not null check (attempts between 1 and 300)
+  attempts integer not null check (attempts between 1 and 30)
 );
+create table arnite_private.avatar_read_usage (
+  owner_id uuid primary key references public.arnite_profiles(id) on delete cascade,
+  utc_day date not null,
+  reads integer not null check (reads between 1 and 10)
+);
+create table arnite_private.avatar_site_reads (
+  singleton boolean primary key default true check (singleton),
+  utc_day date not null,
+  reads integer not null check (reads between 1 and 200)
+);
+alter table arnite_private.avatar_read_usage enable row level security;
+alter table arnite_private.avatar_site_reads enable row level security;
+revoke all on arnite_private.avatar_read_usage, arnite_private.avatar_site_reads from public, anon, authenticated, service_role;
 alter table arnite_private.avatar_usage enable row level security;
 alter table arnite_private.avatar_site_usage enable row level security;
 revoke all on arnite_private.avatar_usage, arnite_private.avatar_site_usage from public, anon, authenticated, service_role;
@@ -41,7 +54,13 @@ returns boolean language sql stable security definer set search_path = '' as $$
     join public.arnite_account_acknowledgments a on a.user_id = s.user_id
     join arnite_private.account_policy_config c on c.current_version = a.policy_version
     where s.user_id = actor and s.id = browser_session and s.oauth_client_id is null
-      and not arnite_private.account_is_restricted(actor)
+      and p.email = u.email
+      and not exists (
+        select 1 from arnite_private.general_moderation_targets m
+        where m.account_id=actor and
+          (m.status in ('pending_restrict','pending_clear','banned') or
+           (m.status='suspended' and m.expires_at > statement_timestamp()))
+      )
       and (s.not_after is null or s.not_after > statement_timestamp())
       and u.email_confirmed_at is not null and u.deleted_at is null
       and (u.banned_until is null or u.banned_until <= statement_timestamp())
@@ -57,16 +76,37 @@ declare
   previous uuid;
   existing arnite_private.avatar_usage%rowtype;
 begin
-  if operation is null or operation not in ('read','start','finish','cancel','remove') then
+  if operation is null or operation not in ('read','read_check','start','finish','cancel','remove') then
     raise exception 'Unknown photo action' using errcode = '22023';
   end if;
-  -- Share moderation's lock through every read/write claim; no new operation after restriction commits.
-  perform arnite_private.assert_service_account_not_restricted(actor);
+  -- Existing general-native moderation prepares/finishes under this transaction lock.
+  -- Use the same lock for photo claims and post-delivery authorization checks;
+  -- do not modify any existing moderation function, policy or trigger.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('arnite:general-native-moderation'));
   if not arnite_private.avatar_can_access(actor,browser_session) then
     raise exception 'Photo access unavailable' using errcode = '42501';
   end if;
-  if operation = 'read' then
+  if operation in ('read','read_check') then
     select f.object_id into previous from arnite_private.avatar_files f where f.owner_id = actor and f.state = 'ready';
+    if previous is null or operation = 'read_check' then
+      return jsonb_build_object('object',previous);
+    end if;
+    -- Only a metered Blob read consumes this allowance; post-delivery private DB
+    -- re-checks and withdrawal do not. Denial returns initials, not private bytes.
+    insert into arnite_private.avatar_read_usage as usage(owner_id,utc_day,reads) values(actor,day_utc,1)
+      on conflict(owner_id) do update set reads=case when usage.utc_day=excluded.utc_day then usage.reads+1 else 1 end,
+        utc_day=excluded.utc_day
+      where usage.utc_day<>excluded.utc_day or usage.reads<10;
+    if not found then
+      return jsonb_build_object('object',null,'photoPresent',true,'temporarilyUnavailable',true);
+    end if;
+    insert into arnite_private.avatar_site_reads as usage(utc_day,reads) values(day_utc,1)
+      on conflict(singleton) do update set reads=case when usage.utc_day=excluded.utc_day then usage.reads+1 else 1 end,
+        utc_day=excluded.utc_day
+      where usage.utc_day<>excluded.utc_day or usage.reads<200;
+    if not found then
+      return jsonb_build_object('object',null,'photoPresent',true,'temporarilyUnavailable',true);
+    end if;
     return jsonb_build_object('object',previous);
   end if;
   -- Serialize writes by the profile record, including remove vs. finish.
@@ -99,10 +139,10 @@ begin
       on conflict (singleton) do update set
         attempts = case when usage.utc_day = excluded.utc_day then usage.attempts + 1 else 1 end,
         utc_day = excluded.utc_day
-      where usage.utc_day <> excluded.utc_day or usage.attempts < 300;
+      where usage.utc_day <> excluded.utc_day or usage.attempts < 30;
     if not found then raise exception 'Photo limit reached' using errcode = 'PT429'; end if;
     -- The shared site quota row locks this check so parallel writers cannot overrun it.
-    if (select count(*) from arnite_private.avatar_files) >= 15000 then
+    if (select count(*) from arnite_private.avatar_files) >= 2000 then
       raise exception 'Photo capacity reached' using errcode = 'PT429';
     end if;
     insert into arnite_private.avatar_usage as usage(owner_id,utc_day,attempts,last_attempt) values(actor,day_utc,1,ts)

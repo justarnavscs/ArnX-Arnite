@@ -36,6 +36,6 @@ jobs:
           ARNITE_TEST_ADMIN_MFA_ONLY: 'true'
       - run: npx playwright test --config playwright.avatar.config.mjs
       # Disposable runner only. No deploy, no provider credentials, no source lockfile changes committed.
-      - run: npm install --save-exact --ignore-scripts sharp@0.35.6 @aws-sdk/client-s3@3.1185.0
+      - run: npm install --save-exact --ignore-scripts sharp@0.35.6 @vercel/blob@2.5.0
       - run: npm audit --omit=dev --audit-level=high
       - run: node --test tests/avatar-provider/encoder.test.mjs
