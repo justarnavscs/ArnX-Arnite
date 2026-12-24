@@ -18,7 +18,7 @@ try {
     }
     const path = url.pathname
     if (path === '/public-profile.json' && !existsSync(resolve(root, 'public-profile.json'))) return route.fulfill({ json: {} })
-    const file = ['/', '/settings', '/install'].includes(path) ? 'index.html' :
+    const file = ['/', '/settings', '/install', '/blog', '/account'].includes(path) ? 'index.html' :
       ['/privacy', '/terms'].includes(path) ? path.slice(1) + '.html' : path.slice(1)
     await route.fulfill({ path: resolve(root, file) })
   })
@@ -30,7 +30,12 @@ try {
   await coin.getByRole('button', { name: 'Skip' }).click()
   await page.getByRole('heading', { level: 1 }).first().waitFor()
   assert.match(await page.getByRole('heading', { level: 1 }).first().innerText(), /Arnav\s+Agarwal/i)
-  await page.goto(app + '/settings')
+  const tabs = page.getByRole('navigation', { name: 'Arnite app' })
+  await tabs.getByRole('link', { name: 'Blog' }).click()
+  await page.getByRole('heading', { name: 'Couldn’t connect' }).waitFor()
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await page.getByRole('heading', { name: 'Couldn’t connect' }).waitFor()
+  await tabs.getByRole('link', { name: 'Settings' }).click()
   const option = page.getByRole('switch', { name: 'Reduce transparency' })
   await option.check()
   await page.reload()
@@ -40,10 +45,14 @@ try {
   await page.goto(app + '/install')
   await page.getByText('Installed on this device', { exact: true }).waitFor()
   assert.equal(await page.getByRole('link', { name: 'Check for updates' }).getAttribute('href'), 'https://www.arnite.me/install')
+  await page.goto(app + '/account')
+  await page.getByRole('heading', { name: 'Continue securely in your browser' }).waitFor()
+  assert.equal(await page.getByRole('link', { name: 'Open Arnite' }).getAttribute('href'), 'https://www.arnite.me/account')
+  assert.equal(await page.locator('input[type=password]').count(), 0)
   await page.goto(app + '/privacy')
   assert.match(await page.title(), /Privacy/i)
   assert.ok(blocked.every(host => host === 'qitdgnsojjjlbjnhmxif.supabase.co'), 'unexpected external resources')
-  console.log('Bundled Android-origin smoke passed: offline cold start, persisted appearance, install state, privacy.')
+  console.log('Bundled Android-origin smoke passed: offline cold start, app tabs, branded retry, persisted appearance, install state, secure browser handoff, privacy.')
 } finally {
   await browser.close()
 }
