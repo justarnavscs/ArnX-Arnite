@@ -1,6 +1,6 @@
 {
   "git": {
-    "deploymentEnabled": {
+    "deploymentEnabled": { "codex/arnite-canary-phase2-isolated": false,
       "codex/arnite-direct-account-controls-main": false,
       "codex/arnite-respectful-blog-reactions": false,
       "codex/arnite-account-settings-completion": false,
