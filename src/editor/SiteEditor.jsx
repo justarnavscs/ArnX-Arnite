@@ -47,7 +47,7 @@ function EditField({ id, content, onApply, onClose }) {
   )
 }
 
-export default function SiteEditor() {
+export default function SiteEditor({ canPublish = true }) {
   const [state, setState] = useState({ loading: true })
   const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState('')
@@ -90,6 +90,7 @@ export default function SiteEditor() {
   }, [dirty])
 
   async function save(publish) {
+    if (publish && !canPublish) return
     setBusy(true)
     setError('')
     setNotice('')
@@ -154,9 +155,9 @@ export default function SiteEditor() {
             </div>
             <div className="flex flex-wrap gap-2">
               <button className={action} disabled={busy || !dirty} onClick={() => void save(false)}>Save private draft</button>
-              <button className={primary} disabled={busy || dirty || !unpublished} onClick={() => {
+              {canPublish && <button className={primary} disabled={busy || dirty || !unpublished} onClick={() => {
                 if (window.confirm('Publish this saved draft to the public Arnite homepage?')) void save(true)
-              }}>Publish draft</button>
+              }}>Publish draft</button>}
               <button className={action} disabled={busy} onClick={reload}>Reload versions</button>
             </div>
           </div>

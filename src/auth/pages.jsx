@@ -3,7 +3,7 @@ import Link from '../components/Link'
 import { authResult, authUrl, confirmRecoverySession, exchangeCallback, supabase } from '../lib/supabase'
 import { navigate } from '../lib/route'
 import { useAuth } from './authContext'
-import { roleName, roleSummary } from './roles'
+import { roleName, roleSummary, isCoowner } from './roles'
 import { authMessage, authenticatedRestrictionNotice, isExistingSignup, isMaskedRecoveryRequest, recoveryRequestNotice, signInMessage } from './errors'
 import { readLastSignInMethod, rememberSignInMethod, SIGN_IN_METHOD_LABELS } from '../lib/sign-in-history.js'
 import { Alert, Button, Field, Shell } from './ui'
@@ -363,7 +363,7 @@ export function Account() {
     }
   }
 
-  const staff = role === 'owner' || role === 'admin'
+  const staff = role === 'owner' || role === 'admin' || isCoowner(role)
   const adminEnrollment = role === 'admin' && import.meta.env.VITE_ARNITE_ADMIN_MFA_ENABLED === 'true' && import.meta.env.VITE_ARNITE_MEMBER_MFA_ENABLED !== 'true'
   return (
     <Shell title="Your account" subtitle="Manage your profile, security and preferences." wide>
