@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import Link from '../components/Link'
 import AdminAccountControls from './AdminAccountControls'
+import { accountControlRequest } from './account-control-client.js'
 import NotificationActivity from '../admin/NotificationActivity'
 import { SecurityActivityList } from './SecurityActivity'
 import { authResult, supabase } from '../lib/supabase'
@@ -199,7 +200,7 @@ export default function AdminPanel() {
     let alive = true
     async function checkControls() {
       try {
-        const state = authResult(await supabase.rpc('arnite_account_control_status_for', { p_targets: JSON.parse(controlsKey) }))
+        const state = await accountControlRequest(user.id,{ targets: JSON.parse(controlsKey) })
         if (alive) setControls({ actor: user.id, key: controlsKey, version: reload, value: state?.enabled === true && state.canary === true && Array.isArray(state.allowed_ids) && Array.isArray(state.restrictions) ? state : null })
       } catch {
         if (alive) setControls({ actor: user.id, key: controlsKey, version: reload, value: null })
@@ -272,7 +273,7 @@ export default function AdminPanel() {
       )}
 
       <h2 className="mt-12 text-xl font-black">Users</h2>
-      {activeControls && <p className="mt-2 rounded-xl border border-amber-700/20 bg-amber-50 p-3 text-sm">Account controls are limited to three synthetic test accounts. Other users are not affected.</p>}
+      {activeControls && <p className="mt-2 rounded-xl border border-amber-700/20 bg-amber-50 p-3 text-sm">Account controls are limited to three synthetic test accounts. Confirmed actions are checked with the provider. An unconfirmed action may leave access possible; do not retry before reconciliation.</p>}
       <p className="mt-2 text-sm text-[#68645e]">Only the owner can grant or revoke Writer. The owner account is locked.</p>
       <details className="mt-4 max-w-2xl rounded-2xl border border-black/10 bg-white/60 p-4 text-sm">
         <summary className="cursor-pointer font-semibold">What each role can do</summary>
