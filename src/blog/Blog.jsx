@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { isAndroidApp } from '../lib/android'
+import { AndroidConnectionPage } from '../components/AndroidChrome'
 import Link from '../components/Link'
 import { authResult, supabase } from '../lib/supabase'
 import { coverOrigin, crawlableCoverPath, editorialCover } from '../lib/published-media.mjs'
@@ -80,6 +81,9 @@ export default function Blog({ id }) {
   }
 
   if (state.loading) return <Shell title="Blog" wide>Loading…</Shell>
+  if (state.failed && isAndroidApp) return <AndroidConnectionPage retry={() => {
+    setState({ loading: true }); setRevision(n => n + 1)
+  }}/>
   if (state.failed) return <Shell title="Blog" wide><Alert>Couldn’t load the blog. Try refreshing.</Alert></Shell>
 
   if (!id) return (
