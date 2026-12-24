@@ -96,15 +96,15 @@ for each row execute function arnite_private.guard_coowner_transition();
 
 create function arnite_private.set_coowner(target uuid, expected_role text, promote boolean) returns void
 language plpgsql security definer set search_path='' as $$
-declare current_role text; actor uuid:=auth.uid();
+declare existing_role text; actor uuid:=auth.uid();
 begin
  if actor is null or actor=target or not exists(select 1 from arnite_private.coowner_config c join public.arnite_profiles p on p.id=c.creator where c.creator=actor and p.role='owner')
   or not arnite_private.account_policy_allows_access() then raise insufficient_privilege; end if;
  perform arnite_private.coowner_require_fresh(actor);
  if promote is null or expected_role is distinct from (case when promote then 'admin' else 'co_owner' end) then raise invalid_parameter_value; end if;
  -- Trigger pins immutable creator, fresh proof, eligibility and audit.
- select role into current_role from public.arnite_profiles where id=target for update;
- if current_role is distinct from expected_role then raise sqlstate 'PT409' using message='Role changed; refresh and review'; end if;
+ select role into existing_role from public.arnite_profiles where id=target for update;
+ if existing_role is distinct from expected_role then raise sqlstate 'PT409' using message='Role changed; refresh and review'; end if;
  update public.arnite_profiles set role=case when promote then 'co_owner' else 'admin' end where id=target;
 end $$;
 revoke all on function arnite_private.set_coowner(uuid,text,boolean) from public,anon,authenticated,service_role;
