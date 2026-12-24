@@ -4,7 +4,6 @@ import { authResult, supabase } from '../lib/supabase'
 import { ownerAuthenticatorMessage, readOwnerAuthenticator } from './owner-authenticator.js'
 import { Alert, Button, Field } from './ui'
 
-const ORDINARY = ['commenter', 'viewer']
 
 function RecheckCode({ userId, onVerified, onCancel }) {
   const [factors, setFactors] = useState(null)
@@ -71,7 +70,7 @@ export default function AdminAccountControls({ actor, actorRole, target, restric
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const pending = useRef(false)
-  if (!['owner','admin'].includes(actorRole) || target.uid===actor.id || target.role==='owner' || (actorRole==='admin' && !ORDINARY.includes(target.role))) return null
+  if (actorRole!=='owner' || target.uid===actor.id || target.role==='owner') return null
   async function apply(event) {
     event.preventDefault()
     if (pending.current || challenge) return
