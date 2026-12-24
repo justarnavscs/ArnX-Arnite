@@ -9,9 +9,9 @@ body.bookshop{background:#1a120e;color:#f5ecdf;min-height:100vh}
 .catalog-shell{width:min(76rem,calc(100% - 2rem))}
 .book-grid{list-style:none;padding:0 0 .45rem;margin:1rem 0 0;display:grid;grid-auto-flow:column;grid-auto-columns:100%;gap:1rem;overflow-x:auto;overscroll-behavior-inline:contain;scroll-snap-type:x mandatory;scroll-behavior:smooth;scrollbar-color:#a88462 #3a2418;align-items:start}
 .book-card{scroll-snap-align:start;display:grid;min-width:0;gap:.85rem;overflow:hidden;border:1px solid #a88462;border-radius:1.3rem;background:#f7efe1;color:#1a120e;padding:clamp(.85rem,3vw,1.35rem);box-shadow:0 12px 32px #0003}
-.book-art,.detail-art{display:grid;place-items:center;background:#3a2418;border-radius:.85rem;padding:1.1rem;overflow:hidden}
+.book-art,.detail-art{display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);place-items:center;background:#3a2418;border-radius:.85rem;padding:1.1rem;overflow:hidden}
 .book-art{height:clamp(15rem,55vw,22rem)}
-.book-cover{display:block;width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain;box-shadow:0 10px 24px #0007;border-radius:2px 6px 6px 2px}
+.book-cover{display:block;width:auto;height:auto;min-width:0;min-height:0;max-width:100%;max-height:100%;object-fit:contain;box-shadow:0 10px 24px #0007;border-radius:2px 6px 6px 2px}
 .book-copy{min-width:0}.book-copy h3{font:700 clamp(1.18rem,3vw,1.5rem)/1.25 Georgia,serif;margin:.25rem 0;overflow-wrap:anywhere}
 .book-copy h3 a{color:#3a2418}.book-copy p{margin:.45rem 0;color:#543b2b;font-size:.95rem;line-height:1.5}.book-copy .book-meta{font-size:.76rem;font-weight:700;color:#6b4a2e}
 .retailer{display:inline-flex;align-items:center;justify-content:center;min-height:44px;font-weight:700}
