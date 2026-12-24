@@ -1,6 +1,6 @@
 {
   "git": {
-    "deploymentEnabled": { "codex/arnite-role-step-up": false,
+    "deploymentEnabled": { "codex/arnite-role-step-up": false, "codex/arnite-member-authenticator": false, "codex/arnite-provider-atomic-readback": false,
       "codex/active-devices-reconciled": false, "codex/arnite-auth-read-generation-guard": false, "codex/arnite-live-profile-card-preview": false,
       "codex/arnite-only-protocol-audiobook": false,
       "codex/arnite-direct-account-controls-main": false,

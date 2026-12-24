@@ -16,11 +16,24 @@ export async function readOwnerAssurance(auth, ownerId) {
   return credentials.aal
 }
 
+// Verify the identity against Auth, not a cached profile role or browser claim.
+export async function readVerifiedAuthenticatorSession(auth, userId) {
+  await readOwnerAssurance(auth, userId)
+  const { data, error } = await auth.getUser()
+  if (error) throw error
+  const user = data?.user
+  if (user?.id !== userId || user.is_anonymous || !user.email ||
+    typeof user.email_confirmed_at !== 'string' || !Number.isFinite(Date.parse(user.email_confirmed_at))) {
+    throw enrollmentError('arnite_mfa_verified_account_required')
+  }
+  return readOwnerAssurance(auth, userId)
+}
+
 export async function readOwnerAuthenticator(auth, ownerId) {
-  await readOwnerAssurance(auth, ownerId)
+  await readVerifiedAuthenticatorSession(auth, ownerId)
   const { data, error } = await auth.mfa.listFactors()
   if (error) throw error
-  const level = await readOwnerAssurance(auth, ownerId)
+  const level = await readVerifiedAuthenticatorSession(auth, ownerId)
   const verified = (data?.totp ?? []).filter(({ id, status, factor_type }) =>
     factorIdPattern.test(id) && status === 'verified' && factor_type === 'totp')
     .map(({ id, friendly_name }) => ({ id, label: typeof friendly_name === 'string' ? friendly_name.trim().slice(0, 48) : '' }))
@@ -89,6 +102,8 @@ export function ownerAuthenticatorMessage(error, fallback) {
       return 'This authenticator setup is no longer available. Close this panel and reopen it to refresh.'
     case 'too_many_enrolled_mfa_factors':
       return 'Arnite has reached the authenticator limit for this account. No existing factor was changed.'
+    case 'arnite_mfa_verified_account_required':
+      return 'Verify your account email before managing authenticator apps. Your regular account access is unchanged.'
     case 'arnite_mfa_session_changed':
       return 'We couldn’t confirm this account session. Log in again before changing authenticator settings.'
     case 'arnite_mfa_enrollment_session_changed':

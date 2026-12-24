@@ -34,7 +34,7 @@ function responseFor(error) {
   return [503, 'The server could not confirm the change.']
 }
 
-export function pushHandler({ backend, settings, delivery } = {}) {
+export function pushHandler({ backend, settings, delivery, canaryGuard = false } = {}) {
   return async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, max-age=0')
     res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -61,6 +61,13 @@ export function pushHandler({ backend, settings, delivery } = {}) {
       const auth = await backend.auth.getUser(token)
       const actor = auth.data?.user?.id
       if (auth.error || !actor || !uuid.test(actor)) return reply(401, { error: 'Sign in again to continue.' })
+
+      // Isolated proposal; flag remains off until a separately-reviewed migration and rollout.
+      if (canaryGuard) {
+        const allowed = await backend.rpc('arnite_canary_phase2_actor_allowed', { actor })
+        if (allowed.error) return reply(503, { error: 'Could not verify account access.' })
+        if (allowed.data !== true) return reply(403, { error: 'This account cannot make the change.' })
+      }
 
       if (['add', 'status', 'remove'].includes(input.action)) {
         const subscription = input.action === 'add' ? safeSubscription(input.subscription) : null
@@ -124,7 +131,7 @@ export function pushHandler({ backend, settings, delivery } = {}) {
 export function createConfiguredPushHandler(env = process.env) {
   const settings = loadSettings(env)
   const approved = configuredBrowserOrigin(settings.origin, env)
-  return pushHandler({ backend: makeBackend(env), settings: approved ? settings : { origin: '', vapid: undefined } })
+  return pushHandler({ backend: makeBackend(env), settings: approved ? settings : { origin: '', vapid: undefined }, canaryGuard: env.ARNITE_CANARY_PHASE2_SERVICE_GUARD === 'true' })
 }
 
 export default createConfiguredPushHandler()
