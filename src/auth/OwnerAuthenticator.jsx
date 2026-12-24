@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { authResult, supabase } from '../lib/supabase'
 import { Alert, Button, Field } from './ui'
-import { confirmAuthenticatorEnrollmentSession, ownerAuthenticatorMessage, readOwnerAssurance, readOwnerAuthenticator, safeEnrollmentDisplay } from './owner-authenticator.js'
+import { confirmAuthenticatorEnrollmentSession, ownerAuthenticatorMessage, readVerifiedAuthenticatorSession, readOwnerAuthenticator, safeEnrollmentDisplay } from './owner-authenticator.js'
 
 export default function OwnerAuthenticator({ userId }) {
   const [open, setOpen] = useState(false)
@@ -80,6 +80,7 @@ function AuthenticatorSettings({ userId }) {
       const enrollment = authResult(await auth.mfa.enroll({ factorType: 'totp', issuer: 'Arnite' }))
       if (!live.current) return
       await confirmAuthenticatorEnrollmentSession(auth, userId)
+      await readVerifiedAuthenticatorSession(auth, userId)
       if (!live.current) return
       const display = safeEnrollmentDisplay(enrollment)
       if (!display) throw Object.assign(new Error('No usable authenticator setup details'), { code: 'arnite_mfa_setup_details_unavailable' })
@@ -92,7 +93,7 @@ function AuthenticatorSettings({ userId }) {
     event.preventDefault()
     if (!flow || busy || !/^\d{6}$/.test(code) || (flow.mode === 'enroll' && !flow.qr && !flow.setupKey)) return
     await run(async () => {
-      await readOwnerAssurance(auth, userId)
+      await readVerifiedAuthenticatorSession(auth, userId)
       if (!live.current) return
       try {
         authResult(await auth.mfa.challengeAndVerify({ factorId: flow.id, code }))
@@ -141,14 +142,14 @@ function AuthenticatorSettings({ userId }) {
       }}>Retry authenticator status</Button>}
 
       {available && !flow && <>
-        <p>Pair an authenticator app to verify this browser with a separate six-digit code. This does not require two-step verification at every login or for owner actions yet.</p>
+        <p>Pair an authenticator app to verify this browser with a separate six-digit code. Enrollment is optional. Arnite does not yet require that code at every login or for every sensitive action.</p>
         {state.level === 'aal2' && <p><strong>This browser session is verified at the higher assurance level.</strong></p>}
         {!factorId && <>
-          <p>No authenticator app is set up. Setting one up may sign you out on other devices. Keep access to the app you use.</p>
+          <p>No authenticator app is set up. Setting one up may sign you out on other devices. Keep access to your verified email and safely back up your authenticator using its supported recovery method.</p>
           <Button busy={busy} onClick={enroll}>Set up an authenticator app</Button>
         </>}
-        {factorId && state.level !== 'aal2' && <>
-          <p>Your authenticator app is set up, but this browser session has not completed two-step verification.</p>
+        {factorId && <>
+          {state.level !== 'aal2' ? <p>Your authenticator app is set up, but this browser session has not completed two-step verification.</p> : <p>You can confirm a fresh code from your authenticator again when a sensitive action requires it.</p>}
           {state.verified.length > 1 && <div>
             <label htmlFor="owner-mfa-factor" className="font-semibold">Authenticator app</label>
             <select id="owner-mfa-factor" className="mt-1 block min-h-11 w-full rounded-lg border border-black/15 bg-white px-3"
@@ -156,7 +157,7 @@ function AuthenticatorSettings({ userId }) {
               {state.verified.map(({ id, label }, index) => <option value={id} key={id}>{label || `Authenticator app ${index + 1}`}</option>)}
             </select>
           </div>}
-          <Button onClick={() => { setError(''); setNotice(''); setFlow({ mode: 'challenge', id: factorId }) }}>Verify this browser</Button>
+          <Button onClick={() => { setError(''); setNotice(''); setFlow({ mode: 'challenge', id: factorId }) }}>{state.level === 'aal2' ? 'Verify a fresh code' : 'Verify this browser'}</Button>
         </>}
       </>}
 

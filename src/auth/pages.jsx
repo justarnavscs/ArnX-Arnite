@@ -354,7 +354,7 @@ export function Account() {
         {role === 'moderator' && <Link href="/blog" className="block text-sm font-semibold underline">Find comments to moderate</Link>}
         <AddPasskey />
         {isIdleStaffRole(role) && <StaffIdleSettings />}
-        {role === 'owner' && <OwnerAuthenticator key={user.id} userId={user.id} />}
+        <OwnerAuthenticator key={user.id} userId={user.id} />
         <Button variant="secondary" onClick={logout}>Sign out</Button>
       </div>
     </Shell>

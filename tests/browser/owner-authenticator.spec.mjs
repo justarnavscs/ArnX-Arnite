@@ -14,13 +14,13 @@ const factor = { id: factorId, factor_type: 'totp', status: 'verified', friendly
 const encode = (input) => Buffer.from(JSON.stringify(input)).toString('base64url')
 
 async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, enrollDisabled = false,
-  realElevation = true, wrongSignature = false, qrMarkup = svg, setupKey = sampleSetupKey } = {}) {
+  realElevation = true, wrongSignature = false, verifiedEmail = true, qrMarkup = svg, setupKey = sampleSetupKey } = {}) {
   const keys = generateKeyPairSync('ec', { namedCurve: 'P-256' })
   const alt = wrongSignature ? generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey : null
   const kid = randomUUID()
   const jwk = { ...keys.publicKey.export({ format: 'jwk' }), kid, alg: 'ES256', use: 'sig', key_ops: ['verify'] }
   let factors = alreadyEnrolled ? [factor] : []
-  const user = () => ({ id: ownerId, email, role: 'authenticated', aud: 'authenticated', factors })
+  const user = () => ({ id: ownerId, email, role: 'authenticated', aud: 'authenticated', email_confirmed_at: verifiedEmail ? '2026-12-14T00:00:00Z' : undefined, factors })
   const token = (aal) => {
     const now = Math.floor(Date.now() / 1000)
     const unsigned = encode({ typ: 'JWT', alg: 'ES256', kid }) + '.' + encode({
@@ -122,10 +122,28 @@ test('existing authenticator uses a challenge, not enrollment, and requires conf
   expect(writes).toEqual(['challenge', 'verify'])
 })
 
-test('member account has no owner authenticator controls', async ({ page }) => {
-  const writes = await mockOwnerAuth(page, { role: 'user' })
+for (const role of ['commenter','viewer','writer','moderator','admin']) {
+  test(`verified ${role} account can enroll and confirm authenticator without role changes`, async ({ page }) => {
+    const writes = await mockOwnerAuth(page, { role })
+    await logIn(page)
+    await expect(page.getByRole('heading', { name: 'Two-step verification' })).toBeVisible()
+    expect(writes).toEqual([])
+    await openSettings(page)
+    await page.getByRole('button', { name: 'Set up an authenticator app' }).click()
+    await expect(page.getByRole('img', { name: 'Scan in your authenticator app' })).toBeVisible()
+    await submitCode(page, testCode)
+    await expect(page.getByRole('status')).toContainText('Authenticator app added. Two-step verification is confirmed')
+    await expect(page.getByRole('button', { name: 'Verify a fresh code' })).toBeVisible()
+    expect(writes).toEqual(['enroll','challenge','verify'])
+  })
+}
+
+test('unverified email cannot manage factors even if the account UI can load', async ({ page }) => {
+  const writes = await mockOwnerAuth(page, { role: 'commenter', verifiedEmail: false })
   await logIn(page)
-  await expect(page.getByRole('heading', { name: 'Two-step verification' })).toHaveCount(0)
+  await openSettings(page)
+  await expect(page.getByRole('alert')).toContainText('Verify your account email')
+  await expect(page.getByRole('button', { name: 'Set up an authenticator app' })).toHaveCount(0)
   expect(writes).toEqual([])
 })
 
