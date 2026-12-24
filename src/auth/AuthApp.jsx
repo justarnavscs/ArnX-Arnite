@@ -59,7 +59,7 @@ function Routes({ path }) {
     return <Redirect to="/signin" />
   }
   if (status === 'error') return <LoadError />
-  if (PUBLIC_PATHS.includes(path)) return <Redirect to="/account" />
+  if (PUBLIC_PATHS.includes(path) && path !== '/forgot') return <Redirect to="/account" />
   const workspace = <PrivateWorkspace path={path} user={user} role={role} acknowledged={acknowledged} />
   return isIdleStaffRole(role)
     ? <StaffIdleGate key={user.id} userId={user.id} onExpired={setIdleExpired}>{workspace}</StaffIdleGate>
@@ -69,6 +69,7 @@ function Routes({ path }) {
 function PrivateWorkspace({ path, user, role, acknowledged }) {
   if (path === '/browser-notifications') return <Suspense fallback={<Shell title="Browser notifications">Loading…</Shell>}><PushPreferences key={user.id} canEnable={acknowledged} /></Suspense>
   if (!acknowledged) return <AccountAgreement key={user.id} />
+  if (path === '/forgot') return <Forgot key={user.id} initialEmail={user.email || ''} fromAccount />
   if (path === '/account-activity') return <Suspense fallback={<Shell title="Security activity">Loading…</Shell>}><AccountActivity key={user.id} userId={user.id} /></Suspense>
   if (path === '/newsletter-admin') {
     if (role !== 'owner') return <Shell title="Not authorised" subtitle="Only the site owner can send email updates." />

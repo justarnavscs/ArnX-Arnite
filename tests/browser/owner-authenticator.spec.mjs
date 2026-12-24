@@ -68,7 +68,7 @@ async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, en
         { id: moderation.target, display_name: 'Fixture member', email: 'member@example.test', role: 'commenter', created_at: '2026-12-16T00:00:00Z' },
       ] })
     }
-    if (moderation && path.endsWith('/arnite_account_control_status')) return route.fulfill({ json: {
+    if (moderation && path.endsWith('/arnite_account_control_status_for')) return route.fulfill({ json: {
       enabled: moderation.enabled, creator: moderation.creator !== false, restrictions: moderation.restriction ? [moderation.restriction] : [],
     } })
     if (moderation && path.endsWith('/arnite_restrict_account')) {

@@ -160,3 +160,33 @@ test('admin overview does not invent counts if the directory cannot load', async
   await expect(overview.getByLabel('Staff share of loaded profiles')).toHaveText('—')
   await expect(page.getByText('Couldn’t load users. Refresh to try again.')).toBeVisible()
 })
+
+
+test('signed-in account settings link to real features and only request recovery after confirmation', async ({ page }) => {
+  const requests = []
+  await login(page, 'viewer', (route, url) => {
+    if (url.pathname.endsWith('/recover')) {
+      requests.push(route.request().postDataJSON())
+      return route.fulfill({ json: {} })
+    }
+    return route.abort()
+  })
+  await page.setViewportSize({ width: 320, height: 760 })
+  const security = page.getByRole('region', { name: 'Sign-in and security' })
+  await expect(security.getByRole('link', { name: 'Security activity' })).toHaveAttribute('href', '/account-activity')
+  await expect(page.getByRole('region', { name: 'Notifications and email' }).getByRole('link', { name: 'Email preferences' })).toHaveAttribute('href', '/notifications')
+  await expect(page.getByRole('region', { name: 'On this device' }).getByRole('link', { name: 'Install Arnite' })).toHaveAttribute('href', '/install')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await security.getByRole('link', { name: 'Reset password' }).click()
+  await expect(page.getByRole('heading', { name: 'Reset password' })).toBeVisible()
+  const email = page.getByLabel('Email', { exact: true })
+  await expect(email).toHaveValue(user.email)
+  await expect(email).toHaveAttribute('readonly', '')
+  expect(requests).toHaveLength(0)
+  await page.getByRole('button', { name: 'Send reset link' }).click()
+  await expect(page.getByText(/If an account exists for that address/)).toBeVisible()
+  expect(requests).toHaveLength(1)
+  expect(requests[0].email).toBe(user.email)
+  await page.getByRole('link', { name: 'Back to your account' }).click()
+  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible()
+})

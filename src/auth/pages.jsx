@@ -144,8 +144,8 @@ export function SignUp() {
   )
 }
 
-export function Forgot() {
-  const [email, setEmail] = useState('')
+export function Forgot({ initialEmail = '', fromAccount = false } = {}) {
+  const [email, setEmail] = useState(initialEmail)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [sent, setSent] = useState(false)
@@ -176,11 +176,11 @@ export function Forgot() {
       ) : (
         <form onSubmit={submit} className="space-y-5" noValidate>
           <Alert>{error}</Alert>
-          <Field label="Email" id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Field label="Email" id="email" type="email" autoComplete="email" required readOnly={fromAccount} value={email} onChange={(e) => setEmail(e.target.value)} />
           <Button type="submit" busy={busy}>Send reset link</Button>
         </form>
       )}
-      <p className="mt-8 text-sm"><Link href="/signin" className="font-semibold text-[#806342] underline">Back to log in</Link></p>
+      <p className="mt-8 text-sm"><Link href={fromAccount ? "/account" : "/signin"} className="font-semibold text-[#806342] underline">{fromAccount ? "Back to your account" : "Back to log in"}</Link></p>
     </Shell>
   )
 }
@@ -264,6 +264,48 @@ export function LoadError() {
   )
 }
 
+const accountGroups = [
+  ['Sign-in and security', [
+    ['/account-activity', 'Security activity', 'Review the security events recorded for your account.'],
+    ['/forgot', 'Reset password', 'Request a recovery link to your existing account email.'],
+  ]],
+  ['Notifications and email', [
+    ['/browser-notifications', 'Browser notifications', 'Choose whether this browser receives alerts.'],
+    ['/notifications', 'Email preferences', 'Manage newsletter and new-post alert preferences.'],
+  ]],
+  ['Privacy and terms', [
+    ['/privacy', 'Privacy & data collection', 'See what we collect and how to make a privacy request.'],
+    ['/terms', 'Terms of use', 'Review the terms for your account.'],
+  ]],
+  ['On this device', [
+    ['/settings', 'Appearance and site settings', 'Customize motion, theme and other browser preferences.'],
+    ['/install', 'Install Arnite', 'Find the install options available to this device.'],
+  ]],
+]
+
+function AccountSettings() {
+  return (
+    <div aria-label="Account settings" className="mt-6 grid gap-4 sm:grid-cols-2">
+      {accountGroups.map(([heading, links]) => (
+        <section key={heading} aria-label={heading} className="min-w-0 rounded-2xl border border-black/10 bg-white/65 p-4 sm:p-5">
+          <h2 className="font-bold">{heading}</h2>
+          <ul className="mt-1 divide-y divide-black/10">
+            {links.map(([href, label, description]) => {
+              const id = 'account-setting-' + href.slice(1)
+              return <li key={href}>
+                <Link href={href} aria-labelledby={id} aria-describedby={id + '-detail'} className="block min-h-11 rounded py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:active:scale-[.98]">
+                  <span id={id} className="font-semibold text-[#806342] underline underline-offset-2">{label}</span>
+                  <span id={id + '-detail'} className="mt-1 block text-[#68645e]">{description}</span>
+                </Link>
+              </li>
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )
+}
+
 export function Account() {
   const { user, role, profile, saveName, logout } = useAuth()
   const [name, setName] = useState(profile.displayName)
@@ -291,7 +333,7 @@ export function Account() {
 
   const staff = role === 'owner' || role === 'admin'
   return (
-    <Shell title="Your account">
+    <Shell title="Your account" subtitle="Manage your profile, security and preferences." wide>
       <form onSubmit={submit} className="mb-4 space-y-4 rounded-2xl border border-black/10 bg-white/60 p-6">
         <Field label="Display name" id="display-name" autoComplete="name" value={name}
           onChange={(event) => { setName(event.target.value); setSaved(false) }} required maxLength={60} />
@@ -305,10 +347,7 @@ export function Account() {
           <dd className="mt-1">{roleName(role)}<span className="mt-1 block text-[#68645e]">{roleSummary(role)}</span></dd>
         </div>
       </dl>
-      <div className="my-4 flex flex-wrap gap-x-5 gap-y-2 text-sm">
-        <Link href="/account-activity" className="inline-flex min-h-11 items-center font-semibold underline">Security activity</Link>
-        <Link href="/browser-notifications" className="inline-flex min-h-11 items-center font-semibold underline">Browser notifications</Link>
-      </div>
+      <AccountSettings />
       <div className="mt-6 space-y-4">
         {staff && <AdminHoldButton />}
         {role === 'writer' && <Link href="/editor" className="block text-sm font-semibold underline">Open my drafts</Link>}
