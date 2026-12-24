@@ -41,11 +41,18 @@ try {
     assert.equal(new URL(plain.url()).pathname,'/books.html')
     assert.equal(await plain.getByRole('heading',{level:1}).textContent(),'Books by Arnav Agarwal')
     assert.equal(await plain.locator('link[rel="canonical"]').getAttribute('href'),'https://www.arnite.me/books.html')
-    const list = plain.locator('main li a')
+    const list = plain.locator('main li h3 a')
     const catalog = JSON.parse(await plain.locator('script[type="application/ld+json"]').textContent())
     const published = await list.evaluateAll(items => items.map(a => [a.textContent,a.href]))
     assert.equal(published.length,10)
-    assert.deepEqual(published,catalog.mainEntity.itemListElement.map(({item})=>[item.name,item.url]))
+    assert.deepEqual(published,catalog.mainEntity.itemListElement.map(({item})=>[item.name,item.url.replace('https://www.arnite.me',baseURL)]))
+    for (const {item} of catalog.mainEntity.itemListElement) {
+      const response = await plain.goto(item.url.replace('https://www.arnite.me',baseURL))
+      assert.equal(response.status(),200)
+      assert.equal(await plain.getByRole('heading',{level:1}).textContent(),item.name)
+      assert.equal(await plain.locator('link[rel="canonical"]').getAttribute('href'),item.url)
+      assert.equal(await plain.getByRole('link',{name:'View on Google Play Books'}).getAttribute('href'),item.sameAs)
+    }
   } finally {
     await crawler.close()
   }
