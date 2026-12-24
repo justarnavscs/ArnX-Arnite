@@ -7,15 +7,44 @@ import { useAuth } from './authContext'
 import { assignableRoles, roleName, roleSummary } from './roles'
 import { Alert, Shell } from './ui'
 
+const PAGE_SIZE = 25
+const DIRECTORY_FIELDS = 'id, email, display_name, created_at, role'
+const DIRECTORY_SORT = Object.freeze({
+  newest: ['created_at', false],
+  oldest: ['created_at', true],
+  nameAsc: ['display_name', true],
+  nameDesc: ['display_name', false],
+  emailAsc: ['email', true],
+})
+const mapDirectoryRow = (row) => ({
+  uid: row.id, email: row.email, displayName: row.display_name, createdAt: row.created_at, role: row.role,
+})
+const fieldFor = (filter, term) => filter==='email' || (filter==='auto' && term.includes('@')) ? 'email' : 'display_name'
+const rowValue = (row, column) => (column==='created_at' ? row.createdAt : column==='display_name' ? row.displayName : row.email) || ''
+
+async function fetchDirectoryPage({ roleFilter, sort, page, term, searchField, signal }) {
+  const [column, ascending] = DIRECTORY_SORT[sort]
+  let query = supabase.from('arnite_profiles').select(DIRECTORY_FIELDS)
+    .order(column, { ascending }).order('id', { ascending: true })
+  if (roleFilter!=='all') query = query.eq('role', roleFilter)
+  if (term) {
+    // Use the typed SDK field filter, rather than interpolating into raw .or() grammar.
+    const pattern = '%' + term.replace(/[\\%_*]/g, match => '\\' + match) + '%'
+    query = query.ilike(fieldFor(searchField, term), pattern)
+  }
+  const offset = page * PAGE_SIZE
+  const values = authResult(await query.range(offset, offset + PAGE_SIZE).abortSignal(signal))
+  if (!Array.isArray(values)) throw new Error('Directory unavailable')
+  return { status:'ready', rows:values.slice(0,PAGE_SIZE).map(mapDirectoryRow), hasNext:values.length>PAGE_SIZE }
+}
+
 async function fetchDirectory() {
   try {
     const rows = authResult(await supabase.from('arnite_profiles')
-      .select('id, email, display_name, created_at, role').order('created_at', { ascending: false }).limit(200))
+      .select(DIRECTORY_FIELDS).order('created_at', { ascending: false }).order('id', { ascending: true }).limit(200))
     return {
       status: 'ready',
-      users: rows.map((row) => ({
-        uid: row.id, email: row.email, displayName: row.display_name, createdAt: row.created_at, role: row.role,
-      })),
+      users: rows.map(mapDirectoryRow),
     }
   } catch {
     return { status: 'error', users: [] }
@@ -113,6 +142,11 @@ export default function AdminPanel() {
   const [data, setData] = useState({ status: 'loading', users: [] })
   const [reload, setReload] = useState(0)
   const [search, setSearch] = useState('')
+  const [searchField, setSearchField] = useState('auto')
+  const [roleFilter, setRoleFilter] = useState('all')
+  const [sort, setSort] = useState('newest')
+  const [page, setPage] = useState(0)
+  const [serverPage, setServerPage] = useState({ key:'', status:'loading', rows:[], hasNext:false })
   const [busyUid, setBusyUid] = useState(null)
   const [message, setMessage] = useState('')
   const [success, setSuccess] = useState('')
@@ -124,11 +158,44 @@ export default function AdminPanel() {
     return () => { alive = false }
   }, [isStaff, reload])
 
-  const rows = useMemo(() => {
-    const needle = search.trim().toLowerCase()
-    return data.users
-      .filter((u) => !needle || `${u.displayName} ${u.email}`.toLowerCase().includes(needle))
-  }, [data, search])
+  const term = search.trim().slice(0,80)
+  // Once the existing sample is full, query the entire authorized directory
+  // in bounded pages rather than silently excluding older matching accounts.
+  const largeDirectory = data.status==='ready' && data.users.length>=200
+  const requestKey = JSON.stringify([reload, roleFilter, sort, page, term, searchField])
+  useEffect(() => {
+    if (!isStaff || !largeDirectory) return undefined
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      void fetchDirectoryPage({ roleFilter, sort, page, term, searchField, signal:controller.signal }).then(next => {
+        if (!controller.signal.aborted) setServerPage({ ...next, key:requestKey })
+      }).catch(() => {
+        if (!controller.signal.aborted) setServerPage({ key:requestKey, status:'error', rows:[], hasNext:false })
+      })
+    }, term ? 250 : 0)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [isStaff, largeDirectory, roleFilter, sort, page, term, searchField, requestKey])
+  const localRows = useMemo(() => {
+    const [column, ascending] = DIRECTORY_SORT[sort]
+    const searchColumn = fieldFor(searchField, term)
+    return data.users.filter(u => (roleFilter==='all' || u.role===roleFilter) &&
+      (!term || rowValue(u, searchColumn).toLowerCase().includes(term.toLowerCase())))
+      .sort((a,b) => {
+        const comparison = rowValue(a,column).localeCompare(rowValue(b,column))
+        return comparison===0 ? a.uid.localeCompare(b.uid) : ascending ? comparison : -comparison
+      })
+  }, [data, term, roleFilter, sort, searchField])
+  const localOffset = page * PAGE_SIZE
+  const currentPage = !largeDirectory ? {
+    status:data.status, rows:localRows.slice(localOffset, localOffset + PAGE_SIZE), hasNext:localRows.length>localOffset+PAGE_SIZE,
+  } : serverPage.key===requestKey ? serverPage : { status:'loading', rows:[], hasNext:false }
+  const { rows, hasNext, status: tableStatus } = currentPage
+
+  function refreshDirectory() {
+    setData({ status:'loading', users:[] })
+    setPage(0)
+    setReload(n => n + 1)
+  }
 
   if (!isStaff) {
     return (
@@ -146,7 +213,7 @@ export default function AdminPanel() {
     try {
       authResult(await supabase.rpc('arnite_set_role', { target: uid, new_role: newRole }))
       setSuccess(`Role updated to ${roleName(newRole)}.`)
-      setReload((value) => value + 1)
+      refreshDirectory()
     } catch (error) {
       setMessage(error?.code === 'PT429' ? 'Too many role changes. Wait a minute and try again.' : 'That role change was rejected. Refresh and check your permissions.')
     } finally {
@@ -162,7 +229,7 @@ export default function AdminPanel() {
         {isOwner && <Link href="/push-editor" className="font-semibold text-[#806342] underline">Browser notification sender</Link>}
         {isOwner && <Link href="/newsletter-admin" className="font-semibold text-[#806342] underline">Email campaign sender</Link>}
         <Link href="/editor" className="font-semibold text-[#806342] underline">Blog editor</Link>
-        <button type="button" onClick={() => setReload((n) => n + 1)} className="font-semibold text-[#806342] underline">Refresh</button>
+        <button type="button" onClick={refreshDirectory} className="font-semibold text-[#806342] underline">Refresh</button>
       </div>
 
       <AdminOverview data={data} role={role} />
@@ -198,23 +265,40 @@ export default function AdminPanel() {
       <div className="mt-4 space-y-4">
         <Alert>{message}</Alert>
         {success && <Alert kind="info">{success}</Alert>}
-        {data.status === 'error' && <Alert>Couldn’t load users. Refresh to try again.</Alert>}
-        <input
-          type="search"
-          aria-label="Search users"
-          placeholder="Search by name or email"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="w-full rounded-xl border border-black/15 bg-white px-4 py-3 text-sm outline-none focus:border-[#98764e] focus:ring-2 focus:ring-[#b89b72]/30 sm:max-w-sm"
-        />
+        {tableStatus === 'error' && <Alert>Couldn’t load users. Refresh to try again.</Alert>}
+        <div className="grid gap-3 rounded-2xl border border-black/10 bg-white/60 p-4 sm:grid-cols-2">
+          <label className="text-sm font-semibold">Filter by role
+            <select aria-label="Filter by role" value={roleFilter} onChange={e => { setRoleFilter(e.target.value); setPage(0) }} className="mt-1 block min-h-11 w-full rounded-xl border border-black/15 bg-white px-3">
+              <option value="all">All users</option>
+              {['owner', ...assignableRoles].map(value => <option key={value} value={value}>{roleName(value)}</option>)}
+            </select>
+          </label>
+          <label className="text-sm font-semibold">Sort users
+            <select aria-label="Sort users" value={sort} onChange={e => { setSort(e.target.value); setPage(0) }} className="mt-1 block min-h-11 w-full rounded-xl border border-black/15 bg-white px-3">
+              <option value="newest">Newest first</option><option value="oldest">Oldest first</option>
+              <option value="nameAsc">Name A–Z</option><option value="nameDesc">Name Z–A</option><option value="emailAsc">Email A–Z</option>
+            </select>
+          </label>
+          <label className="text-sm font-semibold">Search users
+            <input type="search" aria-label="Search users" placeholder="Name or email address" maxLength={80} value={search}
+              onChange={e => { setSearch(e.target.value); setPage(0) }} className="mt-1 block min-h-11 w-full rounded-xl border border-black/15 bg-white px-3 text-sm" />
+          </label>
+          <label className="text-sm font-semibold">Search field
+            <select aria-label="Search field" value={searchField} onChange={e => { setSearchField(e.target.value); setPage(0) }} className="mt-1 block min-h-11 w-full rounded-xl border border-black/15 bg-white px-3">
+              <option value="auto">Auto (name or full email)</option><option value="name">Name</option><option value="email">Email</option>
+            </select>
+          </label>
+          <button type="button" className="min-h-11 text-left text-sm font-semibold underline" onClick={() => { setRoleFilter('all'); setSort('newest'); setSearch(''); setSearchField('auto'); setPage(0) }}>Clear filters</button>
+        </div>
+        <p role="status" className="text-sm text-[#68645e]">{tableStatus==='loading' ? 'Loading directory page…' : tableStatus==='error' ? 'Directory unavailable.' : `Page ${page+1} · ${rows.length} users shown`}</p>
         <div className="overflow-x-auto rounded-2xl border border-black/10 bg-white/60">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="border-b border-black/10 text-xs uppercase tracking-[.12em] text-[#806342]">
               <tr><th className="px-4 py-3">Name</th><th className="px-4 py-3">Email</th><th className="px-4 py-3">Joined</th><th className="px-4 py-3">Role</th><th className="px-4 py-3 text-right">Change role</th></tr>
             </thead>
             <tbody>
-              {data.status === 'loading' && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={5}>Loading…</td></tr>}
-              {data.status === 'ready' && rows.length === 0 && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={5}>No users found.</td></tr>}
+              {tableStatus === 'loading' && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={5}>Loading…</td></tr>}
+              {tableStatus === 'ready' && rows.length === 0 && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={5}>No users found.</td></tr>}
               {rows.map((u) => (
                 <tr key={u.uid} className="border-b border-black/5 last:border-0">
                   <td className="px-4 py-3 font-semibold">{u.displayName}</td>
@@ -238,7 +322,11 @@ export default function AdminPanel() {
             </tbody>
           </table>
         </div>
-        {data.users.length >= 200 && <p className="text-xs text-[#68645e]">Showing the 200 most recent users.</p>}
+        <div className="flex items-center justify-between gap-3">
+          <button type="button" disabled={page===0 || tableStatus==='loading'} onClick={() => setPage(n => n-1)} className="min-h-11 rounded-full border border-black/20 px-4 text-sm font-semibold disabled:opacity-50">Previous page</button>
+          <button type="button" disabled={!hasNext || tableStatus!=='ready'} onClick={() => setPage(n => n+1)} className="min-h-11 rounded-full border border-black/20 px-4 text-sm font-semibold disabled:opacity-50">Next page</button>
+        </div>
+        {largeDirectory && <p className="text-xs text-[#68645e]">The overview above uses the latest 200 profiles. The directory filters and pages search all profiles your role is authorized to view.</p>}
       </div>
     </Shell>
   )
