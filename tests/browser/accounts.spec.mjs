@@ -265,7 +265,8 @@ test('mobile login and signup modes are distinct and duplicate signup gives the 
     await expect(page.getByRole('status')).toHaveText(await fresh.getByRole('status').innerText())
     const options = page.getByRole('region', { name: 'Existing account options' })
     const freshOptions = fresh.getByRole('region', { name: 'Existing account options' })
-    await expect(options).toHaveText(await freshOptions.innerText())
+    // Compare DOM text rather than layout-dependent line breaks at different viewport sizes.
+    await expect(options).toHaveText(await freshOptions.textContent())
     await expect(options.getByText(/Already verified your email/)).toBeVisible()
     await expect(options.getByRole('link', { name: 'Reset your password' })).toHaveAttribute('href', '/forgot')
     await freshOptions.getByRole('link', { name: 'Reset your password' }).click()
