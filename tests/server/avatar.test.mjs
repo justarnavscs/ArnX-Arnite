@@ -198,3 +198,34 @@ test('site or account read quota preserves distinct initials fallback and never 
   assert.deepEqual(calls,['read'])
   assert.deepEqual(limited.calls,['verify'])
 })
+
+test('bounded photo errors expose only allowlisted reasons with conservative retry windows',async()=>{
+  for(const [message,reason,seconds] of [
+    ['Photo upload burst limit','upload-burst',120],
+    ['Photo removal burst limit','remove-burst',60],
+    ['Photo account daily upload limit','account-daily','day'],
+    ['Photo site daily upload limit','site-daily','day'],
+    ['Photo capacity reached','capacity',null],
+    ['secret-provider-value','unknown',null],
+  ]){
+    const {handler,calls}=setup({operation:async()=>{throw Object.assign(Error(message),{code:'PT429'})}})
+    const out=await send(handler,request(reason==='remove-burst'?{action:'remove'}:upload))
+    assert.equal(out.code,429)
+    assert.equal(out.result.reason,reason)
+    assert.ok(!JSON.stringify(out.result).includes('secret-provider-value'))
+    if(seconds==='day') assert.ok(Number(out.headers['Retry-After'])>=1&&Number(out.headers['Retry-After'])<=86400)
+    else if(seconds===null) assert.equal(out.headers['Retry-After'],undefined)
+    else assert.equal(out.headers['Retry-After'],String(seconds))
+    assert.deepEqual(calls,['verify'])
+  }
+})
+test('processing failures remain charged reservations and never write partial pixels or replace current photo',async()=>{
+  const events=[]
+  const {handler,calls}=setup({encode:async()=>{throw Error('private-decoder-sentinel')},report:event=>events.push(event)})
+  const out=await send(handler,request(upload))
+  assert.equal(out.code,422)
+  assert.match(out.result.error,/Export a still JPEG, PNG or WebP/)
+  assert.ok(!JSON.stringify(out.result).includes('private-decoder-sentinel'))
+  assert.deepEqual(calls,['verify','start','cancel'])
+  assert.deepEqual(events,['replace-processing-rejected'])
+})
