@@ -210,6 +210,14 @@ test('general native ordinary-member moderation, explicit JWT and concurrent pro
  sql('update arnite_private.managing_director_config set enabled=false','Disable MD fixture gate')
  assert.equal((await callStaff(dispatch,actors[1].session,action(subject.id,'banned'))).status,403,'Disabled MD role gate denies delegation')
  sql('update arnite_private.managing_director_config set enabled=true','Restore fixture gate')
+ // Simulate ambiguous provider response, then verify original-owner reconciliation against native readback.
+ const uncertainStaff={auth:{getUser:admin.auth.getUser.bind(admin.auth),getClaims:admin.auth.getClaims.bind(admin.auth),admin:{updateUserById:async(...args)=>{await admin.auth.admin.updateUserById(...args);return {error:{code:'fixture_ambiguous'}}}}},rpc:admin.rpc.bind(admin)}
+ const uncertainId=randomUUID()
+ assert.equal((await callStaff(generalAccountControlsHandler({backend:uncertainStaff,origin,staffDelegated:true}),actors[1].session,action(subject.id,'suspended',3,uncertainId))).status,503)
+ const observed=staticResult(await admin.auth.admin.getUserById(subject.id),'Observe exact ambiguous native state').user
+ const ownerArgs={owner_actor:creator.id,owner_session:claims.session_id,owner_proof:claims.amr.find(x=>x.method==='totp').timestamp,target:subject.id,request_id:uncertainId,provider_banned_until:observed.banned_until}
+ assert.equal(staticResult(await admin.rpc('arnite_staff_moderation_reconcile',ownerArgs),'Owner verifies exact readback without redispatch'),'suspended')
+ await confirmed(subject.id,'cleared')
  // Demotion after dispatch commit cannot retroactively undo the authorized native call, but all future calls are denied.
  const demotion={auth:{getUser:admin.auth.getUser.bind(admin.auth),getClaims:admin.auth.getClaims.bind(admin.auth),admin:{updateUserById:async(...args)=>{sql(`update public.arnite_profiles set role='viewer' where id='${delegated[0].id}'`,'Revoke role after dispatch');return admin.auth.admin.updateUserById(...args)},getUserById:admin.auth.admin.getUserById.bind(admin.auth.admin)}},rpc:admin.rpc.bind(admin)}
  assert.equal((await callStaff(generalAccountControlsHandler({backend:demotion,origin,staffDelegated:true}),actors[0].session,action(subject.id,'banned'))).status,200,'Committed dispatch completes despite later demotion')
