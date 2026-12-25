@@ -76,7 +76,7 @@ async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, en
     if ((moderation || staffReview) && path.endsWith('/arnite_profiles') && !new URL(request.url()).searchParams.has('id')) {
       return route.fulfill({ json: [
         { id: ownerId, display_name: 'Fixture owner', email, role, created_at: '2026-12-16T00:00:00Z' },
-        { id: (moderation || staffReview).target, display_name: 'Fixture member', email: 'member@example.test', role: staffReview?.targetRole ?? 'commenter', created_at: '2026-12-16T00:00:00Z' },
+        { id: (moderation || staffReview).target, display_name: 'Fixture member', email: 'member@example.test', role: staffReview?.targetRole ?? moderation?.targetRole ?? 'commenter', created_at: '2026-12-16T00:00:00Z' },
       ] })
     }
     if (staffReview && (path.endsWith('/arnite_set_coowner') || path.endsWith('/arnite_set_managing_director'))) {
@@ -547,4 +547,31 @@ test.describe('Staff moderation opt-in',()=>{
    expect(actions).toBe(0)
   })
  }
+ for(const [role,targetRole,allowed] of [['owner','co_owner',true],['co_owner','admin',true],['admin','admin',false],['co_owner','co_owner',false]]){
+  test(role+' direct '+targetRole+' server projection '+allowed,async({page})=>{
+   await page.setViewportSize({width:360,height:800})
+   const target='5cc40c89-e769-4106-9126-b21ec457d7a3'
+   await mockOwnerAuth(page,{role,alreadyEnrolled:true,moderation:{enabled:false,target,targetRole,requests:[]}})
+   let actions=0
+   await page.route('**/api/general-account-controls',async route=>{
+    const b=route.request().postDataJSON()
+    if(b.targets)return route.fulfill({json:{enabled:true,scope:'native-provider-and-existing-session-revocation',allowed_ids:allowed?[target]:[],restrictions:[]}})
+    actions++;return route.fulfill({status:503,json:{error:'Not confirmed'}})
+   })
+   await logIn(page);await page.goto('/admin')
+   const manage=page.getByRole('button',{name:'Manage Fixture member'})
+   const section=page.getByRole('region',{name:'Moderate Fixture member'})
+   if(allowed){
+    await manage.click();await expect(section).toBeVisible()
+    await section.getByRole('button',{name:'Ban',exact:true}).click()
+    await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click()
+   }else{
+    await expect(page.getByText('Fixture member')).toBeVisible()
+    if(await manage.count())await manage.click()
+    await expect(section).toHaveCount(0)
+   }
+   expect(actions).toBe(0)
+  })
+ }
+
 })
