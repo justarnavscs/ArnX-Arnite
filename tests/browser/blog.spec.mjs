@@ -1,10 +1,13 @@
 import { expect, test } from '@playwright/test'
 
+const literalAuthor = '<em>Comment author</em>'
+const literalComment = '<strong>Comment formatting</strong> & plain text'
+
 const post = {
   id: '58309e3f-58ea-49b0-9df5-cc7ff75c6211',
   title: 'Studio Notes',
   summary: 'A test article',
-  body_html: '<h2>First note</h2><p>This is the preview.</p>' +
+  body_html: '<h2>First note</h2><p data-untrusted="sample">This is the preview.</p><mark>Unsupported article formatting</mark>' +
     '<p><a href="https://example.com/source">HTTPS source</a> <a href="/blog">Blog index</a></p>' +
     '<p><a href="http://example.com">Insecure source</a> <a href="//example.com">Unqualified URL</a>' +
     ' <a href="https://editor:token@example.com">Credentials URL</a> <a href="mailto:editor@example.com">Email URL</a></p>',
@@ -32,7 +35,7 @@ test('read a published post, and keep the editor behind sign-in', async ({ page 
       return route.fulfill({ json: [card, { ...card, id:'80714426-907a-4e58-a53f-e3f56a3b4de7', title:'Private draft fixture', published:false }] })
     }
     if (url.pathname.endsWith('/arnite_comments')) {
-      return route.fulfill({ json: [{ id: 1, author_name: 'Arnav', body: 'A public comment' }] })
+      return route.fulfill({ json: [{ id: 1, author_name: literalAuthor, body: literalComment }] })
     }
     return route.abort()
   })
@@ -48,7 +51,14 @@ test('read a published post, and keep the editor behind sign-in', async ({ page 
     expect(await page.getByText(label, { exact: true }).getAttribute('href')).toBeNull()
   }
   await expect(page.getByAltText('Article cover')).toHaveAttribute('referrerpolicy', 'no-referrer')
-  await expect(page.getByText('A public comment')).toBeVisible()
+  const article = page.locator('.arnite-article')
+  await expect(article.getByText('This is the preview.')).toBeVisible()
+  await expect(article.locator('[data-untrusted], mark')).toHaveCount(0)
+  await expect(article.getByText('Unsupported article formatting')).toBeVisible()
+  const comment = page.getByRole('article').filter({ hasText: literalComment })
+  await expect(comment.getByText(literalAuthor, { exact: true })).toBeVisible()
+  await expect(comment.getByText(literalComment, { exact: true })).toBeVisible()
+  await expect(comment.locator('em, strong')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Sign in to like or comment' })).toBeVisible()
   await page.goto('/editor')
   await expect(page.getByRole('heading', { name: 'Log in', exact: true })).toBeVisible()
