@@ -5,6 +5,7 @@ import StaffRoleReview from './StaffRoleReview'
 import { accountControlRequest } from './account-control-client.js'
 import NotificationActivity from '../admin/NotificationActivity'
 import TrafficAnalytics from '../admin/TrafficAnalytics'
+import DriveConnection from '../admin/DriveConnection'
 import { SecurityActivityList } from './SecurityActivity'
 import { authResult, supabase } from '../lib/supabase'
 import { useAuth } from './authContext'
@@ -288,6 +289,7 @@ function AdminPanelForActor({user, role}) {
 
       <AdminOverview data={data} role={role} />
 
+      {isOwner && import.meta.env.VITE_ARNITE_DRIVE_OAUTH_UI === 'true' && <DriveConnection key={user.id} ownerId={user.id} />}
       {isOwner && import.meta.env.VITE_ARNITE_OWNER_TRAFFIC_SNAPSHOT_ENABLED === 'true' && <TrafficAnalytics key={user.id} />}
       {isOwner && <NotificationActivity key={reload} />}
       {isOwner && <SecurityActivityList userId={user.id} siteWide />}

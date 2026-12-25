@@ -1,7 +1,7 @@
 // Default-off server-side Google Drive enrollment. No refresh access/read path or real data export.
 import {randomBytes,createHash,createCipheriv,createDecipheriv} from 'node:crypto'
 import {ORIGIN,REDIRECT,DRIVE} from '../proposals/drive-oauth-protocol.mjs'
-const START='/api/drive-oauth/start', CALLBACK=new URL(REDIRECT).pathname
+const START='/api/drive-oauth/start', STATUS='/api/drive-oauth/status', CALLBACK=new URL(REDIRECT).pathname
 const COOKIE='__Secure-arnite-drive-binder', UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u
 const TOKEN=/^[A-Za-z0-9_-]{43}$/u, hash=s=>createHash('sha256').update(s).digest('base64url'),random=()=>randomBytes(32).toString('base64url')
 const deny=()=>{throw Error('Drive authorization denied')}
@@ -41,6 +41,17 @@ function stateAad(digest,browser,owner,session){return JSON.stringify(['drive-st
 export function createDriveRuntime({clientId,stateKey,vaultKey,keyVersion,gateway,verifyStartOwner,exchange,verifyGoogle,revokeRefresh,clock=Date.now}){
  if(!Buffer.isBuffer(stateKey)||stateKey.length!==32||!Buffer.isBuffer(vaultKey)||vaultKey.length!==32||stateKey.equals(vaultKey)||!Number.isSafeInteger(keyVersion)||keyVersion<1||typeof clientId!=='string'||!/^[-A-Za-z0-9]+\.apps\.googleusercontent\.com$/.test(clientId))deny()
  return {
+  async status(req,res){
+   common(res)
+   try{
+    if(req.method!=='POST'||req.url!==STATUS||req.headers?.origin!==ORIGIN||req.headers?.['sec-fetch-site']!=='same-origin')deny()
+    const p=await verifyStartOwner(req),now=Math.floor(clock()/1000)
+    if(!UUID.test(p?.owner??'')||!UUID.test(p?.session??'')||!Number.isSafeInteger(p?.proofAt)||p.proofAt<now-300||p.proofAt>now+10)deny()
+    const status=await gateway.status(p)
+    if(!['not-connected','pending','authorization-saved'].includes(status))deny()
+    json(res,200,{status})
+   }catch{json(res,403,{error:'Unavailable'})}
+  },
   async start(req,res){
    common(res)
    try{
