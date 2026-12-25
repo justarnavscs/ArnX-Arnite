@@ -123,7 +123,7 @@ end $$;
 
 -- Only server worker can obtain one encrypted, pinned refresh envelope. No access-token persistence,
 -- browser grants, or arbitrary lookups. Owner role/provider status checked on every call.
-create function arnite_private.avatar_drive_vault_read()
+create function arnite_private.avatar_drive_vault_read(root_arg text,folder_arg text)
 returns table(owner_id uuid,subject text,key_version integer,refresh_ciphertext text)
 language sql stable security definer set search_path='' as $$
  select v.owner_id,v.subject,v.key_version,v.refresh_ciphertext
@@ -132,7 +132,7 @@ language sql stable security definer set search_path='' as $$
  join arnite_private.coowner_config p on p.singleton and p.creator=c.owner_id
  join public.arnite_profiles pr on pr.id=p.creator and pr.role='owner'
  join auth.users u on u.id=pr.id and u.email=pr.email
- where c.singleton and u.deleted_at is null and u.email_confirmed_at is not null and not u.is_anonymous
+ where c.singleton and c.root_id=root_arg and c.folder_id=folder_arg and u.deleted_at is null and u.email_confirmed_at is not null and not u.is_anonymous
  and (u.banned_until is null or u.banned_until<=statement_timestamp())
 $$;
 revoke all on function arnite_private.avatar_drive_delete_guard() from public,anon,authenticated,service_role;
@@ -140,7 +140,7 @@ revoke all on function arnite_private.avatar_drive_operation(uuid,uuid,text,uuid
 revoke all on function arnite_private.avatar_drive_ref(uuid,text) from public,anon,authenticated,service_role;
 revoke all on function arnite_private.avatar_drive_reserve(uuid,text,text,integer,text) from public,anon,authenticated,service_role;
 revoke all on function arnite_private.avatar_drive_transition(uuid,text,text) from public,anon,authenticated,service_role;
-revoke all on function arnite_private.avatar_drive_vault_read() from public,anon,authenticated,service_role;
+revoke all on function arnite_private.avatar_drive_vault_read(text,text) from public,anon,authenticated,service_role;
 
 create role arnite_avatar_drive_worker nologin noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
 alter role arnite_avatar_drive_worker set statement_timeout='3500ms';
@@ -151,7 +151,7 @@ grant execute on function arnite_private.avatar_drive_operation(uuid,uuid,text,u
 grant execute on function arnite_private.avatar_drive_ref(uuid,text) to arnite_avatar_drive_worker;
 grant execute on function arnite_private.avatar_drive_reserve(uuid,text,text,integer,text) to arnite_avatar_drive_worker;
 grant execute on function arnite_private.avatar_drive_transition(uuid,text,text) to arnite_avatar_drive_worker;
-grant execute on function arnite_private.avatar_drive_vault_read() to arnite_avatar_drive_worker;
+grant execute on function arnite_private.avatar_drive_vault_read(text,text) to arnite_avatar_drive_worker;
 grant execute on function public.arnite_avatar_cleanup(text,uuid,uuid) to arnite_avatar_drive_worker;
 -- No grant on private tables, original Blob operation, raw auth functions or OAuth enrollment.
 commit;
