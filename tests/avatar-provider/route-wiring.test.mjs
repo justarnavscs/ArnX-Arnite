@@ -2,13 +2,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { avatarRoute } from '../../server/avatars/route.mjs'
 import { avatarRuntimeConfig } from '../../server/avatars/config.mjs'
-import { providerFromEnv, cleanupProviderFromEnv } from '../../docs/rollouts/arnite-avatar-provider.mjs'
+import { providerFromEnv, cleanupProviderFromEnv, makeScopedPostgresQuery } from '../../docs/rollouts/arnite-avatar-provider.mjs'
 
 const fixture = {
   VERCEL:'1', VERCEL_ENV:'production', ARNITE_ACCOUNT_AVATARS:'true',
   VITE_ARNITE_ACCOUNT_AVATARS:'true', ARNITE_AVATAR_CLEANUP_ENABLED:'true',
-  ARNITE_AVATAR_ORIGIN:'https://www.arnite.me', VITE_SUPABASE_URL:'https://fixtureproject.supabase.co',
-  ARNITE_AVATAR_SUPABASE_SERVICE_KEY:'sb_secret_fixture_only_not_a_real_key_000',
+  ARNITE_AVATAR_ORIGIN:'https://www.arnite.me', VITE_SUPABASE_URL:'https://abcdefghijklmnopqrst.supabase.co',
+  ARNITE_AVATAR_SCOPED_WORKER:'true', VITE_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture_only_not_a_real_key_000',
+  ARNITE_AVATAR_POOLER_HOST:'aws-0-ap-northeast-1.pooler.supabase.com', ARNITE_AVATAR_WORKER_PASSWORD:'x'.repeat(40),
+  ARNITE_AVATAR_POOLER_CA:'-----BEGIN CERTIFICATE-----\nRklYVFVSRQ==\n-----END CERTIFICATE-----',
   ARNITE_AVATAR_BLOB_STORE_ID:'store_Testabc1234', BLOB_STORE_ID:'store_Testabc1234',
 }
 const request = (overrides = {}) => ({
@@ -37,9 +39,13 @@ test('default, malformed, wrong-typed, nonproduction and mismatched avatar setti
     {...fixture,VERCEL:'0'}, {...fixture,VERCEL_ENV:'preview'}, {...fixture,VERCEL_ENV:'development'},
     {...fixture,VERCEL_TARGET_ENV:'staging'}, {...fixture,ARNITE_AVATAR_ORIGIN:undefined},
     {...fixture,ARNITE_AVATAR_ORIGIN:'https://evil.example'},
-    {...fixture,VITE_SUPABASE_URL:'https://fixtureproject.supabase.co:9443/'},
-    {...fixture,VITE_SUPABASE_URL:'https://fixtureproject.supabase.co/path'},
-    {...fixture,ARNITE_AVATAR_SUPABASE_SERVICE_KEY:undefined},
+    {...fixture,VITE_SUPABASE_URL:'https://abcdefghijklmnopqrst.supabase.co:9443/'},
+    {...fixture,VITE_SUPABASE_URL:'https://abcdefghijklmnopqrst.supabase.co/path'},
+    {...fixture,ARNITE_AVATAR_SCOPED_WORKER:undefined},
+    {...fixture,ARNITE_AVATAR_WORKER_PASSWORD:undefined},
+    {...fixture,ARNITE_AVATAR_POOLER_CA:undefined},
+    {...fixture,ARNITE_AVATAR_POOLER_HOST:'localhost'},
+    {...fixture,VITE_SUPABASE_PUBLISHABLE_KEY:undefined},
     {...fixture,ARNITE_AVATAR_SUPABASE_SERVICE_KEY:'sb_publishable_fixture_only_not_a_real_key_000'},
     {...fixture,ARNITE_AVATAR_SUPABASE_SERVICE_KEY:'sb_secret_short'},
     {...fixture,BLOB_STORE_ID:'store_testabc1234'}, {...fixture,BLOB_READ_WRITE_TOKEN:'fixture-static'},
@@ -72,25 +78,25 @@ test('actual route uses production provider but wrong origin or absent bearer ma
   } finally { globalThis.fetch=original }
 })
 
-test('well-shaped but rejected Supabase key reaches Auth only, never DB or Blob; provider errors are sanitized', async () => {
+test('well-shaped but rejected Supabase publishable key reaches Auth only, never DB or Blob; provider errors are sanitized', async () => {
   const original=globalThis.fetch
   const calls=[]
   const privateError='private-provider-sentinel-never-show'
   globalThis.fetch=async (resource, init)=>{
     const url=new URL(typeof resource==='string' ? resource : resource.url ?? String(resource))
     calls.push(url.origin+url.pathname)
-    assert.equal(url.origin,'https://fixtureproject.supabase.co')
+    assert.equal(url.origin,'https://abcdefghijklmnopqrst.supabase.co')
     assert.equal(url.pathname,'/auth/v1/user')
-    assert.equal(new Headers(init?.headers).get('apikey'),fixture.ARNITE_AVATAR_SUPABASE_SERVICE_KEY)
+    assert.equal(new Headers(init?.headers).get('apikey'),fixture.VITE_SUPABASE_PUBLISHABLE_KEY)
     return new Response(JSON.stringify({message:privateError,error_code:'invalid_api_key'}),{status:401,headers:{'content-type':'application/json'}})
   }
   try {
     const response=await call(avatarRoute(fixture))
     assert.equal(response.code,401)
     assert.deepEqual(response.body,{error:'Sign in again to continue.'})
-    assert.deepEqual(calls,['https://fixtureproject.supabase.co/auth/v1/user'])
+    assert.deepEqual(calls,['https://abcdefghijklmnopqrst.supabase.co/auth/v1/user'])
     assert.ok(!JSON.stringify(response).includes(privateError))
-    assert.ok(!JSON.stringify(response).includes(fixture.ARNITE_AVATAR_SUPABASE_SERVICE_KEY))
+    assert.ok(!JSON.stringify(response).includes(fixture.VITE_SUPABASE_PUBLISHABLE_KEY))
   } finally { globalThis.fetch=original }
 })
 
@@ -102,4 +108,22 @@ test('provider import failure is generic and cleanup flag remains independent wi
   assert.equal(cleanupProviderFromEnv({...fixture,ARNITE_AVATAR_SUPABASE_SERVICE_KEY:'wrong'}),null)
   const config=cleanupProviderFromEnv({...fixture,ARNITE_ACCOUNT_AVATARS:'false',VITE_ARNITE_ACCOUNT_AVATARS:'false'})
   assert.deepEqual(Object.keys(config),['cleanupDaily'])
+})
+
+test('actual worker driver options pin TLS and reject arbitrary SQL before query',async()=>{
+  let options, calls=[]
+  const driver=opts=>{options=opts; return {unsafe:(text,values)=>{calls.push({text,values});return Promise.resolve([{obj:{object:null}}])}}}
+  const worker=avatarRuntimeConfig(fixture,'operation').worker
+  const query=makeScopedPostgresQuery(worker,driver)
+  assert.equal(options.username,'arnite_avatar_worker.abcdefghijklmnopqrst')
+  assert.equal(options.port,6543);assert.equal(options.max,1);assert.equal(options.prepare,false);assert.equal(options.fetch_types,false)
+  assert.equal(options.ssl.rejectUnauthorized,true);assert.equal(options.ssl.servername,fixture.ARNITE_AVATAR_POOLER_HOST)
+  assert.equal(options.connection.statement_timeout,'3500');assert.equal(options.query_timeout,4);assert.equal(options.cancel_timeout,1)
+  await assert.rejects(query('select * from auth.users',[]))
+  await assert.rejects(query('select public.arnite_avatar_cleanup($1::text,$2::uuid,$3::uuid) as obj',[],AbortSignal.abort()))
+  assert.equal(calls.length,0)
+  const text='select public.arnite_avatar_operation($1::uuid,$2::uuid,$3::text,$4::uuid) as obj'
+  const values=['00000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','read',null]
+  assert.deepEqual(await query(text,values),{rows:[{obj:{object:null}}]})
+  assert.deepEqual(calls,[{text,values}])
 })
