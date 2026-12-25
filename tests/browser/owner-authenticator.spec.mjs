@@ -554,7 +554,7 @@ test.describe('Drive owner connection',()=>{
  const region=page=>page.getByRole('region',{name:'Private Google Drive authorization'})
  function googleUrl(){
   const u=new URL('https://accounts.google.com/o/oauth2/v2/auth')
-  u.search=new URLSearchParams({client_id:'fixture.apps.googleusercontent.com',redirect_uri:'https://www.arnite.me/api/drive-oauth/callback',response_type:'code',scope:'openid email https://www.googleapis.com/auth/drive.file',state:'A'.repeat(43),nonce:'B'.repeat(43),code_challenge:'C'.repeat(43),code_challenge_method:'S256',access_type:'offline',prompt:'consent',include_granted_scopes:'false',login_hint:'arnitestorage@gmail.com'})
+  u.search=new URLSearchParams({client_id:'fixture.apps.googleusercontent.com',redirect_uri:'https://www.arnite.me/api/drive-oauth/callback',response_type:'code',scope:'openid email https://www.googleapis.com/auth/drive.file',state:'A'.repeat(43),nonce:'B'.repeat(43),code_challenge:'C'.repeat(43),code_challenge_method:'S256',access_type:'offline',prompt:'consent',include_granted_scopes:'false',login_hint:'fixture@gmail.com'})
   return u.href
  }
  async function verify(page){
