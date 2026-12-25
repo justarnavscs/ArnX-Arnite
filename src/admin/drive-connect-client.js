@@ -42,11 +42,11 @@ export async function requestDrive(auth,owner,verb,{sessionId,transport=globalTh
  const response=await transport('/api/drive-oauth/'+verb,{method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',
    headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:'{}',signal})
  if(!response.ok||response.status!==200)throw unavailable('unavailable')
- const post=await auth.getSession()
- if(post.error||post.data?.session?.user?.id!==owner||post.data.session.access_token!==token||signal?.aborted)throw unavailable('session')
  const raw=await response.text()
  if(typeof raw!=='string'||raw.length>8192)throw unavailable('unavailable')
  let result;try{result=JSON.parse(raw)}catch{throw unavailable('unavailable')}
+ const post=await auth.getSession()
+ if(post.error||post.data?.session?.user?.id!==owner||post.data.session.access_token!==token||signal?.aborted)throw unavailable('session')
  if(verb==='status'){
   if(!exact(result,['status'])||!['not-connected','pending','authorization-saved'].includes(result.status))throw unavailable('unavailable')
   return {status:result.status,sessionId:claims.session_id}
