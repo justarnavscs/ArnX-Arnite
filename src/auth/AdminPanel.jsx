@@ -141,6 +141,12 @@ function AdminOverview({ data, role }) {
 
 export default function AdminPanel() {
   const { user, role } = useAuth()
+  // An actor or role transition invalidates the entire pending-action subtree.
+  // Remount synchronously so an older review cannot reappear on a later sign-in.
+  return <AdminPanelForActor key={JSON.stringify([user?.id ?? null, role ?? null])} user={user} role={role} />
+}
+
+function AdminPanelForActor({ user, role }) {
   const isOwner = role === 'owner'
   const delegated = isCoowner(role)
   const isStaff = isOwner || role === 'admin' || delegated
@@ -158,7 +164,6 @@ export default function AdminPanel() {
   const [busyUid, setBusyUid] = useState(null)
   const [pendingRole, setPendingRole] = useState(null)
   const activeRole = pendingRole?.actor === user?.id && pendingRole?.actorRole === role ? pendingRole : null
-  useEffect(() => { setPendingRole(null) }, [user?.id, role])
   const [message, setMessage] = useState('')
   const [success, setSuccess] = useState('')
 
