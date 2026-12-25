@@ -1,0 +1,28 @@
+name: Verify avatar budget usability
+on:
+  pull_request:
+    paths:
+      - 'docs/rollouts/arnite-avatar-budget-v2.sql'
+      - 'docs/rollouts/arnite-avatar-scoped-ledger.mjs'
+      - 'server/avatars/handler.mjs'
+      - 'src/auth/AccountAvatar.jsx'
+      - 'tests/server/avatar*.test.mjs'
+      - 'tests/avatar-browser/profile-photo.spec.mjs'
+      - '.github/workflows/verify-avatar-budget.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: node --test tests/server/avatar*.test.mjs
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --config playwright.avatar.config.mjs
