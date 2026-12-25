@@ -21,10 +21,11 @@ function mirrorRows(q,r){
 function mirrorSame(a,b){return JSON.stringify(a)===JSON.stringify(b)}
 // Fail closed on owner edits to the anchor or an unexpected suffix. This is a
 // convenience mirror, not immutable evidence. Do not rewrite historical cells.
-function mirrorAppend(sheet,state,rows,setState){
+function mirrorAppend(sheet,state,rows,setState,headerRow=1){
+ mirrorRequire(Number.isInteger(headerRow)&&headerRow>=1&&headerRow<=20)
  mirrorRequire(mirrorKeys(state,['cursor','last'])&&mirrorNumber(state.cursor)&&(state.cursor===0?state.last===null:Array.isArray(state.last)&&state.last.length===7&&state.last[0]===state.cursor))
- mirrorRequire(mirrorSame(sheet.getRange(1,1,1,7).getValues()[0],MIRROR_HEADER))
- const start=state.cursor+2
+ mirrorRequire(mirrorSame(sheet.getRange(headerRow,1,1,7).getValues()[0],MIRROR_HEADER))
+ const start=state.cursor+headerRow+1
  if(state.cursor>0)mirrorRequire(mirrorSame(sheet.getRange(start-1,1,1,7).getValues()[0],state.last))
  const suffix=sheet.getLastRow()-start+1
  mirrorRequire(suffix>=0&&suffix<=rows.length)
@@ -57,7 +58,8 @@ function runAuditMirror(){
    const name=Object.keys(headers).find(x=>x.toLowerCase()==='x-arnite-mirror-signature')
    mirrorRequire(res.length<=65536&&name&&mirrorEq(headers[name],mirrorMac(key,'arnite-audit-mirror-response-v1',res)))
    const rows=mirrorRows(q,JSON.parse(res))
-   mirrorAppend(sheet,state,rows,next=>p.setProperty('mirror_state_'+lane,JSON.stringify(next)))
+   const headerRow=Number(p.getProperty('mirror_header_row_'+lane)||'1')
+   mirrorAppend(sheet,state,rows,next=>p.setProperty('mirror_state_'+lane,JSON.stringify(next)),headerRow)
   }
   p.setProperty('mirror_last_success',new Date().toISOString())
  } finally{lock.releaseLock()}
