@@ -58,7 +58,7 @@ begin
  select epoch into generation from arnite_private.owner_recovery_roster where singleton and enabled for update;
  if not found then raise insufficient_privilege; end if;
  select creator into creator_id from arnite_private.coowner_config where singleton for share;
- if auth.uid() is distinct from creator_id or not arnite_private.account_policy_allows_access() or
+ if auth.uid() is distinct from creator_id or arnite_private.account_policy_allows_access() is distinct from true or
  not exists(select 1 from public.arnite_profiles where id=creator_id and role='owner') then raise insufficient_privilege; end if;
  perform arnite_private.coowner_require_fresh(creator_id);
  if first_contact is null or second_contact is null or first_contact=second_contact then raise invalid_parameter_value; end if;
@@ -79,7 +79,7 @@ begin
  if not found then raise insufficient_privilege; end if;
  select * into c from arnite_private.owner_recovery_contacts where actor=a and epoch=expected_epoch;
  if not found or arnite_private.recovery_contact_live(a,c.delegation_event) is distinct from true or
- not arnite_private.account_policy_allows_access() then raise insufficient_privilege; end if;
+ arnite_private.account_policy_allows_access() is distinct from true then raise insufficient_privilege; end if;
  perform arnite_private.coowner_require_fresh(a);
  update arnite_private.owner_recovery_contacts set accepted=true where actor=a;
 end $$;
@@ -112,7 +112,7 @@ begin
  if not found then raise insufficient_privilege; end if;
  select * into c from arnite_private.owner_recovery_contacts where actor=a and accepted and epoch=r.epoch;
  if not found or a=r.owner_id or arnite_private.recovery_contact_live(a,c.delegation_event) is distinct from true or
- not arnite_private.account_policy_allows_access() then raise insufficient_privilege; end if;
+ arnite_private.account_policy_allows_access() is distinct from true then raise insufficient_privilege; end if;
  perform arnite_private.coowner_require_fresh(a);
  sid:=(auth.jwt()->>'session_id')::uuid;
  select factor_id into fid from auth.sessions where id=sid and user_id=a;
@@ -160,9 +160,45 @@ declare creator_id uuid;
 begin
  perform 1 from arnite_private.owner_recovery_roster where singleton for update;
  select creator into creator_id from arnite_private.coowner_config where singleton for share;
- if auth.uid() is distinct from creator_id or not arnite_private.account_policy_allows_access() or
+ if auth.uid() is distinct from creator_id or arnite_private.account_policy_allows_access() is distinct from true or
  not exists(select 1 from public.arnite_profiles where id=creator_id and role='owner') then raise insufficient_privilege; end if;
  perform arnite_private.coowner_require_fresh(creator_id);
  update arnite_private.owner_recovery_requests set status='cancelled' where request_id=rid and status='pending' and owner_id=creator_id;
 end $$;
 revoke all on function arnite_private.recovery_cancel(uuid) from public,anon,authenticated,service_role;
+
+-- Minimal private tamper-resistant transition ledger; no identity proof or secret material.
+create table arnite_private.owner_recovery_audit (
+ event_id bigint generated always as identity primary key, at timestamptz not null default statement_timestamp(),
+ actor uuid, request_id uuid, contact_id uuid, event text not null
+ check(event in ('request_pending','request_cancelled','request_consumed','contact_invited','contact_accepted','contact_removed','contact_approved'))
+);
+alter table arnite_private.owner_recovery_audit enable row level security;
+revoke all on arnite_private.owner_recovery_audit from public,anon,authenticated,service_role;
+create trigger owner_recovery_audit_no_mutation before update or delete or truncate on arnite_private.owner_recovery_audit
+for each statement execute function arnite_private.coowner_audit_immutable();
+create function arnite_private.recovery_audit_transition() returns trigger
+language plpgsql security definer set search_path='' as $$
+declare ev text; rid uuid; contact uuid;
+begin
+ if tg_table_name='owner_recovery_requests' then
+  if tg_op='UPDATE' and new.status=old.status then return new; end if;
+  rid:=new.request_id; ev:='request_'||new.status;
+ elsif tg_table_name='owner_recovery_contacts' then
+  if tg_op='INSERT' then contact:=new.actor; ev:='contact_invited';
+  elsif tg_op='DELETE' then contact:=old.actor; ev:='contact_removed';
+  elsif new.accepted and not old.accepted then contact:=new.actor; ev:='contact_accepted';
+  else return new; end if;
+ elsif tg_table_name='owner_recovery_approvals' then
+  rid:=new.request_id; contact:=new.actor; ev:='contact_approved';
+ else raise insufficient_privilege; end if;
+ insert into arnite_private.owner_recovery_audit(actor,request_id,contact_id,event) values(auth.uid(),rid,contact,ev);
+ if tg_op='DELETE' then return old; end if; return new;
+end $$;
+revoke all on function arnite_private.recovery_audit_transition() from public,anon,authenticated,service_role;
+create trigger owner_recovery_request_audit after insert or update of status on arnite_private.owner_recovery_requests
+for each row execute function arnite_private.recovery_audit_transition();
+create trigger owner_recovery_contact_audit after insert or update of accepted or delete on arnite_private.owner_recovery_contacts
+for each row execute function arnite_private.recovery_audit_transition();
+create trigger owner_recovery_approval_audit after insert on arnite_private.owner_recovery_approvals
+for each row execute function arnite_private.recovery_audit_transition();
