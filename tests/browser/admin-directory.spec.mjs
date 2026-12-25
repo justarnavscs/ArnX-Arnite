@@ -67,18 +67,25 @@ test('role filter and sorting work immediately for a small directory with pagina
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth && document.body.scrollWidth<=innerWidth)).toBe(true)
   const region=page.getByRole('region',{name:'Scrollable user directory'})
   await expect(region).toHaveAttribute('tabindex','0')
-  expect(await region.evaluate(el=>el.scrollWidth>el.clientWidth && el.getBoundingClientRect().right<=innerWidth)).toBe(true)
+  expect(await region.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().right<=innerWidth)).toBe(true)
   await page.getByLabel('Sort users').selectOption('nameAsc')
   await expect(table.locator('tbody td:nth-child(4) span').filter({hasText:/^Moderator$/})).toBeVisible()
   await expect(table.locator('tbody td:nth-child(4) span').filter({hasText:/^Commenter$/}).first()).toBeVisible()
   const rows=table.locator('tbody tr')
   const layout=await rows.evaluateAll(elements=>elements.map(row=>{
-    const date=row.cells[2], badge=row.cells[3].querySelector('span'), select=row.cells[4].querySelector('select')
+    const date=row.cells[2], badge=row.cells[3].querySelector('span'), select=row.cells[4].querySelector('button')
     const rectCount=el=>{const range=document.createRange();range.selectNodeContents(el);return range.getClientRects().length}
     return {dateLines:rectCount(date),badgeLines:rectCount(badge),dateWrap:getComputedStyle(date).whiteSpace,badgeWrap:getComputedStyle(badge).whiteSpace,dateSize:parseFloat(getComputedStyle(date).fontSize),badgeSize:parseFloat(getComputedStyle(badge).fontSize),selectHeight:select?.getBoundingClientRect().height}
   }))
   expect(layout.length).toBe(25)
   expect(layout.every(row=>row.dateLines===1 && row.badgeLines===1 && row.dateWrap==='nowrap' && row.badgeWrap==='nowrap' && row.dateSize>=14 && row.badgeSize>=12 && (row.selectHeight===undefined || row.selectHeight>=44))).toBe(true)
+  const manage=page.getByRole('button',{name:'Manage Member 000'})
+  await expect(manage).toHaveAttribute('aria-expanded','false')
+  await manage.click()
+  await expect(page.getByLabel('Role for Member 000')).toBeVisible()
+  expect(await region.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+  await manage.click()
+  await expect(page.getByLabel('Role for Member 000')).toHaveCount(0)
 })
 
 test('large directory role filter finds admins beyond the overview sample with a bounded query', async ({page})=>{
