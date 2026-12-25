@@ -23,6 +23,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: node --test tests/build/public-release.test.mjs tests/server/owner-traffic-snapshot.test.mjs
+      - run: node --test tests/server/drive-oauth-protocol.test.mjs tests/server/drive-oauth-reserved-route.test.mjs
+      - run: node --test tests/server/private-audit-mirror-protocol.test.mjs tests/server/private-audit-source-mirror.test.mjs tests/server/private-audit-route.test.mjs
       - run: npm run build
       - run: npm run test:newsletter
       - run: npm run test:push
