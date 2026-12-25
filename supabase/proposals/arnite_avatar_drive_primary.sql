@@ -22,6 +22,21 @@ alter table arnite_private.avatar_drive_config enable row level security;
 alter table arnite_private.avatar_drive_objects enable row level security;
 revoke all on arnite_private.avatar_drive_config,arnite_private.avatar_drive_objects from public,anon,authenticated,service_role;
 
+-- Provider attribution cannot be switched back. Existing marked Blob rows remain unchanged;
+-- only a valid newly reserved pending row may acquire Drive provenance.
+create function arnite_private.avatar_drive_provider_guard() returns trigger
+language plpgsql set search_path='' as $$
+begin
+ if old.storage_provider is distinct from new.storage_provider and
+  not (old.storage_provider='blob' and new.storage_provider='drive' and old.state='pending'
+   and new.state='pending' and old.object_id=new.object_id and old.writer_session is not null
+   and old.writer_session=new.writer_session) then raise insufficient_privilege;end if;
+ return new;
+end $$;
+create trigger avatar_drive_provider_guard before update of storage_provider on arnite_private.avatar_files
+ for each row execute function arnite_private.avatar_drive_provider_guard();
+revoke all on function arnite_private.avatar_drive_provider_guard() from public,anon,authenticated,service_role;
+
 -- Retire mapping only after exact Drive deletion confirmation. A stale Blob cleaner cannot
 -- release a Drive mapping or its reserved capacity. No provider writes before reservation.
 create function arnite_private.avatar_drive_delete_guard() returns trigger
