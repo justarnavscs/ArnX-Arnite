@@ -3,7 +3,8 @@ import test from 'node:test'
 import { readFile } from 'node:fs/promises'
 import { createHmac, randomUUID } from 'node:crypto'
 import { PGlite } from '@electric-sql/pglite'
-import { createMirrorPull, signFixtureRequest, verifyFixtureResponse } from '../../prototypes/private-audit-mirror/protocol.mjs'
+import { signFixtureRequest, verifyFixtureResponse } from '../../prototypes/private-audit-mirror/protocol.mjs'
+import { createMirrorHttp } from '../../prototypes/private-audit-mirror/http.mjs'
 const actor='00000000-0000-4000-8000-000000000001'
 const target='00000000-0000-4000-8000-000000000002'
 const hmacKey='a'.repeat(64)
@@ -37,7 +38,17 @@ test('actual trusted source -> immutable indexed lanes -> authenticated mirror; 
  await db.exec('reset role; grant usage on schema arnite_audit_v1 to fixture_reader; grant execute on function arnite_audit_v1.claim_mirror_nonce(uuid),arnite_audit_v1.read_mirror_projection(text,bigint,integer) to fixture_reader; set role fixture_reader')
  await assert.rejects(db.query('select * from arnite_audit_v1.events'),e=>e.code==='42501')
  await assert.rejects(db.query('select * from arnite_audit_v1.mirror_config'),e=>e.code==='42501')
- const pull=createMirrorPull({enabled:true,key:hmacKey,claimNonce:async nonce=>(await db.query(claim,[nonce])).rows[0].claimed,readProjection:async q=>(await db.query(projection,[q.lane,q.after,q.limit])).rows[0].events})
+ const url='https://www.arnite.me/api/private-audit-mirror'
+ const http=createMirrorHttp({enabled:true,key:hmacKey,claimNonce:async nonce=>(await db.query(claim,[nonce])).rows[0].claimed,readProjection:async q=>(await db.query(projection,[q.lane,q.after,q.limit])).rows[0].events})
+ const pull=async ({body,signature})=>{
+  const res=await http(new Request(url,{method:'POST',headers:{'Content-Type':'application/json','X-Arnite-Mirror-Signature':signature},body}))
+  assert.equal(res.headers.get('Cache-Control'),'no-store, max-age=0')
+  return {status:res.status,body:await res.text(),signature:res.headers.get('X-Arnite-Mirror-Signature')}
+ }
+ assert.equal((await createMirrorHttp({enabled:false})(new Request(url))).status,404)
+ assert.equal((await http(new Request(url+'?secret=no'))).status,404)
+ assert.equal((await http(new Request(url,{method:'POST',headers:{'Content-Type':'text/plain'},body:'hello'}))).status,415)
+ assert.equal((await http(new Request(url,{method:'POST',headers:{'Content-Type':'application/json','X-Arnite-Mirror-Signature':'a'.repeat(64)},body:'x'.repeat(1025)}))).status,413)
  const q={v:1,lane:'admin',after:0,limit:1,at:Date.now(),nonce:randomUUID()}
  const req=signFixtureRequest(hmacKey,q)
  const response=await pull(req),events=verifyFixtureResponse(hmacKey,q,response)
