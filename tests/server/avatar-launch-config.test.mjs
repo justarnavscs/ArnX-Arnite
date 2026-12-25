@@ -38,3 +38,15 @@ test('daily Hobby cleanup runs only exact path and independent 120s function bud
   assert.equal(config.functions['api/avatar-cleanup.mjs'].maxDuration,120)
   assert.equal(config.git.deploymentEnabled['codex/arnite-avatar-stage-launch'],false)
 })
+
+test('owner pilot requires matching public expiry only and server-only stage identity',()=>{
+  const pilot={...fixture,VITE_ARNITE_AVATAR_OWNER_PILOT:'true',VITE_ARNITE_AVATAR_OWNER_PILOT_UNTIL:fixture.ARNITE_AVATAR_STAGE_UNTIL}
+  assert.equal(avatarRuntimeConfig(pilot,'operation',now).stageActor,fixture.ARNITE_AVATAR_STAGE_ACCOUNT_ID)
+  for(const env of [
+    {...pilot,VITE_ARNITE_AVATAR_OWNER_PILOT_UNTIL:undefined},
+    {...pilot,VITE_ARNITE_AVATAR_OWNER_PILOT_UNTIL:'2026-12-25T00:11:00Z'},
+    {...pilot,VITE_ARNITE_AVATAR_OWNER_PILOT:'false'},
+    {...pilot,VITE_ARNITE_ACCOUNT_AVATARS:'true'},
+    {...pilot,ARNITE_AVATAR_STAGE_ACCOUNT_ID:undefined,ARNITE_AVATAR_STAGE_UNTIL:undefined},
+  ]) assert.equal(avatarRuntimeConfig(env,'operation',now),null)
+})

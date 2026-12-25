@@ -2,7 +2,7 @@ import { expect,test } from '@playwright/test'
 const ID='67e5bb43-c6fa-4719-9d71-31f78680451f'
 const png='iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGNMmXaCgYGBiYGBgYGBAQAU3gHGhQQGWwAAAABJRU5ErkJggg=='
 const webp='UklGRroAAABXRUJQVlA4IK4AAAAwEQCdASoAAQABPm02mUmkIyKhICgAgA2JaW7hdrEe3AAAHf5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2ThQAD+/jSf//O1sMQVL//62vbeGFAAAAAAAAAAAAA='
-async function mock(page, initial={image:null}) {
+async function mock(page, initial={image:null}, role='commenter') {
   const calls=[]
   let current=initial
   const user={id:ID,email:'avatar-fixture@example.test',aud:'authenticated',app_metadata:{},user_metadata:{}}
@@ -10,7 +10,7 @@ async function mock(page, initial={image:null}) {
     const url=new URL(route.request().url())
     if(url.pathname.endsWith('/token')) return route.fulfill({json:{user,access_token:'fixture-access',refresh_token:'fixture-refresh',expires_in:3600}})
     if(url.pathname.endsWith('/arnite_account_acknowledgments')) return route.fulfill({json:[{policy_version:'2026-12-14'}]})
-    if(url.pathname.endsWith('/arnite_profiles')) return route.fulfill({json:{role:'commenter',display_name:'Avatar fixture'}})
+    if(url.pathname.endsWith('/arnite_profiles')) return route.fulfill({json:{role,display_name:'Avatar fixture'}})
     return route.fulfill({json:[]})
   })
   await page.route('**/api/avatar',route=>{
@@ -31,7 +31,8 @@ async function signIn(page){
   await page.getByRole('button',{name:'Log in',exact:true}).click()
   await expect(page.getByRole('heading',{name:'Your account'})).toBeVisible()
 }
-const off=process.env.ARNITE_TEST_AVATAR_OFF==='true'
+const pilot=process.env.ARNITE_TEST_AVATAR_OWNER_PILOT==='true'
+const off=pilot || process.env.ARNITE_TEST_AVATAR_OFF==='true'
 test('private profile photo selection is reviewed before any upload and does not transmit filename or identity',async({page})=>{
   test.skip(off,'flag-off build is checked separately')
   await page.setViewportSize({width:360,height:800})
@@ -69,11 +70,27 @@ test('storage outage falls back to initials while allowing private removal',asyn
 })
 
 test('production-default flag off renders ordinary account without photo request or upload controls',async({page})=>{
-  test.skip(!off,'flag-on build is checked separately')
+  test.skip(!off || pilot,'flag-on and owner pilot builds checked separately')
   const calls=await mock(page)
   await signIn(page)
   await expect(page.getByRole('heading',{name:'Your account'})).toBeVisible()
   await expect(page.getByLabel('Choose a private profile photo')).toHaveCount(0)
+  await expect(page.getByRole('region',{name:'Profile photo'})).toHaveCount(0)
+  expect(calls).toHaveLength(0)
+})
+
+test('owner pilot displays controls only for original Owner role after ordinary account proof',async({page})=>{
+  test.skip(!pilot,'Owner pilot build only')
+  const calls=await mock(page,{image:null},'owner')
+  await signIn(page)
+  await expect(page.getByText('Owner-only pilot.',{exact:false})).toBeVisible()
+  await expect(page.getByLabel('Choose a private profile photo')).toBeEnabled()
+  expect(calls).toEqual([{action:'read'}])
+})
+test('owner pilot hides controls and sends no request for Co-owner or general accounts',async({page})=>{
+  test.skip(!pilot,'Owner pilot build only')
+  const calls=await mock(page,{image:null},'co_owner')
+  await signIn(page)
   await expect(page.getByRole('region',{name:'Profile photo'})).toHaveCount(0)
   expect(calls).toHaveLength(0)
 })

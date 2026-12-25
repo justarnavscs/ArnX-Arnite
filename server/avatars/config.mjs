@@ -17,13 +17,16 @@ export function avatarRuntimeConfig(env, purpose, now = Date.now()) {
   if (purpose === 'operation') {
     if (env.ARNITE_ACCOUNT_AVATARS !== 'true') return null
     const actor = env.ARNITE_AVATAR_STAGE_ACCOUNT_ID, until = env.ARNITE_AVATAR_STAGE_UNTIL
+    const pilot=env.VITE_ARNITE_AVATAR_OWNER_PILOT, pilotUntil=env.VITE_ARNITE_AVATAR_OWNER_PILOT_UNTIL
+    const pilotSpecified=(!absent(pilot) && pilot!=='false') || !absent(pilotUntil)
     if (!absent(actor) || !absent(until)) {
+      if (pilotSpecified && (pilot!=='true' || pilotUntil!==until)) return null
       const expires = typeof until === 'string' && stageUtc.test(until) ? Date.parse(until) : NaN
       if (typeof actor !== 'string' || !stageUuid.test(actor) ||
           (!absent(env.VITE_ARNITE_ACCOUNT_AVATARS) && env.VITE_ARNITE_ACCOUNT_AVATARS !== 'false') ||
           !Number.isSafeInteger(now) || !Number.isFinite(expires) || expires<=now || expires-now>20*60*1000) return null
       stageActor = actor
-    } else if (env.VITE_ARNITE_ACCOUNT_AVATARS !== 'true') return null
+    } else if (pilotSpecified || env.VITE_ARNITE_ACCOUNT_AVATARS !== 'true') return null
   }
   if (purpose === 'cleanup' && env.ARNITE_AVATAR_CLEANUP_ENABLED !== 'true') return null
   const key = env.VITE_SUPABASE_PUBLISHABLE_KEY
