@@ -127,3 +127,40 @@ test('actual worker driver options pin TLS and reject arbitrary SQL before query
   assert.deepEqual(await query(text,values),{rows:[{obj:{object:null}}]})
   assert.deepEqual(calls,[{text,values}])
 })
+
+test('stage is server-only, bounded and denies non-allowlisted online identity before data operations',async()=>{
+  const actor='00000000-0000-4000-8000-000000000001'
+  const other='00000000-0000-4000-8000-000000000002'
+  const session='10000000-0000-4000-8000-000000000001'
+  const until=new Date(Date.now()+10*60*1000).toISOString().replace(/\.\d{3}Z$/u,'Z')
+  const stage={...fixture,VITE_ARNITE_ACCOUNT_AVATARS:'false',ARNITE_AVATAR_STAGE_ACCOUNT_ID:actor,ARNITE_AVATAR_STAGE_UNTIL:until}
+  assert.equal(avatarRuntimeConfig(stage,'operation').stageActor,actor)
+  for(const env of [
+    {...stage,ARNITE_AVATAR_STAGE_ACCOUNT_ID:undefined},
+    {...stage,ARNITE_AVATAR_STAGE_UNTIL:undefined},
+    {...stage,ARNITE_AVATAR_STAGE_UNTIL:'2000-01-01T00:00:00Z'},
+    {...stage,ARNITE_AVATAR_STAGE_UNTIL:'2099-01-01T00:00:00Z'},
+    {...stage,ARNITE_AVATAR_STAGE_ACCOUNT_ID:'invalid'},
+    {...stage,VITE_ARNITE_ACCOUNT_AVATARS:'true'},
+    {...stage,ARNITE_ACCOUNT_AVATARS:'false'},
+    {...stage,VERCEL_ENV:'preview'},
+  ]) assert.equal(avatarRuntimeConfig(env,'operation'),null)
+  assert.equal(avatarRuntimeConfig(fixture,'operation').stageActor,null)
+  assert.ok(avatarRuntimeConfig(stage,'cleanup'))
+  let selected=other, calls=0, online=0
+  const provider={
+    origin:stage.ARNITE_AVATAR_ORIGIN,
+    identity:async()=>{online++;return {actor:selected,session}},
+    operation:async(principal,action)=>{calls++;assert.equal(principal.actor,actor);assert.equal(action,'read');return {object:null}},
+    encode:()=>assert.fail('unexpected encode'),put:()=>assert.fail('unexpected put'),
+    read:()=>assert.fail('unexpected read'),cleanup:()=>assert.fail('unexpected cleanup')
+  }
+  const handler=avatarRoute(stage,async()=>({providerFromEnv:()=>provider}))
+  const denied=await call(handler)
+  assert.equal(denied.code,401);assert.equal(online,1);assert.equal(calls,0)
+  selected=actor
+  const accepted=await call(handler)
+  assert.deepEqual(accepted.body,{image:null});assert.equal(accepted.code,200);assert.equal(calls,1)
+  const forged=await call(handler,request({body:{action:'read',actor:other}}))
+  assert.equal(forged.code,400);assert.equal(calls,1)
+})

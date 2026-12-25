@@ -124,7 +124,7 @@ function configuredProvider(env, purpose) {
   const config = avatarRuntimeConfig(env,purpose)
   if (!config) return null
   try {
-    const { origin, url, key, storeId, worker } = config
+    const { origin, url, key, storeId, worker, stageActor } = config
     const backend = createClient(url, key, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       global: { fetch: (resource, init) => fetch(resource, {
@@ -154,7 +154,10 @@ function configuredProvider(env, purpose) {
         if (typeof candidate !== 'string') throw new Error('Invalid cleanup key')
         return runAvatarCleanup(cleanupIo,{candidate})
       },
-      identity: ledger.identity,
+      identity:async token=>{
+        const principal=await ledger.identity(token)
+        return !stageActor || principal?.actor===stageActor ? principal : null
+      },
       operation: ledger.operation,
       encode: encodeProfilePhoto,
       put: storage.put,

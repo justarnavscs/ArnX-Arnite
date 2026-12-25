@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Alert, Button } from './ui'
+import { avatarUiMode } from './avatar-access.js'
 
 const FILE_LIMIT = 1_000_000
 const DISPLAY_LIMIT = 66_668
-const enabled = import.meta.env.VITE_ARNITE_ACCOUNT_AVATARS === 'true'
+const settings = {
+  general: import.meta.env.VITE_ARNITE_ACCOUNT_AVATARS,
+  pilot: import.meta.env.VITE_ARNITE_AVATAR_OWNER_PILOT,
+  until: import.meta.env.VITE_ARNITE_AVATAR_OWNER_PILOT_UNTIL,
+}
 const photoTypes = { jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp' }
 const extensionOf = file => file?.name?.split('.').pop()?.toLowerCase() || ''
 
@@ -40,12 +45,24 @@ function toBase64(file) {
   })
 }
 
-export default function AccountAvatar({ userId, name }) {
+export default function AccountAvatar({userId,name,role}) {
+  const [now,setNow]=useState(()=>Date.now())
+  const mode=avatarUiMode(settings,role,now)
+  useEffect(()=>{
+    if(mode!=='pilot') return
+    const id=setTimeout(()=>setNow(Date.now()),Math.max(1,Date.parse(settings.until)-Date.now()+1))
+    return ()=>clearTimeout(id)
+  },[mode])
+  if(!mode) return null
+  return <PrivateAvatarControls key={userId} userId={userId} name={name} pilot={mode==='pilot'} />
+}
+
+function PrivateAvatarControls({ userId, name, pilot }) {
   const inFlight = useRef(false)
   const [selected, setSelected] = useState(null)
   const [image, setImage] = useState(null)
   const [hasPhoto, setHasPhoto] = useState(false)
-  const [busy, setBusy] = useState(enabled ? 'Loading…' : '')
+  const [busy, setBusy] = useState('Loading…')
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
   const [available, setAvailable] = useState(false)
@@ -53,7 +70,6 @@ export default function AccountAvatar({ userId, name }) {
     .map(word => String.fromCodePoint(word.codePointAt(0) || 65)).join('').toLocaleUpperCase()
 
   useEffect(() => {
-    if (!enabled) return
     const controller = new AbortController()
     requestAvatar(userId, 'read', null, controller.signal).then(photo => {
       if (!controller.signal.aborted) {
@@ -69,8 +85,6 @@ export default function AccountAvatar({ userId, name }) {
     })
     return () => controller.abort()
   }, [userId])
-
-  if (!enabled) return null
 
   async function update(action, file) {
     if (inFlight.current || busy || !available) return
@@ -99,6 +113,7 @@ export default function AccountAvatar({ userId, name }) {
 
   return <section aria-labelledby="account-avatar-title" className="mb-4 rounded-2xl border border-black/10 bg-white/60 p-6">
     <h2 id="account-avatar-title" className="mb-3 font-semibold">Profile photo</h2>
+    {pilot && <p className="mb-2 text-sm">Owner-only pilot. Keep any test image non-personal and remove it before the pilot ends.</p>}
     <div className="flex flex-wrap items-center gap-4">
       <div aria-hidden="true" className="grid h-16 w-16 place-items-center overflow-hidden rounded-full bg-[#ecdfcc] text-lg font-semibold text-[#4e3929]">
         {image ? <img alt="" width="64" height="64" className="h-16 w-16 object-cover" src={image} onError={() => setImage(null)} /> : initials}
