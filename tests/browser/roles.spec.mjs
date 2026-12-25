@@ -123,6 +123,7 @@ for (const role of ['owner', 'admin']) {
     await page.getByText('What each role can do').click()
     await expect(page.getByText(/Creates and edits own unpublished drafts/)).toBeVisible()
     await expect(page.getByLabel('Role for Fixture staff')).toHaveCount(0)
+    await page.getByRole('button',{name:'Manage Fixture member'}).click()
     const select = page.getByLabel('Role for Fixture member')
     if (role === 'admin') {
       await expect(select).toBeVisible()
