@@ -4,8 +4,8 @@ async function fixture(page) {
   const calls = []
   await page.route('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit', (route) => route.fulfill({
     contentType: 'application/javascript',
-    body: `window.turnstile = {
-      render(node, opts) { window.captchaFixture = opts; node.textContent = 'Fixture challenge'; return 'fixture' },
+    body: `window.captchaHistory = []; window.turnstile = {
+      render(node, opts) { window.captchaFixture = opts; window.captchaHistory.push(opts); node.textContent = 'Fixture challenge'; return 'fixture-' + window.captchaHistory.length },
       remove() { window.captchaFixture = null }
     }`,
   }))
@@ -119,4 +119,83 @@ test('320px authentication shell selects compact provider widget and permits nor
   await challenge(page,'compact-fixture-proof')
   await expect(page.getByRole('button',{name:'Log in',exact:true})).toBeEnabled()
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})
+
+test('transient network and timeout recover once, stale callbacks never submit and exhausted retry is manual',async({page})=>{
+  const calls=await fixture(page)
+  await page.setViewportSize({width:320,height:640})
+  await page.goto('/signin')
+  await expect(page.getByText('Fixture challenge')).toBeVisible()
+  await page.getByLabel('Email',{exact:true}).fill('member@example.com')
+  await page.getByLabel('Password',{exact:true}).fill('incorrect')
+  const submit=page.getByRole('button',{name:'Log in',exact:true})
+  expect(await page.evaluate(()=>window.captchaFixture['refresh-timeout'])).toBe('never')
+  expect(await page.evaluate(()=>window.captchaFixture.retry)).toBe('never')
+  expect(await page.evaluate(()=>window.captchaFixture.size)).toBe('compact')
+  await page.evaluate(()=>{
+    window.captchaHistory[0]['error-callback']('200500')
+    window.captchaHistory[0].callback('stale-before-retry')
+    window.captchaHistory[0]['timeout-callback']()
+  })
+  await expect(submit).toBeDisabled()
+  await expect.poll(()=>page.evaluate(()=>window.captchaHistory.length)).toBe(2)
+  await page.evaluate(()=>window.captchaHistory[0].callback('stale-after-retry'))
+  await expect(submit).toBeDisabled()
+  await page.evaluate(()=>window.captchaFixture['timeout-callback']())
+  await expect(page.getByText('The security check timed out. Try again.')).toBeVisible()
+  await page.evaluate(()=>window.captchaHistory[1].callback('retired-timeout'))
+  await page.waitForTimeout(1100)
+  expect(await page.evaluate(()=>window.captchaHistory.length)).toBe(2)
+  expect(calls.filter(c=>c.pathname.endsWith('/token'))).toHaveLength(0)
+  await expect(submit).toBeDisabled()
+  await page.getByRole('button',{name:'Try security check again'}).click()
+  await expect.poll(()=>page.evaluate(()=>window.captchaHistory.length)).toBe(3)
+  await page.evaluate(()=>window.captchaHistory[1].callback('stale-after-manual'))
+  await expect(submit).toBeDisabled()
+  await challenge(page,'fresh-after-manual')
+  await expect(submit).toBeEnabled()
+  const request=page.waitForRequest(r=>r.url().includes('/token?grant_type=password'))
+  await submit.click()
+  expect((await request).postDataJSON().gotrue_meta_security.captcha_token).toBe('fresh-after-manual')
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})
+
+test('permanent, clock and challenge errors are manual only with safe guidance',async({page})=>{
+  const calls=await fixture(page)
+  await page.goto('/signin')
+  await expect(page.getByText('Fixture challenge')).toBeVisible()
+  for(const [index,code,notice] of [
+    [1,'110200','The security check is not configured correctly for this site.'],
+    [2,200100,'Check that your device date and time are set automatically'],
+    [3,'600123','Verification did not complete.'],
+    [4,'private-provider-sentinel','The security check could not complete.']
+  ]) {
+    await page.evaluate(value=>window.captchaFixture['error-callback'](value),code)
+    await expect(page.getByRole('status').filter({hasText:notice})).toBeVisible()
+    await page.waitForTimeout(900)
+    expect(await page.evaluate(()=>window.captchaHistory.length)).toBe(index)
+    await page.evaluate(()=>window.captchaHistory.at(-1).callback('retired-token'))
+    await expect(page.getByRole('button',{name:'Log in',exact:true})).toBeDisabled()
+    await expect(page.getByText('private-provider-sentinel')).toHaveCount(0)
+    await page.getByRole('button',{name:'Try security check again'}).click()
+    await expect.poll(()=>page.evaluate(()=>window.captchaHistory.length)).toBe(index+1)
+  }
+  expect(calls.filter(c=>c.pathname.endsWith('/token'))).toHaveLength(0)
+})
+
+test('navigation retires pending retry and old widget cannot revive a new form',async({page})=>{
+  const calls=await fixture(page)
+  await page.goto('/signin')
+  await expect(page.getByText('Fixture challenge')).toBeVisible()
+  await page.evaluate(()=>{
+    window.captchaFixture['error-callback']('110600')
+    document.querySelector('a[href="/forgot"]').click()
+  })
+  await expect(page.getByRole('heading',{name:'Reset password'})).toBeVisible()
+  await expect.poll(()=>page.evaluate(()=>window.captchaHistory.length)).toBe(2)
+  await page.evaluate(()=>window.captchaHistory[0].callback('old-login'))
+  await page.waitForTimeout(1100)
+  expect(await page.evaluate(()=>window.captchaHistory.length)).toBe(2)
+  await expect(page.getByRole('button',{name:'Send reset link'})).toBeDisabled()
+  expect(calls.filter(c=>c.pathname.endsWith('/recover'))).toHaveLength(0)
 })

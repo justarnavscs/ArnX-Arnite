@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { captchaRecovery, MAX_AUTOMATIC_RETRIES, AUTOMATIC_RETRY_DELAY_MS } from './captcha-recovery.js'
 
 export const captchaEnabled = Boolean(import.meta.env.VITE_ARNITE_TURNSTILE_SITE_KEY?.trim())
 const sitekey = import.meta.env.VITE_ARNITE_TURNSTILE_SITE_KEY?.trim()
@@ -12,18 +13,22 @@ function loadTurnstile() {
     const script = document.createElement('script')
     script.src = scriptUrl
     script.async = true
-    const fail = () => {
+    let settled = false
+    const finish = (success) => {
+      if(settled) return
+      settled=true
       clearTimeout(timer)
-      script.remove()
-      reject(new Error('CAPTCHA unavailable'))
+      script.onerror=null
+      script.onload=null
+      if(success) resolve(window.turnstile)
+      else {
+        script.remove()
+        reject(new Error('CAPTCHA unavailable'))
+      }
     }
-    const timer = setTimeout(fail, 15000)
-    script.onerror = fail
-    script.onload = () => {
-      clearTimeout(timer)
-      if (window.turnstile?.render) resolve(window.turnstile)
-      else fail()
-    }
+    const timer = setTimeout(()=>finish(false),15000)
+    script.onerror = ()=>finish(false)
+    script.onload = ()=>finish(Boolean(window.turnstile?.render))
     document.head.append(script)
   }).catch((error) => {
     loader = undefined
@@ -38,6 +43,8 @@ export function useAuthCaptcha(needed = true) {
   const setContainer = useCallback((node) => { container.current = node }, [])
   const proof = useRef(null)
   const inFlight = useRef(false)
+  const epoch = useRef(0)
+  const automaticRetries = useRef(0)
   const [generation, setGeneration] = useState(0)
   const [status, setStatus] = useState('loading')
   const [ready, setReady] = useState(false)
@@ -45,55 +52,82 @@ export function useAuthCaptcha(needed = true) {
   useEffect(() => {
     if (!enabled) return
     let active = true
+    let retired = false
     let api
     let widget
     let expiry
-    function invalidate(state) {
-      if (!active) return
+    let retryTimer
+    const current = ()=>active && generation===epoch.current
+    function invalidate(state, retry = false) {
+      // No stale success from a failed, consumed, superseded or unmounted
+      // widget can reopen a protected request.
+      if (!current() || retired || inFlight.current) return
+      retired=true
       clearTimeout(expiry)
       proof.current = null
       setReady(false)
-      setStatus(state)
+      if (retry && automaticRetries.current < MAX_AUTOMATIC_RETRIES) {
+        automaticRetries.current++
+        setStatus('retrying')
+        retryTimer=setTimeout(()=>{
+          if (!current() || inFlight.current) return
+          epoch.current++
+          setStatus('loading')
+          setGeneration(epoch.current)
+        },AUTOMATIC_RETRY_DELAY_MS)
+      } else setStatus(state)
     }
     loadTurnstile().then((turnstile) => {
-      if (!active || !container.current) return
+      if (!current() || retired || !container.current) return
       api = turnstile
-      widget = api.render(container.current, {
-        sitekey,
-        theme: 'auto',
-        // Cloudflare's flexible widget has a 300px minimum. Use compact in the
-        // 320px layout, where the app's horizontal padding leaves less room.
-        size: container.current.clientWidth < 300 ? 'compact' : 'flexible',
-        'response-field': false,
-        'refresh-expired': 'never',
-        retry: 'never',
-        callback(token) {
-          if (!active || inFlight.current || typeof token !== 'string' || !token || token.length > 2048) return
-          clearTimeout(expiry)
-          proof.current = { token, expiresAt: Date.now() + 240000 }
-          setReady(true)
-          setStatus('ready')
-          expiry = setTimeout(() => invalidate('expired'), 240000)
-        },
-        'expired-callback': () => invalidate('expired'),
-        'timeout-callback': () => invalidate('expired'),
-        'error-callback': () => invalidate('error'),
-        'unsupported-callback': () => invalidate('error'),
-      })
-    }).catch(() => invalidate('error'))
+      try {
+        widget = api.render(container.current, {
+          sitekey,
+          theme: 'auto',
+          // Cloudflare's flexible widget has a 300px minimum. Use compact in the
+          // 320px layout, where the app's horizontal padding leaves less room.
+          size: container.current.clientWidth < 300 ? 'compact' : 'flexible',
+          'response-field': false,
+          'refresh-expired': 'never',
+          'refresh-timeout': 'never',
+          retry: 'never',
+          callback(token) {
+            if (!current() || retired || inFlight.current || typeof token !== 'string' || !token || token.length > 2048) return
+            clearTimeout(expiry)
+            proof.current = { token, expiresAt: Date.now() + 240000 }
+            setReady(true)
+            setStatus('ready')
+            expiry = setTimeout(() => invalidate('expired'), 240000)
+          },
+          'expired-callback': () => invalidate('expired'),
+          'timeout-callback': () => invalidate('timeout', true),
+          'error-callback': code => {
+            const next=captchaRecovery(code)
+            invalidate(next.status,next.retry)
+          },
+          'unsupported-callback': () => invalidate('unsupported'),
+        })
+      } catch { invalidate('error') }
+    }, () => invalidate('network', true))
     return () => {
       active = false
+      retired = true
       clearTimeout(expiry)
+      clearTimeout(retryTimer)
       proof.current = null
       if (api && widget !== undefined) api.remove(widget)
     }
   }, [generation, enabled])
 
   function reset() {
+    // Retire the previous generation synchronously, even before React unmounts
+    // it. A manual retry or a consumed token starts a fresh bounded cycle.
+    epoch.current++
+    automaticRetries.current=0
     proof.current = null
     setReady(false)
     setStatus('loading')
-    setGeneration((value) => value + 1)
+    setGeneration(epoch.current)
   }
 
   async function protectedRequest(request) {
@@ -117,4 +151,3 @@ export function useAuthCaptcha(needed = true) {
 
   return { enabled, ready: !enabled || ready, status, container: setContainer, reset, protectedRequest }
 }
-
