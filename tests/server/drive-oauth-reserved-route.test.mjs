@@ -217,3 +217,59 @@ test('same-origin owner start and callback cookie bind session without a browser
   assert.equal(await callback(b),ORIGIN+'/admin#drive-unavailable');assert.equal(exchanges,1)
   assert.throws(()=>createSyntheticBrowserBinding({mode:'production',enabled:true,clock:()=>clock,flow,verifyStartOwner:async()=>expected,lookupCallbackOwner:async()=>expected}))
 })
+
+
+test('no-bearer callback SQL binds original provider session and factor under lock',async()=>{
+  const db=new PGlite()
+  const owner='00000000-0000-4000-8000-000000000001',session='00000000-0000-4000-8000-000000000003',factor='00000000-0000-4000-8000-000000000005'
+  const factor2='00000000-0000-4000-8000-000000000006'
+  const digest='A'.repeat(43),browser='B'.repeat(43),receipt='C'.repeat(43),cipher='D'.repeat(16)+'.'+'E'.repeat(22)+'.ciphertext'
+  try{
+    await db.exec(`create schema auth; create schema arnite_private;
+create role anon; create role authenticated; create role service_role;
+create table public.arnite_profiles(id uuid primary key,role text,email text);
+create table arnite_private.coowner_config(singleton boolean primary key, creator uuid not null);
+create table auth.users(id uuid primary key,email text,deleted_at timestamptz,is_anonymous boolean,email_confirmed_at timestamptz,banned_until timestamptz);
+create table auth.sessions(id uuid primary key,user_id uuid,factor_id uuid,aal text,oauth_client_id uuid,not_after timestamptz);
+create table auth.mfa_factors(id uuid primary key,user_id uuid,status text,factor_type text);
+insert into public.arnite_profiles values ('${owner}','owner','synthetic@example.invalid');
+insert into arnite_private.coowner_config values(true,'${owner}');
+insert into auth.users values('${owner}','synthetic@example.invalid',null,false,statement_timestamp(),null);
+insert into auth.mfa_factors values('${factor}','${owner}','verified','totp'), ('${factor2}','${owner}','verified','totp');
+insert into auth.sessions values('${session}','${owner}','${factor}','aal2',null,null);
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.uid',true),'')::uuid$$;
+create function auth.jwt() returns jsonb language sql stable as $$select jsonb_build_object('session_id',current_setting('test.sid',true),'amr',jsonb_build_array(jsonb_build_object('method','totp','timestamp',nullif(current_setting('test.proof',true),'')::bigint)))$$;
+create function arnite_private.coowner_require_fresh(actor uuid) returns void language plpgsql as $$begin if current_setting('test.fresh',true) is distinct from 'yes' then raise insufficient_privilege; end if; end$$;`)
+    await db.exec(await readFile(new URL('../../supabase/proposals/arnite_drive_oauth_custody.sql',import.meta.url),'utf8'))
+    await db.exec(await readFile(new URL('../../supabase/proposals/arnite_drive_oauth_callback_binding.sql',import.meta.url),'utf8'))
+    for(const role of ['anon','authenticated','service_role']){
+      const acl=await db.query("select has_function_privilege($1,'arnite_private.drive_callback_lookup(text,text)','EXECUTE') as lookup,has_function_privilege($1,'arnite_private.drive_callback_consume(text,text,text,uuid,uuid,uuid)','EXECUTE') as consume,has_function_privilege($1,'arnite_private.drive_callback_vault_insert(text,text,uuid,uuid,uuid,text,integer,text)','EXECUTE') as vault",[role])
+      assert.deepEqual(acl.rows[0],{lookup:false,consume:false,vault:false})
+    }
+    const start=async()=>{
+      await db.query("select set_config('test.uid',$1,false),set_config('test.sid',$2,false),set_config('test.fresh','yes',false),set_config('test.proof',floor(extract(epoch from statement_timestamp())-120)::bigint::text,false)",[owner,session])
+      await db.query('select arnite_private.drive_state_insert($1,$2,$3)',[digest,browser,cipher])
+      // Simulate callback with no provider bearer claims at all.
+      await db.exec("select set_config('test.uid','',false),set_config('test.sid','',false),set_config('test.fresh','no',false),set_config('test.proof','',false)")
+    }
+    const lookup=(b=browser)=>db.query('select * from arnite_private.drive_callback_lookup($1,$2)',[digest,b])
+    const consume=(f=factor)=>db.query('select arnite_private.drive_callback_consume($1,$2,$3,$4,$5,$6) as state',[digest,browser,receipt,owner,session,f])
+    const vault=()=>db.query('select arnite_private.drive_callback_vault_insert($1,$2,$3,$4,$5,$6,$7,$8)',[receipt,browser,owner,session,factor,'synthetic-google-sub',1,cipher])
+    await start();await assert.rejects(lookup('Z'.repeat(43)))
+    const current=(await lookup()).rows[0]
+    assert.equal(current.owner_id,owner);assert.equal(current.session_id,session);assert.equal(current.factor_id,factor)
+    assert.ok(new Date(current.proof_expires_at).getTime()-Date.now()<240000)
+    await db.query('update auth.sessions set factor_id=$1 where id=$2',[factor2,session]);await assert.rejects(consume());await assert.rejects(consume(factor2))
+    await db.query('update auth.sessions set factor_id=$1 where id=$2',[factor,session])
+    await db.exec("update auth.users set banned_until=statement_timestamp()+interval '1 hour'");await assert.rejects(consume())
+    await db.exec("update auth.users set banned_until=null")
+    await db.exec("update arnite_private.drive_oauth_state set proof_expires_at=statement_timestamp()-interval '1 second'");await assert.rejects(consume())
+    await start()
+    assert.equal((await consume()).rows[0].state,cipher);await assert.rejects(consume())
+    await db.query('delete from auth.sessions where id=$1',[session]);await assert.rejects(vault())
+    await db.query("insert into auth.sessions values($1,$2,$3,'aal2',null,null)",[session,owner,factor])
+    await vault();await assert.rejects(vault())
+    const rows=(await db.query('select subject,refresh_ciphertext from arnite_private.drive_oauth_vault')).rows
+    assert.deepEqual(rows,[{subject:'synthetic-google-sub',refresh_ciphertext:cipher}])
+  }finally{await db.close()}
+})
