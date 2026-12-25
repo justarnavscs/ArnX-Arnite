@@ -9,7 +9,7 @@ jobs:
   provider:
     if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'codex/arnite-general-native-moderation-review' || github.head_ref == 'codex/arnite-staff-moderation')
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -20,3 +20,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: bash tests/integration/provider-general-ci.sh
+      - if: github.head_ref == 'codex/arnite-staff-moderation'
+        run: npx playwright install --with-deps chromium
+      - if: github.head_ref == 'codex/arnite-staff-moderation'
+        run: ARNITE_TEST_STAFF_MODERATION=true npx playwright test tests/browser/owner-authenticator.spec.mjs --grep 'Staff moderation opt-in'
