@@ -114,7 +114,9 @@ export default function SiteEditor({ canPublish = true, accountBack = false, del
         setNotice('Private draft saved. The public homepage is unchanged.')
       }
     } catch (reason) {
-      setError(reason?.code === 'PT409'
+      setError(reason?.code === 'PT428' && delegatedPublish
+        ? 'Verify a fresh authenticator in Your account, then review and publish again.'
+        : reason?.code === 'PT409'
         ? 'Another tab changed this draft or the live homepage. Reload versions before saving.'
         : 'The server did not confirm this change. Your preview is still available.')
     } finally {
