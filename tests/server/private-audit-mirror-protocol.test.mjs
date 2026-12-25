@@ -51,7 +51,7 @@ test('bound worker staged append is idempotent and stops on conflicting owner ed
  assert.throws(()=>mirrorAppend(sheet,initial,rows,()=>{throw Error('fixture state write failed')}))
  assert.equal(cells.length,3)
  // Request after crash carries old cursor; suffix is exact, no duplicate.
- mirrorAppend(sheet,initial,rows,n=>{next=n})
+ // Script Properties persists JSON, independently of the Sheet cell array.\n mirrorAppend(sheet,initial,rows,n=>{next=JSON.parse(JSON.stringify(n))})
  assert.equal(writes,1)
  assert.equal(next.cursor,2)
  const later=[[3,at,'unblock','confirmed',event.actor,'',event.hash]]
