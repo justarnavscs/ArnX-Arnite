@@ -114,3 +114,8 @@ test('only pinned encrypted custody can refresh Drive token; no extra or rotated
  scope='https://www.googleapis.com/auth/drive';await assert.rejects(obtain());assert.equal(calls,2)
  vault={...vault,subject:'999'};await assert.rejects(obtain());assert.equal(calls,2)
 })
+
+test('folder readiness is read-only and rejects missing private grants or quota before bytes',async()=>{
+ const f=fixture();assert.equal(await f.storage.probe(),true);assert.equal(f.getUploads(),0);assert.ok(f.paths.every(p=>p.startsWith('GET ')))
+ for(const change of [x=>x.setShared(true),x=>x.setWrongParent(true),x=>x.setLowQuota(true)]){const q=fixture();change(q);await assert.rejects(q.storage.probe());assert.equal(q.getUploads(),0);assert.ok(q.paths.every(p=>p.startsWith('GET ')))}
+})
