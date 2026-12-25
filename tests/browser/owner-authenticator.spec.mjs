@@ -15,7 +15,7 @@ const factor = { id: factorId, factor_type: 'totp', status: 'verified', friendly
 const encode = (input) => Buffer.from(JSON.stringify(input)).toString('base64url')
 
 async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, enrollDisabled = false,
-  realElevation = true, wrongSignature = false, verifiedEmail = true, qrMarkup = svg, setupKey = sampleSetupKey, moderation = null } = {}) {
+  staffReview = null, realElevation = true, wrongSignature = false, verifiedEmail = true, qrMarkup = svg, setupKey = sampleSetupKey, moderation = null } = {}) {
   const keys = generateKeyPairSync('ec', { namedCurve: 'P-256' })
   const alt = wrongSignature ? generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey : null
   const kid = randomUUID()
@@ -26,7 +26,8 @@ async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, en
     const now = Math.floor(Date.now() / 1000)
     const unsigned = encode({ typ: 'JWT', alg: 'ES256', kid }) + '.' + encode({
       iss: api + '/auth/v1', sub: ownerId, aud: 'authenticated', role: 'authenticated',
-      session_id: ownerId, iat: now, exp: now + 3600, aal,
+      session_id: ownerId, iat: now, exp: now + 3600, aal, is_anonymous:false,
+      amr:aal==='aal2'?[{method:'totp',timestamp:now-(staffReview?.stale?600:0)}]:[{method:'password',timestamp:now}],
     })
     const sig = createSign('SHA256').update(unsigned)
       .sign({ key: alt ?? keys.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url')
@@ -72,11 +73,19 @@ async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, en
     }
     if (path.endsWith('/arnite_owner_notification_activity')) return route.fulfill({ json: [] })
     if (path.endsWith('/arnite_posts')) return route.fulfill({ json: [{ id: ownerId, title: 'Fixture article', summary: 'Preserved message' }] })
-    if (moderation && path.endsWith('/arnite_profiles') && !new URL(request.url()).searchParams.has('id')) {
+    if ((moderation || staffReview) && path.endsWith('/arnite_profiles') && !new URL(request.url()).searchParams.has('id')) {
       return route.fulfill({ json: [
         { id: ownerId, display_name: 'Fixture owner', email, role, created_at: '2026-12-16T00:00:00Z' },
-        { id: moderation.target, display_name: 'Fixture member', email: 'member@example.test', role: 'commenter', created_at: '2026-12-16T00:00:00Z' },
+        { id: (moderation || staffReview).target, display_name: 'Fixture member', email: 'member@example.test', role: staffReview?.targetRole ?? 'commenter', created_at: '2026-12-16T00:00:00Z' },
       ] })
+    }
+    if (staffReview && (path.endsWith('/arnite_set_coowner') || path.endsWith('/arnite_set_managing_director'))) {
+      const body=request.postDataJSON()
+      staffReview.calls.push(body)
+      const claims=JSON.parse(Buffer.from(request.headers().authorization.split('.')[1],'base64url'))
+      if(claims.aal!=='aal2' || staffReview.denied) return route.fulfill({status:428,json:{code:'PT428',message:'Verify'}})
+      expect(claims.amr.some(entry=>entry.method==='totp')).toBe(true)
+      return route.fulfill({json:null})
     }
     if (moderation && path.endsWith('/arnite_account_control_status_for')) return route.fulfill({ json: {
       enabled: moderation.enabled, creator: moderation.creator !== false, canary:true, allowed_ids:[moderation.target], restrictions: moderation.restriction ? [moderation.restriction] : [],
@@ -267,6 +276,7 @@ test('direct per-user block controls require explicit confirmation and fresh aut
   const writes = await mockOwnerAuth(page, { alreadyEnrolled: true, moderation })
   await logIn(page)
   await page.goto('/admin')
+  await page.getByRole('button',{name:'Manage Fixture member'}).click()
   const member = page.getByRole('region', { name: 'Moderate Fixture member' })
   await expect(member).toBeVisible()
   const dialog = page.getByRole('dialog')
@@ -320,6 +330,7 @@ for (const viewport of [{width:320,height:568},{width:390,height:844},{width:136
     await mockOwnerAuth(page,{alreadyEnrolled:true,moderation})
     await logIn(page)
     await page.goto('/admin')
+    await page.getByRole('button',{name:'Manage Fixture member'}).click()
     const section=page.locator('section[aria-label="Moderate Fixture member"]')
     const trigger=section.getByRole('button',{name:'Suspend',exact:true})
     await expect(trigger).toBeVisible()
@@ -404,6 +415,7 @@ test('general native controls are ordinary-member-only with conspicuous retained
  })
  await logIn(page);await page.goto('/admin')
  await expect(page.getByText(/Preissued JWTs may retain direct API access until expiry/)).toBeVisible()
+ await page.getByRole('button',{name:'Manage Fixture member'}).click()
  const member=page.getByRole('region',{name:'Moderate Fixture member'})
  await expect(member).toBeVisible()
  await expect(page.getByRole('region',{name:'Moderate Fixture owner'})).toHaveCount(0)
@@ -449,3 +461,63 @@ test.describe('Admin-only optional enrollment gate',()=>{
     expect(writes).toEqual([])
   })
 })
+
+for (const scenario of ['assign co-owner','assign managing director','revoke co-owner','revoke managing director','cancel','wrong-code','stale','denied']) {
+  test('Compact staff role review '+scenario,async({page})=>{
+    await page.setViewportSize({width:320,height:568})
+    const kind=scenario.includes('managing director')?'managing_director':'co_owner'
+    const label=kind==='co_owner'?'Co-owner':'Managing Director'
+    const promote=!scenario.startsWith('revoke')
+    const staffReview={target:'c3000000-0000-4000-8000-000000000002',targetRole:promote?'admin':kind,calls:[],stale:scenario==='stale',denied:scenario==='denied'}
+    const writes=await mockOwnerAuth(page,{alreadyEnrolled:true,staffReview})
+    await logIn(page)
+    await page.goto('/admin')
+    const manage=page.getByRole('button',{name:'Manage Fixture member'})
+    await expect(manage).toBeVisible()
+    await expect(manage).toHaveAttribute('aria-expanded','false')
+    expect(await page.getByRole('button',{name:'Assign Co-owner'}).count()).toBe(0)
+    await expect(page.getByRole('button',{name:'Manage Fixture owner'})).toHaveCount(0)
+    await manage.click()
+    const action=page.getByRole('button',{name:(promote?'Assign ':'Revoke ')+label})
+    await expect(action).toBeVisible()
+    expect((await action.boundingBox()).height).toBeGreaterThanOrEqual(44)
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+    page.once('dialog',dialog=>dialog.accept())
+    await action.click()
+    const dialog=page.getByRole('dialog',{name:(promote?'Assign ':'Revoke ')+label})
+    await expect(dialog.getByText('Verify a fresh owner authenticator to continue.')).toBeVisible()
+    const box=await dialog.boundingBox()
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x+box.width).toBeLessThanOrEqual(321)
+    expect(box.y+box.height).toBeLessThanOrEqual(569)
+    const reviewed={target:staffReview.target,expected_role:staffReview.targetRole,promote}
+    expect(staffReview.calls).toEqual([reviewed])
+    if(scenario==='cancel'){
+      await dialog.getByRole('button',{name:'Cancel verification'}).click()
+      await expect(dialog).toHaveCount(0)
+      await expect(action).toBeFocused()
+      expect(writes).toEqual([])
+      expect(staffReview.calls).toEqual([reviewed]);return
+    }
+    await dialog.getByLabel('Six-digit authenticator code').fill(scenario==='wrong-code'?'654321':testCode)
+    await dialog.getByRole('button',{name:'Verify code',exact:true}).click()
+    const confirm=dialog.getByRole('button',{name:'Confirm '+(promote?'assign ':'revoke ')+label.toLowerCase()})
+    if(['wrong-code','stale'].includes(scenario)){
+      await expect(dialog.getByRole('alert')).toBeVisible()
+      await expect(confirm).toHaveCount(0)
+      expect(staffReview.calls).toEqual([reviewed]);return
+    }
+    await expect(confirm).toBeVisible()
+    expect(staffReview.calls).toEqual([reviewed])
+    expect(writes).toEqual(['challenge','verify'])
+    await confirm.click()
+    if(scenario==='denied'){
+      await expect(dialog.getByText(/Role change not confirmed/)).toBeVisible()
+      await expect(page.getByText(label+' assigned.')).toHaveCount(0)
+    }else{
+      await expect(dialog).toHaveCount(0)
+      await expect(page.getByText(label+(promote?' assigned.':' revoked; Admin retained.'))).toBeVisible()
+    }
+    expect(staffReview.calls).toEqual([reviewed,reviewed])
+  })
+}
