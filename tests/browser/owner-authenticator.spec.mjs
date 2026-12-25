@@ -79,6 +79,10 @@ async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, en
         { id: (moderation || staffReview).target, display_name: 'Fixture member', email: 'member@example.test', role: staffReview?.targetRole ?? 'commenter', created_at: '2026-12-16T00:00:00Z' },
       ] })
     }
+    if(staffReview && path.endsWith('/arnite_staff_promotion_status')) {
+      staffReview.statusCalls.push(request.postDataJSON())
+      return staffReview.eligibility==='network' ? route.abort() : route.fulfill({json:staffReview.eligibility??'eligible'})
+    }
     if (staffReview && (path.endsWith('/arnite_set_coowner') || path.endsWith('/arnite_set_managing_director'))) {
       const body=request.postDataJSON()
       staffReview.calls.push(body)
@@ -462,13 +466,13 @@ test.describe('Admin-only optional enrollment gate',()=>{
   })
 })
 
-for (const scenario of ['assign co-owner','assign managing director','revoke co-owner','revoke managing director','cancel','wrong-code','stale','denied']) {
+for (const scenario of ['assign co-owner','assign managing director','revoke co-owner','revoke managing director','cancel','wrong-code','stale','denied','ineligible','eligibility-unavailable']) {
   test('Compact staff role review '+scenario,async({page})=>{
     await page.setViewportSize({width:320,height:568})
     const kind=scenario.includes('managing director')?'managing_director':'co_owner'
     const label=kind==='co_owner'?'Co-owner':'Managing Director'
     const promote=!scenario.startsWith('revoke')
-    const staffReview={target:'c3000000-0000-4000-8000-000000000002',targetRole:promote?'admin':kind,calls:[],stale:scenario==='stale',denied:scenario==='denied'}
+    const staffReview={target:'c3000000-0000-4000-8000-000000000002',targetRole:promote?'admin':kind,calls:[],statusCalls:[],stale:scenario==='stale',denied:scenario==='denied',eligibility:scenario==='ineligible'?'needs_authenticators':scenario==='eligibility-unavailable'?'network':'eligible'}
     const writes=await mockOwnerAuth(page,{alreadyEnrolled:true,staffReview})
     await logIn(page)
     await page.goto('/admin')
@@ -482,22 +486,34 @@ for (const scenario of ['assign co-owner','assign managing director','revoke co-
     await expect(action).toBeVisible()
     expect((await action.boundingBox()).height).toBeGreaterThanOrEqual(44)
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
-    page.once('dialog',dialog=>dialog.accept())
     await action.click()
     const dialog=page.getByRole('dialog',{name:(promote?'Assign ':'Revoke ')+label})
+    if(['ineligible','eligibility-unavailable'].includes(scenario)){
+      await expect(dialog.getByText(scenario==='ineligible'?/This Admin needs two verified authenticators/:/Eligibility could not be confirmed/)).toBeVisible()
+      await expect(dialog.getByLabel('Six-digit authenticator code')).toHaveCount(0)
+      expect(staffReview.calls).toEqual([]);expect(writes).toEqual([])
+      staffReview.eligibility='eligible'
+      await dialog.getByRole('button',{name:'Refresh eligibility'}).click()
+      await expect(dialog.getByText('Verify a fresh owner authenticator to continue.')).toBeVisible()
+      expect(staffReview.statusCalls).toEqual([{target:staffReview.target,kind},{target:staffReview.target,kind}])
+      await dialog.getByRole('button',{name:'Cancel verification'}).click()
+      await expect(action).toBeFocused()
+      return
+    }
     await expect(dialog.getByText('Verify a fresh owner authenticator to continue.')).toBeVisible()
+    expect(staffReview.statusCalls).toEqual(promote?[{target:staffReview.target,kind}]:[])
     const box=await dialog.boundingBox()
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.x+box.width).toBeLessThanOrEqual(321)
     expect(box.y+box.height).toBeLessThanOrEqual(569)
     const reviewed={target:staffReview.target,expected_role:staffReview.targetRole,promote}
-    expect(staffReview.calls).toEqual([reviewed])
+    expect(staffReview.calls).toEqual([])
     if(scenario==='cancel'){
       await dialog.getByRole('button',{name:'Cancel verification'}).click()
       await expect(dialog).toHaveCount(0)
       await expect(action).toBeFocused()
       expect(writes).toEqual([])
-      expect(staffReview.calls).toEqual([reviewed]);return
+      expect(staffReview.calls).toEqual([]);return
     }
     await dialog.getByLabel('Six-digit authenticator code').fill(scenario==='wrong-code'?'654321':testCode)
     await dialog.getByRole('button',{name:'Verify code',exact:true}).click()
@@ -505,19 +521,29 @@ for (const scenario of ['assign co-owner','assign managing director','revoke co-
     if(['wrong-code','stale'].includes(scenario)){
       await expect(dialog.getByRole('alert')).toBeVisible()
       await expect(confirm).toHaveCount(0)
-      expect(staffReview.calls).toEqual([reviewed]);return
+      expect(staffReview.calls).toEqual([]);return
     }
     await expect(confirm).toBeVisible()
-    expect(staffReview.calls).toEqual([reviewed])
+    await expect(confirm).toBeFocused()
+    expect(staffReview.calls).toEqual([])
     expect(writes).toEqual(['challenge','verify'])
     await confirm.click()
     if(scenario==='denied'){
-      await expect(dialog.getByText(/Role change not confirmed/)).toBeVisible()
+      await expect(dialog.getByText(/Owner authenticator proof expired or changed/)).toBeVisible()
       await expect(page.getByText(label+' assigned.')).toHaveCount(0)
+      await expect(dialog.getByLabel('Six-digit authenticator code')).toBeVisible()
+      expect(staffReview.calls).toEqual([reviewed])
+      staffReview.denied=false
+      await dialog.getByLabel('Six-digit authenticator code').fill(testCode)
+      await dialog.getByRole('button',{name:'Verify code',exact:true}).click()
+      await expect(confirm).toBeFocused()
+      await confirm.click()
+      await expect(dialog).toHaveCount(0)
+      expect(staffReview.calls).toEqual([reviewed,reviewed]);return
     }else{
       await expect(dialog).toHaveCount(0)
       await expect(page.getByText(label+(promote?' assigned.':' revoked; Admin retained.'))).toBeVisible()
     }
-    expect(staffReview.calls).toEqual([reviewed,reviewed])
+    expect(staffReview.calls).toEqual([reviewed])
   })
 }

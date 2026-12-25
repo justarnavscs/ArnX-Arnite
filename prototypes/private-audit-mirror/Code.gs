@@ -1,7 +1,7 @@
 /** @OnlyCurrentDoc */
 // Prototype. Install manually only after security approval, endpoint and quotas verified.
 // No setup function, no trigger creation, no Google account credentials in Arnite.
-const MIRROR_CONFIG = {url:'https://www.arnite.me/api/private-audit-mirror',maxBatch:25}
+const MIRROR_CONFIG = {url:'https://www.arnite.me/api/private-audit-mirror',maxBatch:25,maxRowsPerLane:50000}
 const MIRROR_LANES = {admin:['ban','suspend','unblock','role_change','publish','push_send','delete'],staff:['login','logout','factor_enroll','factor_revoke']}
 const MIRROR_HEADER = ['Sequence','Timestamp UTC ms','Event','Phase','Actor ref','Target ref','Hash']
 function mirrorHex(bytes) {return bytes.map(x=>(x&255).toString(16).padStart(2,'0')).join('')}
@@ -25,13 +25,20 @@ function mirrorAppend(sheet,state,rows,setState,headerRow=1){
  mirrorRequire(Number.isInteger(headerRow)&&headerRow>=1&&headerRow<=20)
  mirrorRequire(mirrorKeys(state,['cursor','last'])&&mirrorNumber(state.cursor)&&(state.cursor===0?state.last===null:Array.isArray(state.last)&&state.last.length===7&&state.last[0]===state.cursor))
  mirrorRequire(mirrorSame(sheet.getRange(headerRow,1,1,7).getValues()[0],MIRROR_HEADER))
+ // Conservative local cap, not a claim of aggregate Drive usage. Stop without deleting history.
+ mirrorRequire(state.cursor+rows.length<=MIRROR_CONFIG.maxRowsPerLane)
  const start=state.cursor+headerRow+1
  if(state.cursor>0)mirrorRequire(mirrorSame(sheet.getRange(start-1,1,1,7).getValues()[0],state.last))
  const suffix=sheet.getLastRow()-start+1
  mirrorRequire(suffix>=0&&suffix<=rows.length)
  if(suffix)mirrorRequire(mirrorSame(sheet.getRange(start,1,suffix,7).getValues(),rows.slice(0,suffix)))
  // Every permissible text field is a bounded enum/hex, never a formula or raw user input.
- if(rows.length>suffix)sheet.getRange(start+suffix,1,rows.length-suffix,7).setValues(rows.slice(suffix))
+ if(rows.length>suffix){
+  const end=start+rows.length-1,maxRows=sheet.getMaxRows()
+  mirrorRequire(Number.isInteger(maxRows)&&maxRows>=headerRow&&end<=headerRow+MIRROR_CONFIG.maxRowsPerLane)
+  if(end>maxRows)sheet.insertRowsAfter(maxRows,end-maxRows)
+  sheet.getRange(start+suffix,1,rows.length-suffix,7).setValues(rows.slice(suffix))
+ }
  if(rows.length){mirrorRequire(mirrorSame(sheet.getRange(start,1,rows.length,7).getValues(),rows));setState({cursor:rows[rows.length-1][0],last:rows[rows.length-1]})}
 }
 function runAuditMirror(){

@@ -245,34 +245,18 @@ function AdminPanelForActor({user, role}) {
     )
   }
 
-  async function changeCoowner(target, promote, event) {
+  function changeCoowner(target, promote, event) {
     if (!coownerFeatureEnabled || !isOwner || target.uid === user.id || target.role !== (promote ? 'admin' : 'co_owner')) return
-    if (!window.confirm((promote ? 'Assign Co-owner to ' : 'Revoke Co-owner from ') + target.displayName + '? The original Owner remains protected.')) return
     staffTrigger.current=event.currentTarget
-    setBusyUid(target.uid); setMessage(''); setSuccess('')
-    try {
-      authResult(await supabase.rpc('arnite_set_coowner', { target:target.uid, expected_role:target.role, promote }))
-      setSuccess(promote ? 'Co-owner assigned.' : 'Co-owner revoked; Admin retained.')
-      refreshDirectory()
-    } catch(error) {
-      if(error?.code === 'PT428') setStaffReview({kind:'co_owner',target,promote})
-      else setMessage('Co-owner change rejected. Check the account eligibility and refresh.')
-    } finally { setBusyUid(null) }
+    setMessage(''); setSuccess('')
+    setStaffReview({kind:'co_owner',target,promote})
   }
 
-  async function changeManagingDirector(target, promote, event) {
+  function changeManagingDirector(target, promote, event) {
     if (!managingDirectorFeatureEnabled || !isOwner || target.uid === user.id || target.role !== (promote ? 'admin' : 'managing_director')) return
-    if (!window.confirm((promote ? 'Assign Managing Director to ' : 'Revoke Managing Director from ') + target.displayName + '? The original Owner remains protected.')) return
     staffTrigger.current=event.currentTarget
-    setBusyUid(target.uid); setMessage(''); setSuccess('')
-    try {
-      authResult(await supabase.rpc('arnite_set_managing_director', { target:target.uid, expected_role:target.role, promote }))
-      setSuccess(promote ? 'Managing Director assigned.' : 'Managing Director revoked; Admin retained.')
-      refreshDirectory()
-    } catch(error) {
-      if(error?.code === 'PT428') setStaffReview({kind:'managing_director',target,promote})
-      else setMessage('Managing Director change rejected. Check the account eligibility and refresh.')
-    } finally { setBusyUid(null) }
+    setMessage(''); setSuccess('')
+    setStaffReview({kind:'managing_director',target,promote})
   }
 
   async function setRole(uid, newRole) {
@@ -337,7 +321,7 @@ function AdminPanelForActor({user, role}) {
       </details>
       <div className="mt-4 space-y-4">
         <Alert>{message}</Alert>
-        {isOwner && staffReview && <StaffRoleReview actorId={user.id} review={staffReview} restoreFocus={staffTrigger}
+        {isOwner && staffReview && <StaffRoleReview key={staffReview.target.uid+':'+staffReview.kind+':'+staffReview.promote} actorId={user.id} review={staffReview} restoreFocus={staffTrigger}
           onCancel={() => setStaffReview(null)}
           onChanged={() => {
             const label=staffReview.kind==='co_owner'?'Co-owner':'Managing Director'

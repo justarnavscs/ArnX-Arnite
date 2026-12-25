@@ -27,11 +27,19 @@ test('Co-owner proposal protects pinned owner, fresh assignment, restricted dele
  for(const [u,s,f] of [[OWNER,OS,OF],[ADMIN,CS,CF]]){await q("insert into auth.mfa_factors values($1,$2,'verified','totp')",[f,u]);await q("insert into auth.sessions values($1,$2,'aal2',now()+interval '1 hour',$3)",[s,u,f])}
  await db.exec('update arnite_private.account_policy_config set enforce_account_access=true')
  await db.exec(await readFile('supabase/proposals/arnite_coowner.sql','utf8'))
+ await db.exec(await readFile('supabase/proposals/arnite_managing_director.sql','utf8'))
+ await db.exec(await readFile('supabase/proposals/arnite_staff_promotion_status.sql','utf8'))
  const subject=async(actor=OWNER,sid=OS,extra={})=>{await db.exec('reset role');await q("select set_config('fixture.actor',$1,false),set_config('fixture.claims',$2,false)",[actor,JSON.stringify({sub:actor,role:'authenticated',is_anonymous:false,aal:'aal2',session_id:sid,amr:[{method:'totp',timestamp:Math.floor(Date.now()/1000)}],...extra})]);await db.exec('set role authenticated')}
+ const status=async(target=ADMIN,kind='co_owner')=>(await q('select public.arnite_staff_promotion_status($1,$2) status',[target,kind]))[0].status
  const grant=(target=ADMIN,promote=true)=>q('select public.arnite_set_coowner($1,$2,$3)',[target,promote?'admin':'co_owner',promote])
  const role=(target,next)=>q('select public.arnite_set_role($1,$2)',[target,next])
- await subject();await assert.rejects(grant(),e=>e.code==='42501')
+ await subject();assert.equal(await status(),'unavailable');await assert.rejects(grant(),e=>e.code==='42501')
  await db.exec('reset role');await db.exec('update arnite_private.coowner_config set enabled=true')
+ await subject(OWNER,OS,{aal:'aal1'});assert.equal(await status(),'needs_authenticators');assert.equal(await status(OTHER),'needs_authenticators');assert.equal(await status(TARGET),'not_eligible');assert.equal(await status(ADMIN,'managing_director'),'unavailable')
+ await assert.rejects(status(OWNER),e=>e.code==='42501')
+ await subject(ADMIN,CS);await assert.rejects(status(OTHER),e=>e.code==='42501')
+ await subject(OWNER,OS,{client_id:id(20)});await assert.rejects(status(),e=>e.code==='42501')
+ await subject(OWNER,CS);await assert.rejects(status(),e=>e.code==='42501')
  await subject(OWNER,OS,{aal:'aal1'});await assert.rejects(grant(),e=>e.code==='PT428')
  await subject(ADMIN,CS);await assert.rejects(grant(OTHER),e=>e.code==='42501')
  await subject();await assert.rejects(grant(OTHER),e=>e.code==='42501')
@@ -59,7 +67,7 @@ test('Co-owner proposal protects pinned owner, fresh assignment, restricted dele
  await db.exec('reset role');await q('update auth.users set deleted_at=null where id=$1',[OWNER])
  await subject();await assert.rejects(grant(),e=>e.code==='42501') // one factor cannot protect recovery.
  await db.exec('reset role');await q("insert into auth.mfa_factors values($1,$2,'verified','totp')",[id(21),ADMIN]);await subject();
- await grant();await assert.rejects(role(ADMIN,'viewer'),e=>e.code==='42501')
+ assert.equal(await status(),'eligible');await grant();assert.equal(await status(),'not_eligible');await assert.rejects(role(ADMIN,'viewer'),e=>e.code==='42501')
  await assert.rejects(q('select public.arnite_set_admin($1,false)',[ADMIN]),e=>e.code==='42501')
  // Even privileged account deletion or cascading auth.users deletion must
  // not silently remove a Co-owner; original Owner must revoke first.
