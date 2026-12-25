@@ -79,6 +79,20 @@ async function fetchPosts(env, request, id) {
   return rows.filter(row => row?.published === true && typeof row.id === 'string' && uuid.test(row.id) && (!id || row.id === id))
 }
 
+function outage(id) {
+  // A first-time visitor has no previous reading copy. Never render the app
+  // shell or stale editorial data on an upstream failure. Only static links
+  // remain available; a valid, normalized article ID may be retried.
+  const retry = id ? '/blog/' + id : '/blog'
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>Blog temporarily unavailable | Arnite</title><style>html{color-scheme:light dark}body{margin:0;font:1rem/1.65 system-ui}' +
+    'main{max-width:42rem;margin:clamp(2rem,10vh,6rem) auto;padding:0 1.25rem}nav{display:flex;flex-wrap:wrap;gap:.75rem}' +
+    'a{display:inline-flex;align-items:center;min-height:44px;color:LinkText}a:focus-visible{outline:2px solid currentColor;outline-offset:3px}</style></head>' +
+    '<body><main><h1>Blog temporarily unavailable</h1><p role="status">We couldn’t load current articles. ' +
+    'Please try again shortly. For now, the public homepage and books remain available.</p><nav aria-label="Public pages">' +
+    '<a href="' + retry + '">Try again</a><a href="/">Home</a><a href="/books.html">Books</a></nav></main></body></html>'
+}
+
 function failure(status) {
   const title = status === 404 ? 'Article unavailable' : 'Blog temporarily unavailable'
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + title +
@@ -97,7 +111,10 @@ export function articleHandler({ env = process.env, request = fetch,
     res.setHeader('Content-Type','text/html; charset=utf-8')
     const send = (status, html) => {
       if (status === 404) res.setHeader('X-Robots-Tag','noindex')
-      if (status === 503) res.setHeader('Retry-After','60')
+      if (status === 503) {
+        res.setHeader('Retry-After','60')
+        res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+      }
       return req.method === 'HEAD' ? res.status(status).end() : res.status(status).send(html)
     }
     const path = new URL(req.url, origin).pathname.replace(/\/+$/, '')
@@ -114,7 +131,7 @@ export function articleHandler({ env = process.env, request = fetch,
       res.setHeader('X-Arnite-Public-Reading', 'v1')
       return send(200, html)
     } catch {
-      return send(503, template || failure(503))
+      return send(503, outage(id))
     }
   }
 }
