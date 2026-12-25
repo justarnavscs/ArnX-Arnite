@@ -130,9 +130,71 @@ test('synthetic avatar ledger enforces private access, quota, replace and cleanu
     assert.deepEqual(await cleanup('ack',batch[0],lease2),[])
     assert.deepEqual(await cleanup('ack',batch[0],lease1),[batch[0]])
     assert.equal((await run("select count(*)::int c from arnite_private.avatar_files where cleanup_claim=$1",[lease1])).rows[0].c,59)
+    // Exercise exact forward proposal over existing nonzero daily counters.
+    // The existing worker privilege contract and function ownership must stay identical.
+    await db.exec(readFileSync(new URL('../../docs/rollouts/arnite-avatar-worker-role.sql',import.meta.url),'utf8'))
+    const operationAcl = async () => (await run("select proacl::text acl,proowner,prosecdef,proconfig from pg_proc where oid='public.arnite_avatar_operation(uuid,uuid,text,uuid)'::regprocedure")).rows[0]
+    const priorAcl=await operationAcl()
+    await run('update arnite_private.avatar_usage set attempts=3,last_attempt=now() where owner_id=$1',[two])
+    const beforeUsage=(await run('select attempts,utc_day,last_attempt from arnite_private.avatar_usage where owner_id=$1',[two])).rows[0]
+    const forward=readFileSync(new URL('../../docs/rollouts/arnite-avatar-budget-v2.sql',import.meta.url),'utf8')
+    await db.exec(forward)
+    assert.deepEqual(await operationAcl(),priorAcl)
+    assert.deepEqual((await run('select attempts,utc_day,last_attempt from arnite_private.avatar_usage where owner_id=$1',[two])).rows[0],beforeUsage)
+    await assert.rejects(db.exec(forward),/does not match current operation body/)
+    // Failed migration on a changed function aborts its transaction. Recover only
+    // the disposable test connection before continuing the valid installed case.
+    await db.exec('rollback')
+    const counters=async()=>({
+      account:(await run('select attempts from arnite_private.avatar_usage where owner_id=$1',[two])).rows[0].attempts,
+      site:(await run('select attempts from arnite_private.avatar_site_usage')).rows[0].attempts,
+    })
+    const initial=await counters()
+    const malformed=(await op(two,session2,'start')).object
+    await op(two,session2,'cancel',malformed)
+    assert.deepEqual(await op(two,session2,'read_check'),{object:null})
+    assert.deepEqual(await cleanup('claim',malformed,lease2),[])
+    const upload=(await op(two,session2,'start')).object
+    assert.deepEqual(await op(two,session2,'finish',upload),{previous:null})
+    assert.deepEqual(await op(two,session2,'read_check'),{object:upload})
+    const replacement=(await op(two,session2,'start')).object
+    assert.deepEqual(await op(two,session2,'finish',replacement),{previous:upload})
+    assert.deepEqual(await cleanup('claim',upload,lease2),[upload])
+    assert.deepEqual(await cleanup('ack',upload,lease2),[upload])
+    const failed=(await op(two,session2,'start')).object
+    await op(two,session2,'cancel',failed)
+    await assert.rejects(op(two,session2,'start'),{code:'PT429',message:'Photo upload burst limit'})
+    assert.deepEqual(await counters(),{account:7,site:initial.site+4})
+    // Withdrawal remains independent of both upload caps. Age the old
+    // removal-only window from the prior fixture; real clocks do this naturally.
+    await run("update arnite_private.write_limits set window_start=now()-interval '3 minutes' where user_id=$1 and action='avatar_remove'",[two])
+    assert.deepEqual(await op(two,session2,'remove'),{previous:replacement})
+    assert.deepEqual(await op(two,session2,'read_check'),{object:null})
+    assert.deepEqual(await counters(),{account:7,site:initial.site+4})
+    await run("update arnite_private.write_limits set window_start=now()-interval '3 minutes' where user_id=$1 and action='avatar_replace_burst'",[two])
+    const another=(await op(two,session2,'start')).object
+    await op(two,session2,'finish',another)
+    const failed2=(await op(two,session2,'start')).object
+    await op(two,session2,'cancel',failed2)
+    const tenth=(await op(two,session2,'start')).object
+    await op(two,session2,'finish',tenth)
+    await assert.rejects(op(two,session2,'start'),{code:'PT429',message:'Photo account daily upload limit'})
+    assert.deepEqual(await op(two,session2,'read_check'),{object:tenth})
+    await op(two,session2,'remove')
+    assert.deepEqual(await counters(),{account:10,site:initial.site+7})
+    // A new UTC day may admit attempts, but site and storage bounds remain
+    // transactional: a denied claim must not consume upload capacity.
+    await run("update arnite_private.avatar_usage set utc_day=(now() at time zone 'UTC')::date-1 where owner_id=$1",[two])
+    await run("update arnite_private.write_limits set window_start=now()-interval '3 minutes' where user_id=$1 and action='avatar_replace_burst'",[two])
+    await run("update arnite_private.avatar_site_usage set attempts=30")
+    await assert.rejects(op(two,session2,'start'),{code:'PT429',message:'Photo site daily upload limit'})
+    assert.deepEqual(await counters(),{account:10,site:30})
+    await run("update arnite_private.avatar_site_usage set attempts=29")
+    await run("insert into arnite_private.avatar_files(state,created_at,cleanup_after) select 'retired',now(),now()+interval '1 day' from generate_series(1,2000)")
+    await assert.rejects(op(two,session2,'start'),{code:'PT429',message:'Photo capacity reached'})
+    assert.deepEqual(await counters(),{account:10,site:29})
     // Restricted worker tests run last so no privileged fixture mutation follows
     // simulated worker login. All data here is synthetic and database is disposable.
-    await db.exec(readFileSync(new URL('../../docs/rollouts/arnite-avatar-worker-role.sql',import.meta.url),'utf8'))
     assert.deepEqual((await run("select rolcanlogin,rolbypassrls,rolcreaterole,rolsuper from pg_roles where rolname='arnite_avatar_worker'")).rows[0],{rolcanlogin:false,rolbypassrls:false,rolcreaterole:false,rolsuper:false})
     assert.equal((await run("select has_function_privilege('service_role','public.arnite_avatar_operation(uuid,uuid,text,uuid)','execute') allowed")).rows[0].allowed,false)
     await db.exec('set session authorization arnite_avatar_worker')
