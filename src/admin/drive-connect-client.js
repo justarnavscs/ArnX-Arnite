@@ -12,6 +12,7 @@ export function freshDriveClaims(claims,owner,session,now=Math.floor(Date.now()/
  (!session||claims.session_id===session)&&Number.isSafeInteger(claims.exp)&&claims.exp>now&&Array.isArray(claims.amr)&&
  claims.amr.some(e=>e?.method==='totp'&&Number.isSafeInteger(e.timestamp)&&e.timestamp>=now-285&&e.timestamp<=now+10)
 }
+// The server pins the exact private storage email and verifies Google identity. Do not embed it in public JS.
 export function verifiedGoogleLocation(value){
  try{
   if(typeof value!=='string'||value.length>4096||/[\x00-\x20\x7f]/.test(value))return null
@@ -23,7 +24,7 @@ export function verifiedGoogleLocation(value){
      p.get('redirect_uri')!==callback||p.get('response_type')!=='code'||p.get('scope')!=='openid email '+drive||
      !opaque.test(p.get('state')||'')||!opaque.test(p.get('nonce')||'')||!opaque.test(p.get('code_challenge')||'')||
      p.get('code_challenge_method')!=='S256'||p.get('access_type')!=='offline'||p.get('prompt')!=='consent'||
-     p.get('include_granted_scopes')!=='false'||p.get('login_hint')!=='arnitestorage@gmail.com')return null
+     p.get('include_granted_scopes')!=='false'||!/^[a-z0-9.]{3,64}@gmail\.com$/.test(p.get('login_hint')||''))return null
   return u.href
  }catch{return null}
 }
