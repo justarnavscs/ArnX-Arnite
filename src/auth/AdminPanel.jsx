@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import Link from '../components/Link'
 import AdminAccountControls from './AdminAccountControls'
+import StaffRoleReview from './StaffRoleReview'
 import { accountControlRequest } from './account-control-client.js'
 import NotificationActivity from '../admin/NotificationActivity'
 import TrafficAnalytics from '../admin/TrafficAnalytics'
@@ -139,6 +140,10 @@ function AdminOverview({ data, role }) {
 
 export default function AdminPanel() {
   const { user, role } = useAuth()
+  return <AdminPanelForActor key={JSON.stringify([user?.id ?? null, role ?? null])} user={user} role={role} />
+}
+
+function AdminPanelForActor({user, role}) {
   const isOwner = role === 'owner'
   const delegated = isCoowner(role)
   const isStaff = isOwner || role === 'admin' || delegated
@@ -154,6 +159,9 @@ export default function AdminPanel() {
   const [page, setPage] = useState(0)
   const [serverPage, setServerPage] = useState({ key:'', status:'loading', rows:[], hasNext:false })
   const [busyUid, setBusyUid] = useState(null)
+  const [managedUid, setManagedUid] = useState(null)
+  const [staffReview, setStaffReview] = useState(null)
+  const staffTrigger = useRef(null)
   const [message, setMessage] = useState('')
   const [success, setSuccess] = useState('')
 
@@ -237,29 +245,33 @@ export default function AdminPanel() {
     )
   }
 
-  async function changeCoowner(target, promote) {
+  async function changeCoowner(target, promote, event) {
     if (!coownerFeatureEnabled || !isOwner || target.uid === user.id || target.role !== (promote ? 'admin' : 'co_owner')) return
     if (!window.confirm((promote ? 'Assign Co-owner to ' : 'Revoke Co-owner from ') + target.displayName + '? The original Owner remains protected.')) return
+    staffTrigger.current=event.currentTarget
     setBusyUid(target.uid); setMessage(''); setSuccess('')
     try {
       authResult(await supabase.rpc('arnite_set_coowner', { target:target.uid, expected_role:target.role, promote }))
       setSuccess(promote ? 'Co-owner assigned.' : 'Co-owner revoked; Admin retained.')
       refreshDirectory()
     } catch(error) {
-      setMessage(error?.code === 'PT428' ? 'Verify a fresh owner authenticator, then review and confirm again.' : 'Co-owner change rejected. Check the account eligibility and refresh.')
+      if(error?.code === 'PT428') setStaffReview({kind:'co_owner',target,promote})
+      else setMessage('Co-owner change rejected. Check the account eligibility and refresh.')
     } finally { setBusyUid(null) }
   }
 
-  async function changeManagingDirector(target, promote) {
+  async function changeManagingDirector(target, promote, event) {
     if (!managingDirectorFeatureEnabled || !isOwner || target.uid === user.id || target.role !== (promote ? 'admin' : 'managing_director')) return
     if (!window.confirm((promote ? 'Assign Managing Director to ' : 'Revoke Managing Director from ') + target.displayName + '? The original Owner remains protected.')) return
+    staffTrigger.current=event.currentTarget
     setBusyUid(target.uid); setMessage(''); setSuccess('')
     try {
       authResult(await supabase.rpc('arnite_set_managing_director', { target:target.uid, expected_role:target.role, promote }))
       setSuccess(promote ? 'Managing Director assigned.' : 'Managing Director revoked; Admin retained.')
       refreshDirectory()
     } catch(error) {
-      setMessage(error?.code === 'PT428' ? 'Verify a fresh owner authenticator, then review and confirm again.' : 'Managing Director change rejected. Check the account eligibility and refresh.')
+      if(error?.code === 'PT428') setStaffReview({kind:'managing_director',target,promote})
+      else setMessage('Managing Director change rejected. Check the account eligibility and refresh.')
     } finally { setBusyUid(null) }
   }
 
@@ -325,6 +337,13 @@ export default function AdminPanel() {
       </details>
       <div className="mt-4 space-y-4">
         <Alert>{message}</Alert>
+        {isOwner && staffReview && <StaffRoleReview actorId={user.id} review={staffReview} restoreFocus={staffTrigger}
+          onCancel={() => setStaffReview(null)}
+          onChanged={() => {
+            const label=staffReview.kind==='co_owner'?'Co-owner':'Managing Director'
+            setSuccess(staffReview.promote ? label+' assigned.' : label+' revoked; Admin retained.')
+            setStaffReview(null); refreshDirectory()
+          }} />}
         {success && <Alert kind="info">{success}</Alert>}
         {tableStatus === 'error' && <Alert>Couldn’t load users. Refresh to try again.</Alert>}
         <div className="grid gap-3 rounded-2xl border border-black/10 bg-white/60 p-4 sm:grid-cols-2">
@@ -352,45 +371,63 @@ export default function AdminPanel() {
           <button type="button" className="min-h-11 text-left text-sm font-semibold underline" onClick={() => { setRoleFilter('all'); setSort('newest'); setSearch(''); setSearchField('auto'); setPage(0) }}>Clear filters</button>
         </div>
         <p role="status" className="text-sm text-[#68645e]">{tableStatus==='loading' ? 'Loading directory page…' : tableStatus==='error' ? 'Directory unavailable.' : `Page ${page+1} · ${rows.length} users shown`}</p>
-        <div role="region" aria-label="Scrollable user directory" tabIndex={0} className="w-full min-w-0 max-w-full overflow-x-auto rounded-2xl border border-black/10 bg-white/60 focus-visible:outline-2 focus-visible:outline-[#806342]">
-          <table className="w-full min-w-[46rem] table-fixed text-left text-sm">
-            <colgroup><col className="w-[18%]" /><col className="w-[29%]" /><col className="w-[14%]" /><col className="w-[18%]" /><col className="w-[21%]" /></colgroup>
-            <thead className="border-b border-black/10 text-xs uppercase tracking-[.12em] text-[#806342]">
-              <tr><th scope="col" className="px-3 py-3">Name</th><th scope="col" className="px-3 py-3">Email</th><th scope="col" className="whitespace-nowrap px-3 py-3">Joined</th><th scope="col" className="whitespace-nowrap px-3 py-3">Role</th><th scope="col" className="whitespace-nowrap px-3 py-3 text-right">Change role</th></tr>
+        <div role="region" aria-label="Scrollable user directory" tabIndex={0} className="w-full min-w-0 max-w-full rounded-2xl border border-black/10 bg-white/60 focus-visible:outline-2 focus-visible:outline-[#806342]">
+          <table role="table" className="w-full table-fixed text-left text-sm max-md:block">
+            <colgroup className="max-md:hidden"><col className="w-[21%]" /><col className="w-[29%]" /><col className="w-[14%]" /><col className="w-[20%]" /><col className="w-[16%]" /></colgroup>
+            <thead className="border-b border-black/10 text-xs uppercase tracking-[.12em] text-[#806342] max-md:sr-only">
+              <tr role="row"><th scope="col" className="px-3 py-3">Name</th><th scope="col" className="px-3 py-3">Email</th><th scope="col" className="whitespace-nowrap px-3 py-3">Joined</th><th scope="col" className="whitespace-nowrap px-3 py-3">Role</th><th scope="col" className="whitespace-nowrap px-3 py-3 text-right">Manage</th></tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup" className="max-md:block">
               {tableStatus === 'loading' && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={5}>Loading…</td></tr>}
               {tableStatus === 'ready' && rows.length === 0 && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={5}>No users found.</td></tr>}
-              {rows.map((u) => (
-                <Fragment key={u.uid}>
-                <tr className="border-b border-black/5 last:border-0">
-                  <td className="px-3 py-3 font-semibold [overflow-wrap:anywhere]">{u.displayName}</td>
-                  <td className="px-3 py-3 text-[#68645e] [overflow-wrap:anywhere]">{u.email}</td>
-                  <td className="whitespace-nowrap px-3 py-3 text-sm tabular-nums text-[#68645e]">{new Date(u.createdAt).toLocaleDateString('en-IN')}</td>
-                  <td className="px-3 py-3"><span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold ${Object.hasOwn(PILL, u.role) ? PILL[u.role] : PILL.user}`}>{roleName(u.role)}</span></td>
-                  <td className="px-3 py-3 text-right">
-                    {coownerFeatureEnabled && isOwner && u.uid !== user.id && ['admin','co_owner'].includes(u.role) && <button type="button" className="mb-2 block rounded-xl border px-3 py-2 text-sm" disabled={busyUid!==null} onClick={() => void changeCoowner(u,u.role==='admin')}>{u.role==='admin'?'Assign Co-owner':'Revoke Co-owner'}</button>}
-                    {managingDirectorFeatureEnabled && isOwner && u.uid !== user.id && ['admin','managing_director'].includes(u.role) && <button type="button" className="mb-2 block rounded-xl border px-3 py-2 text-sm" disabled={busyUid!==null} onClick={() => void changeManagingDirector(u,u.role==='admin')}>{u.role==='admin'?'Assign Managing Director':'Revoke Managing Director'}</button>}
-                    {u.uid !== user.id && u.role !== 'owner' && assignableRoles.includes(u.role) && (isOwner || delegated || !['admin', 'writer'].includes(u.role)) && (
-                      <select aria-label={`Role for ${u.displayName}`} value={u.role} disabled={busyUid !== null}
-                        className="min-h-11 w-full rounded-lg border border-black/20 bg-white px-2 text-sm"
-                        onChange={(event) => {
-                          const next = event.target.value
-                          if (window.confirm(`Change ${u.displayName} to ${roleName(next)}?\n\n${roleSummary(next)}`)) void setRole(u.uid, next)
-                        }}>
-                        {assignableRoles.filter((value) => isOwner || delegated || value !== 'writer').map((value) => <option key={value} value={value}>{roleName(value)}</option>)}
-                      </select>
-                    )}
-                  </td>
-                </tr>
-                {(activeControls?.allowed_ids.includes(u.uid) || (activeGeneral?.allowed_ids.includes(u.uid)&&['viewer','commenter'].includes(u.role))) && u.uid !== user.id && u.role !== 'owner' && <tr className="border-b border-black/10">
-                  <td colSpan={5} className="px-3 pb-4 pt-1">
-                    <AdminAccountControls key={user.id + u.uid} actor={user} actorRole={role} target={u}
-                      mode={activeControls?.allowed_ids.includes(u.uid)?'canary':'general'} restriction={(activeControls?.allowed_ids.includes(u.uid)?activeControls:activeGeneral).restrictions.find(item => item.id === u.uid)} onUpdated={() => setReload(n => n + 1)} />
-                  </td>
-                </tr>}
+              {rows.map((u) => {
+                const canCoowner=coownerFeatureEnabled && isOwner && u.uid!==user.id && ['admin','co_owner'].includes(u.role)
+                const canMd=managingDirectorFeatureEnabled && isOwner && u.uid!==user.id && ['admin','managing_director'].includes(u.role)
+                const canRole=u.uid!==user.id && u.role!=='owner' && assignableRoles.includes(u.role) && (isOwner || delegated || !['admin','writer'].includes(u.role))
+                const canary=activeControls?.allowed_ids.includes(u.uid)
+                const canModerate=(canary || (activeGeneral?.allowed_ids.includes(u.uid)&&['viewer','commenter'].includes(u.role))) && u.uid!==user.id && u.role!=='owner'
+                const restriction=canModerate?(canary?activeControls:activeGeneral).restrictions.find(item=>item.id===u.uid):null
+                const canManage=canCoowner || canMd || canRole || canModerate
+                const opened=canManage && managedUid===u.uid
+                const actionClass='min-h-11 rounded-xl border border-black/20 bg-white px-3 py-2 text-sm font-semibold disabled:opacity-50'
+                return <Fragment key={u.uid}>
+                  <tr role="row" className="border-b border-black/5 last:border-0 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-3 max-md:gap-y-1 max-md:px-3 max-md:py-3">
+                    <td role="cell" className="px-3 py-3 font-semibold [overflow-wrap:anywhere] max-md:col-start-1 max-md:row-start-1 max-md:min-w-0 max-md:p-0">{u.displayName}</td>
+                    <td role="cell" className="px-3 py-3 text-[#68645e] [overflow-wrap:anywhere] max-md:col-span-2 max-md:row-start-2 max-md:min-w-0 max-md:p-0">{u.email}</td>
+                    <td role="cell" className="whitespace-nowrap px-3 py-3 text-sm tabular-nums text-[#68645e] max-md:col-start-1 max-md:row-start-3 max-md:self-center max-md:p-0">{new Date(u.createdAt).toLocaleDateString('en-IN')}</td>
+                    <td role="cell" className="px-3 py-3 max-md:col-start-2 max-md:row-start-1 max-md:justify-self-end max-md:p-0">
+                      <span className={'inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold '+(Object.hasOwn(PILL,u.role)?PILL[u.role]:PILL.user)}>{roleName(u.role)}</span>
+                      {restriction && <p className="mt-1 break-words text-xs text-amber-900">{restriction.status==='banned'?'Banned':restriction.status==='suspended'?'Suspended':'Review required'}</p>}
+                    </td>
+                    <td role="cell" className="px-3 py-3 text-right max-md:col-start-2 max-md:row-start-3 max-md:p-0">
+                      {canManage && <button type="button" aria-label={'Manage '+u.displayName} aria-expanded={opened} aria-controls={'user-actions-'+u.uid}
+                        onClick={()=>setManagedUid(opened?null:u.uid)} disabled={busyUid!==null}
+                        className="min-h-11 rounded-full border border-black/20 bg-white px-4 text-sm font-semibold disabled:opacity-50">{opened?'Close':'Manage'}</button>}
+                    </td>
+                  </tr>
+                  {opened && <tr role="row" className="border-b border-black/10 max-md:block">
+                    <td role="cell" colSpan={5} className="p-3 pt-1 max-md:block">
+                      <section id={'user-actions-'+u.uid} aria-label={'Actions for '+u.displayName} className="min-w-0 rounded-xl border border-black/10 bg-white p-3">
+                        <div className="grid min-w-0 gap-2 sm:grid-cols-2">
+                          {canCoowner && <button type="button" aria-label={u.role==='admin'?'Assign Co-owner':'Revoke Co-owner'} className={actionClass} disabled={busyUid!==null} onClick={event=>void changeCoowner(u,u.role==='admin',event)}>{u.role==='admin'?'Assign Co-owner':'Revoke Co-owner'}</button>}
+                          {canMd && <button type="button" aria-label={u.role==='admin'?'Assign Managing Director':'Revoke Managing Director'} className={actionClass} disabled={busyUid!==null} onClick={event=>void changeManagingDirector(u,u.role==='admin',event)}>{u.role==='admin'?'Assign MD':'Revoke MD'}</button>}
+                          {canRole && <select aria-label={'Role for '+u.displayName} value={u.role} disabled={busyUid!==null}
+                            className="min-h-11 w-full rounded-lg border border-black/20 bg-white px-2 text-sm"
+                            onChange={event=>{
+                              const next=event.target.value
+                              if (window.confirm('Change '+u.displayName+' to '+roleName(next)+'?\n\n'+roleSummary(next))) void setRole(u.uid,next)
+                            }}>
+                            {assignableRoles.filter(value=>isOwner||delegated||value!=='writer').map(value=><option key={value} value={value}>{roleName(value)}</option>)}
+                          </select>}
+                        </div>
+                        {canModerate && <div className="mt-3 border-t border-black/10 pt-3">
+                          <AdminAccountControls key={user.id+u.uid} actor={user} actorRole={role} target={u} mode={canary?'canary':'general'} restriction={restriction} onUpdated={()=>setReload(n=>n+1)} />
+                        </div>}
+                      </section>
+                    </td>
+                  </tr>}
                 </Fragment>
-              ))}
+              })}
             </tbody>
           </table>
         </div>
