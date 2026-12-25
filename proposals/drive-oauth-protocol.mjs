@@ -35,7 +35,7 @@ function scopeCheck(scope) {
 // Consume must atomically check state digest, owner/session/browser binding and expiry,
 // delete once and return ciphertext; failure must not unlock a replacement.
 export function createSyntheticDriveFlow(config, adapters) {
-  if(config.mode!=='synthetic'||config.enabled!==true||!Buffer.isBuffer(config.key)||config.key.length!==32||!safe(config.clientId,8,256)||!safe(config.ownerId,1,128)) deny()
+  if(config.mode!=='synthetic'||config.enabled!==true||!Buffer.isBuffer(config.stateKey)||config.stateKey.length!==32||!Buffer.isBuffer(config.vaultKey)||config.vaultKey.length!==32||config.stateKey.equals(config.vaultKey)||!safe(config.clientId,8,256)||!safe(config.ownerId,1,128)) deny()
   const clock=adapters.clock
   async function proof(context) {
     const a=await adapters.verifyOriginalOwner(context)
@@ -49,7 +49,7 @@ export function createSyntheticDriveFlow(config, adapters) {
       const state=token(), verifier=token(), nonce=token(), digest=hash(state), b=binding(a)
       const expiry=clock()+300000
       const purpose='arnite-drive-state-v1:'+digest+':'+b
-      await adapters.states.insert({digest,binding:b,expiry,ciphertext:seal(config.key,purpose,{verifier,nonce,expiry})})
+      await adapters.states.insert({digest,binding:b,expiry,ciphertext:seal(config.stateKey,purpose,{verifier,nonce,expiry})})
       const url=new URL('https://accounts.google.com/o/oauth2/v2/auth')
       url.search=new URLSearchParams({client_id:config.clientId,redirect_uri:REDIRECT,response_type:'code',scope:'openid email '+DRIVE,state,nonce,code_challenge:hash(verifier),code_challenge_method:'S256',access_type:'offline',prompt:'consent',include_granted_scopes:'false',login_hint:GOOGLE})
       return url.toString()
@@ -64,17 +64,17 @@ export function createSyntheticDriveFlow(config, adapters) {
         const digest=hash(p.get('state'))
         const row=await adapters.states.consume({digest,binding:b,now:clock()})
         if(!row||row.expiry<=clock()) deny()
-        const state=open(config.key,'arnite-drive-state-v1:'+digest+':'+b,row.ciphertext)
+        const state=open(config.stateKey,'arnite-drive-state-v1:'+digest+':'+b,row.ciphertext)
         if(state.expiry!==row.expiry||state.expiry<=clock()) deny()
         const result=await adapters.exchangeCode({code:p.get('code'),redirectUri:REDIRECT,verifier:state.verifier})
         scopeCheck(result.scope)
         // Adapter must validate Google signature using pinned library and official JWKS; no decoded-only trust.
-        const id=await adapters.verifyGoogleIdToken(result.id_token,config.clientId)
+        const id=await adapters.verifyGoogleIdToken(result.id_token,state.nonce)
         const now=Math.floor(clock()/1000)
         if(!id||!['https://accounts.google.com','accounts.google.com'].includes(id.iss)||id.aud!==config.clientId||id.nonce!==state.nonce||id.exp<=now||!Number.isInteger(id.exp)||!Number.isInteger(id.iat)||id.iat>now+30||id.iat<now-300||id.email!==GOOGLE||id.email_verified!==true||!safe(id.sub,1,128)||!safe(result.refresh_token,8,4096)) deny()
         const purpose='arnite-drive-refresh-v1:'+config.ownerId+':'+id.sub
         // First enrollment only; adapter must deny replacement, bind immutable subject and keep ciphertext private.
-        await adapters.vault.insertFirst({owner:config.ownerId,subject:id.sub,ciphertext:seal(config.key,purpose,{refreshToken:result.refresh_token})})
+        await adapters.vault.insertFirst({owner:config.ownerId,subject:id.sub,ciphertext:seal(config.vaultKey,purpose,{refreshToken:result.refresh_token})})
         return {connected:true}
       } catch { deny() }
     }
