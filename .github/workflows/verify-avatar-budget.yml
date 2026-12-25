@@ -23,6 +23,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
-      - run: node --test tests/server/avatar*.test.mjs
+      - run: node --test tests/server/avatar*.test.mjs tests/avatar-provider/*.test.mjs
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test --config playwright.avatar.config.mjs
