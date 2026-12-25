@@ -273,3 +273,51 @@ create function arnite_private.coowner_require_fresh(actor uuid) returns void la
     assert.deepEqual(rows,[{subject:'synthetic-google-sub',refresh_ciphertext:cipher}])
   }finally{await db.close()}
 })
+
+
+import startHandler from '../../api/drive-oauth/start.mjs'
+import {createDriveRuntime} from '../../server/drive-oauth-runtime.mjs'
+import {verifyStartOwnerWith,configuredDriveRuntime} from '../../server/drive-oauth-config.mjs'
+test('default-off start and gateway config fail before reading credential or request',async()=>{
+ const req=new Proxy({}, {get(){throw Error('disabled request must not be read')}}),headers={}
+ const res={setHeader(k,v){headers[k]=v},end(body){this.body=body}}
+ await startHandler(req,res)
+ assert.equal(res.statusCode,404);assert.equal(headers['Referrer-Policy'],'no-referrer')
+ assert.equal(configuredDriveRuntime(new Proxy({VERCEL_ENV:'production',ARNITE_DRIVE_OAUTH_ENABLED:'false'},{get(t,k){if(!Object.hasOwn(t,k))throw Error('credential read');return t[k]}})),null)
+})
+test('actual runtime handshake keeps browser binder and encrypted custody server-only; failure revokes',async()=>{
+ const owner='00000000-0000-4000-8000-000000000001',session='00000000-0000-4000-8000-000000000003',factor='00000000-0000-4000-8000-000000000005'
+ const signed={sub:owner,session_id:session,role:'authenticated',aud:'authenticated',aal:'aal2',is_anonymous:false,exp:t+300,amr:[{method:'totp',timestamp:t}]}
+ let currentClaims=signed,currentRow,consumed=false,ciphertext,revoked=0,rejectVault=false
+ const backend={auth:{getUser:async token=>({data:{user:{id:token==='synthetic'?owner:'invalid'}}}),getClaims:async()=>({data:{claims:currentClaims}})}}
+ const verifyStartOwner=verifyStartOwnerWith(backend,()=>t)
+ const runtime=createDriveRuntime({clientId,stateKey:Buffer.alloc(32,1),vaultKey:Buffer.alloc(32,2),keyVersion:1,clock:()=>t*1000,
+  verifyStartOwner,
+  exchange:async()=>({refresh_token:'synthetic-refresh-token',id_token:'synthetic-id-token',scope:'openid email '+DRIVE}),
+  verifyGoogle:async(_id,nonce)=>({...claims,nonce}),
+  revokeRefresh:async token=>{assert.equal(token,'synthetic-refresh-token');revoked++},
+  gateway:{
+   start:async row=>{currentRow=row;consumed=false},
+   lookup:async input=>{if(consumed||input.digest!==currentRow.digest||input.browser!==currentRow.browser)throw Error();return {owner,session,factor}},
+   consume:async input=>{assert.equal(input.factor,factor);consumed=true;return currentRow.ciphertext},
+   vault:async row=>{if(rejectVault)throw Error();ciphertext=row.ciphertext}
+  }
+ })
+ const response=()=>{const headers={};return {headers,setHeader(k,v){headers[k]=v},end(v){this.body=v}}}
+ const base={method:'POST',url:'/api/drive-oauth/start',headers:{origin:ORIGIN,'sec-fetch-site':'same-origin',authorization:'Bearer synthetic'}}
+ const wrong=response();currentClaims={...signed,aal:'aal1'};await runtime.start(base,wrong);assert.equal(wrong.statusCode,403);currentClaims=signed
+ const openStart=async()=>{
+  const res=response();await runtime.start(base,res);assert.equal(res.statusCode,200)
+  const b=res.headers['Set-Cookie'].split(';')[0],raw=b.split('=')[1],url=new URL(JSON.parse(res.body).authorize)
+  assert.equal(res.body.includes(raw),false);assert.equal(JSON.stringify(currentRow).includes(raw),false)
+  const path='/api/drive-oauth/callback?code=synthetic&state='+url.searchParams.get('state')
+  return {b,path}
+ }
+ const finish=async({b,path})=>{const res=response()
+  const headers=new Proxy({cookie:b},{get(obj,k){if(k==='authorization')throw Error('callback must not read bearer');return obj[k]}})
+  await runtime.callback({method:'GET',url:path,headers},res);assert.equal(res.statusCode,303);assert.match(res.headers['Set-Cookie'],/Max-Age=0/);return res.headers.Location
+ }
+ const first=await openStart();assert.equal(await finish(first),ORIGIN+'/admin#drive-connected');assert.ok(ciphertext);assert.equal(ciphertext.includes('synthetic-refresh-token'),false)
+ assert.equal(await finish(first),ORIGIN+'/admin#drive-unavailable');assert.equal(revoked,0)
+ rejectVault=true;const second=await openStart();assert.equal(await finish(second),ORIGIN+'/admin#drive-unavailable');assert.equal(revoked,1)
+})
