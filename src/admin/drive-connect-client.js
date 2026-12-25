@@ -15,7 +15,7 @@ export function freshDriveClaims(claims,owner,session,now=Math.floor(Date.now()/
 // The server pins the exact private storage email and verifies Google identity. Do not embed it in public JS.
 export function verifiedGoogleLocation(value){
  try{
-  if(typeof value!=='string'||value.length>4096||/[\x00-\x20\x7f]/.test(value))return null
+  if(typeof value!=='string'||value.length>4096||Array.from(value).some(char=>char.charCodeAt(0)<=32||char.charCodeAt(0)===127))return null
   const u=new URL(value),p=u.searchParams
   const keys=['client_id','redirect_uri','response_type','scope','state','nonce','code_challenge','code_challenge_method','access_type','prompt','include_granted_scopes','login_hint']
   if(u.origin!=='https://accounts.google.com'||u.pathname!=='/o/oauth2/v2/auth'||u.username||u.password||u.hash||
