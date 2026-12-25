@@ -54,6 +54,22 @@ test('synthetic avatar ledger enforces private access, quota, replace and cleanu
       has_table_privilege('authenticated','arnite_private.avatar_cleanup_budget','select') user_budget,
       has_function_privilege('service_role','public.arnite_avatar_operation(uuid,uuid,text,uuid)','execute') service_allowed`)).rows[0]
     assert.deepEqual(acl,{ anon_allowed:false, user_cleanup:false, anon_cleanup:false, scoped_cleanup:true, user_budget:false, service_allowed:true })
+    // Restricted worker is initially NOLOGIN. This is an isolated fixture, not hosted activation.
+    await db.exec(readFileSync(new URL('../../docs/rollouts/arnite-avatar-worker-role.sql',import.meta.url),'utf8'))
+    assert.deepEqual((await run("select rolcanlogin,rolbypassrls,rolcreaterole,rolsuper from pg_roles where rolname='arnite_avatar_worker'")).rows[0],{rolcanlogin:false,rolbypassrls:false,rolcreaterole:false,rolsuper:false})
+    await db.exec('set role arnite_avatar_worker')
+    try {
+      assert.deepEqual(await op(one,session1,'read'),{object:null})
+      await assert.rejects(op(one,session2,'read'),{code:'42501'})
+      await assert.rejects(run('select email from auth.users'),{code:'42501'})
+      await assert.rejects(run('select * from public.arnite_profiles'),{code:'42501'})
+      await assert.rejects(run('select * from arnite_private.avatar_files'),{code:'42501'})
+      await assert.rejects(run('set role service_role'),{code:'42501'})
+      assert.deepEqual(await cleanup('claim_daily',null,lease1),[])
+    } finally { await db.exec('reset role') }
+    assert.equal((await run("select has_function_privilege('service_role','public.arnite_avatar_operation(uuid,uuid,text,uuid)','execute') allowed")).rows[0].allowed,false)
+    // Reset fixture-only daily allowance; grant remains scoped for worker.
+    await run('delete from arnite_private.avatar_cleanup_budget')
     assert.deepEqual(await op(one,session1,'read'),{object:null})
     await assert.rejects(op(one,session2,'read'),{code:'42501'})
     await assert.rejects(op(three,session3,'start'),{code:'42501'})
