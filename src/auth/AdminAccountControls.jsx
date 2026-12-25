@@ -87,7 +87,7 @@ export function AccountActionDialog({ title, busy, onCancel, restoreFocus, child
   </dialog>
 }
 
-export default function AdminAccountControls({ actor, actorRole, target, restriction, onUpdated, mode='canary' }) {
+export default function AdminAccountControls({ actor, actorRole, target, restriction, onUpdated, mode='canary', serverAuthorized=false }) {
   const [operation, setOperation] = useState(null)
   const [hours, setHours] = useState('24')
   const [busy, setBusy] = useState(false)
@@ -97,7 +97,7 @@ export default function AdminAccountControls({ actor, actorRole, target, restric
   const pending = useRef(false)
   const operationId = useRef(null)
   const restoreFocus = useRef(null)
-  if (actorRole!=='owner' || target.uid===actor.id || target.role==='owner' || (mode==='general'&&!['viewer','commenter'].includes(target.role))) return null
+  if ((actorRole!=='owner' && !(mode==='general' && serverAuthorized && ['admin','co_owner','managing_director'].includes(actorRole) && import.meta.env.VITE_ARNITE_STAFF_MODERATION_ENABLED==='true')) || target.uid===actor.id || target.role==='owner' || (mode==='general'&&!['viewer','commenter'].includes(target.role))) return null
   async function apply(event) {
     event.preventDefault()
     if (pending.current || challenge) return
