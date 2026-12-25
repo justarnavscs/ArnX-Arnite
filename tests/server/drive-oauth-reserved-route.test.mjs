@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import handler from '../../api/drive-oauth/callback.mjs'
+import handler from '../../api/drive-oauth/[action].mjs'
 import {createSyntheticGoogleVerifier} from '../../proposals/drive-google-verification.mjs'
 const t=1798170000, clientId='synthetic.apps.googleusercontent.com', nonce='a'.repeat(43)
 const claims={aud:clientId,iss:'https://accounts.google.com',sub:'12345',nonce,email:'arnitestorage@gmail.com',email_verified:true,iat:t,exp:t+300}
@@ -293,7 +293,7 @@ create function arnite_private.coowner_require_fresh(actor uuid) returns void la
 })
 
 
-import startHandler from '../../api/drive-oauth/start.mjs'
+import startHandler from '../../api/drive-oauth/[action].mjs'
 import {createDriveRuntime} from '../../server/drive-oauth-runtime.mjs'
 import {verifyStartOwnerWith,configuredDriveRuntime} from '../../server/drive-oauth-config.mjs'
 test('default-off start and gateway config fail before reading credential or request',async()=>{
