@@ -6,7 +6,7 @@ create table arnite_private.drive_oauth_state (
  owner_id uuid not null, session_id uuid not null,
  browser_digest text not null check(browser_digest ~ '^[A-Za-z0-9_-]{43}$'),
  expires_at timestamptz not null,
- state_ciphertext text check(length(state_ciphertext)<=30040 and state_ciphertext ~ '^[A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]{22}[.][A-Za-z0-9_-]+,
+ state_ciphertext text check(length(state_ciphertext)<=30040 and state_ciphertext ~ '^[A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]{22}[.][A-Za-z0-9_-]+$'),
  receipt_digest text unique check(receipt_digest ~ '^[A-Za-z0-9_-]{43}$'),
  check ((state_ciphertext is null) <> (receipt_digest is null))
 );
@@ -15,7 +15,7 @@ create table arnite_private.drive_oauth_vault (
  owner_id uuid not null,
  subject text not null check(subject ~ '^[A-Za-z0-9_-]{1,128}$'),
  key_version integer not null check(key_version between 1 and 2147483647),
- refresh_ciphertext text not null check(length(refresh_ciphertext)<=30040 and refresh_ciphertext ~ '^[A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]{22}[.][A-Za-z0-9_-]+,
+ refresh_ciphertext text not null check(length(refresh_ciphertext)<=30040 and refresh_ciphertext ~ '^[A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]{22}[.][A-Za-z0-9_-]+$'),
  enrolled_at timestamptz not null default statement_timestamp()
 );
 alter table arnite_private.drive_oauth_state enable row level security;
@@ -85,7 +85,7 @@ create table arnite_private.drive_oauth_vault (
  owner_id uuid not null,
  subject text not null check(subject ~ '^[A-Za-z0-9_-]{1,128}$'),
  key_version integer not null check(key_version between 1 and 2147483647),
- refresh_ciphertext text not null check(refresh_ciphertext ~ '^[A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]{22}[.][A-Za-z0-9_-]{1,30000}$'),
+ refresh_ciphertext text not null check(length(refresh_ciphertext)<=30040 and refresh_ciphertext ~ '^[A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]{22}[.][A-Za-z0-9_-]+$'),
  enrolled_at timestamptz not null default statement_timestamp()
 );
 alter table arnite_private.drive_oauth_state enable row level security;
@@ -216,7 +216,7 @@ create table arnite_private.drive_oauth_vault (
  owner_id uuid not null,
  subject text not null check(subject ~ '^[A-Za-z0-9_-]{1,128}$'),
  key_version integer not null check(key_version between 1 and 2147483647),
- refresh_ciphertext text not null check(refresh_ciphertext ~ '^[A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]{22}[.][A-Za-z0-9_-]{1,30000}$'),
+ refresh_ciphertext text not null check(length(refresh_ciphertext)<=30040 and refresh_ciphertext ~ '^[A-Za-z0-9_-]{16}[.][A-Za-z0-9_-]{22}[.][A-Za-z0-9_-]+$'),
  enrolled_at timestamptz not null default statement_timestamp()
 );
 alter table arnite_private.drive_oauth_state enable row level security;
