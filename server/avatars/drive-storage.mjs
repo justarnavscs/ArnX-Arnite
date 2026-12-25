@@ -7,7 +7,7 @@ const FOLDER='application/vnd.google-apps.folder',ID=/^[A-Za-z0-9_-]{10,200}$/u
 const KEY=/^avatars\/v1\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.webp$/u
 const HASH=/^[a-f0-9]{64}$/u
 export const PHOTO_QUOTA_BYTES=13_000_000_000
-const SAFETY_RESERVE=2_000_000_000n
+const SAFETY_RESERVE=1_000_000_000n
 const fields='id,name,mimeType,parents,trashed,ownedByMe,owners(emailAddress,me),driveId,isAppAuthorized,size,sha256Checksum,appProperties'
 const deny=()=>{throw Error('Private photo storage unavailable')}
 function objectId(key){const m=typeof key==='string'&&key.match(KEY);if(!m)deny();return m[1]}
@@ -79,7 +79,9 @@ export function makePrivateDriveAvatarStorage({rootId,folderId,getAccessToken,ma
   const about=await json(await req('/drive/v3/about?fields='+encodeURIComponent('user(emailAddress,me),storageQuota(limit,usage)')))
   if(about.user?.emailAddress!==OWNER||about.user.me!==true)deny()
   const limit=asCount(about.storageQuota?.limit),usage=asCount(about.storageQuota?.usage)
-  // Shared account's actual allowance may be lower or consumed elsewhere. Do not lock reads/removals.
+  // Independent 13 GB photo reservation + independent 1 GB log cap leave 1 GB safety on a 15 GB account.
+  // The physical remaining-space check protects that 1 GB without double-counting already-used log bytes.
+  // Do not lock reads/removals on storage capacity or log usage.
   if(limit-usage<SAFETY_RESERVE+BigInt(image.length))deny()
  }
  async function verifyMetadata(req,row,object,acl=true){
