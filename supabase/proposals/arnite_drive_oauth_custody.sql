@@ -28,7 +28,7 @@ declare owner_id uuid:=auth.uid();
 begin
  if owner_id is null then raise insufficient_privilege; end if;
  perform 1 from arnite_private.coowner_config c join public.arnite_profiles p on p.id=c.creator
- where c.singleton and c.creator=owner_id and p.role='owner' for share of c,p;
+ where c.singleton and c.creator=owner_id and p.role='owner' for update of c for share of p;
  if not found then raise insufficient_privilege; end if;
  perform arnite_private.coowner_require_fresh(owner_id);
  return owner_id;
@@ -38,8 +38,7 @@ create function arnite_private.drive_state_insert(digest_arg text,browser_arg te
 returns void language plpgsql security definer set search_path='' as $$
 declare actor uuid:=arnite_private.drive_original_owner(); sid uuid:=(auth.jwt()->>'session_id')::uuid;
 begin
- -- Serialize initiation by existing pinned owner config; only one pending record.
- perform 1 from arnite_private.coowner_config c where c.singleton for update;
+ -- Pinned owner config is already locked by drive_original_owner; only one pending record.
  if exists(select 1 from arnite_private.drive_oauth_vault) then raise insufficient_privilege; end if;
  delete from arnite_private.drive_oauth_state where expires_at<=statement_timestamp();
  if exists(select 1 from arnite_private.drive_oauth_state) then raise insufficient_privilege; end if;
