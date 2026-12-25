@@ -114,7 +114,7 @@ async function assertDeniedProfile(key, session, subject, label) {
   assert.ok(response.ok && Array.isArray(value) && value.length===0,label)
 }
 
-test('general native ordinary-member moderation, explicit JWT and concurrent promotion boundaries', {timeout:130000},async()=>{
+test('general native ordinary-member moderation, explicit JWT and concurrent promotion boundaries', {timeout:240000},async()=>{
  const keys=readIsolatedEnv(),admin=sessionClient(keys.admin)
  const creator=await makeAccount(admin,'owner'),member=await makeAccount(admin,'member'),racer=await makeAccount(admin,'race'),pendingMember=await makeAccount(admin,'pending'),normal=await makeAccount(admin,'normal'),elevated=await makeAccount(admin,'elevated')
  const oc=sessionClient(keys.anon),mc=sessionClient(keys.anon),nc=sessionClient(keys.anon)
@@ -182,4 +182,52 @@ test('general native ordinary-member moderation, explicit JWT and concurrent pro
  assert.ok((await oc.rpc('arnite_set_role',{target:pendingMember.id,new_role:'moderator'})).error,'Confirmed active target still cannot be promoted')
  await confirmed(pendingMember.id,'cleared')
  assert.ok(!(await oc.rpc('arnite_set_role',{target:pendingMember.id,new_role:'moderator'})).error,'Promotion allowed after verified clear')
+ // New independent staff delegation gate; real local GoTrue-signed JWTs.
+ const delegated=[await makeAccount(admin,'delegatedadmin'),await makeAccount(admin,'delegatedmd'),await makeAccount(admin,'delegatedcoowner')]
+ const subject=await makeAccount(admin,'delegatedtarget')
+ sql(`create table arnite_private.coowner_config(singleton boolean primary key,creator uuid not null,enabled boolean not null);
+ create table arnite_private.managing_director_config(singleton boolean primary key,creator uuid not null,enabled boolean not null);
+ insert into arnite_private.coowner_config values(true,'${creator.id}',true);
+ insert into arnite_private.managing_director_config values(true,'${creator.id}',true);
+ alter table public.arnite_profiles drop constraint arnite_profiles_role_check;
+ alter table public.arnite_profiles add constraint arnite_profiles_role_check check(role in ('owner','admin','writer','moderator','commenter','viewer','co_owner','managing_director'));
+ update public.arnite_profiles set role='admin' where id='${delegated[0].id}';
+ update public.arnite_profiles set role='managing_director' where id='${delegated[1].id}';
+ update public.arnite_profiles set role='co_owner' where id='${delegated[2].id}';
+ insert into public.arnite_account_acknowledgments(user_id,policy_version) select id,'2026-12-14' from public.arnite_profiles on conflict do nothing;`,'Install disposable role fixtures only')
+ const dispatch=generalAccountControlsHandler({backend:admin,origin,staffDelegated:true})
+ const callStaff=async(h,session,body)=>{let status,data;await h({method:'POST',body,headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json',authorization:'Bearer '+session.access_token}},{setHeader(){},status(n){status=n;return this},json(v){data=v}});return {status,data}}
+ const actors=[]
+ for(const staff of delegated){const c=sessionClient(keys.anon);const old=await signIn(c,staff);const mfa=await enrollAndVerify(c);actors.push({old,session:mfa.session})}
+ assert.notEqual((await callStaff(dispatch,actors[0].session,action(subject.id,'banned'))).status,200,'Independent gate defaults off')
+ sql("update arnite_private.staff_moderation_config set enabled=true where singleton",'Enable only isolated delegation')
+ const mdDirectory=await callStaff(dispatch,actors[1].session,{directory_page:0})
+ assert.equal(mdDirectory.status,200,'MD narrow ordinary directory permitted')
+ assert.ok(mdDirectory.data.rows.some(x=>x.id===subject.id))
+ assert.ok(mdDirectory.data.rows.every(x=>['viewer','commenter'].includes(x.role)), 'No privileged records returned')
+ assert.equal((await callStaff(dispatch,actors[0].session,{directory_page:0})).status,403,'MD directory is not a new general directory grant')
+ assert.equal((await callStaff(dispatch,actors[1].session,{directory_page:10000})).status,400,'Page bound')
+ for(const a of actors){
+   assert.equal((await callStaff(dispatch,a.old,action(subject.id,'banned'))).status,428,'AAL1 staff cannot change accounts')
+   for(const p of [creator,...delegated,elevated])assert.equal((await callStaff(dispatch,a.session,action(p.id,'banned'))).status,403,'Privileged accounts protected')
+   assert.equal((await callStaff(dispatch,a.session,action(subject.id,'suspended',3))).status,200)
+   assert.equal((await callStaff(dispatch,a.session,action(subject.id,'cleared'))).status,200)
+ }
+ sql('update arnite_private.managing_director_config set enabled=false','Disable MD fixture gate')
+ assert.equal((await callStaff(dispatch,actors[1].session,action(subject.id,'banned'))).status,403,'Disabled MD role gate denies delegation')
+ sql('update arnite_private.managing_director_config set enabled=true','Restore fixture gate')
+ // Simulate ambiguous provider response, then verify original-owner reconciliation against native readback.
+ const uncertainStaff={auth:{getUser:admin.auth.getUser.bind(admin.auth),getClaims:admin.auth.getClaims.bind(admin.auth),admin:{updateUserById:async(...args)=>{await admin.auth.admin.updateUserById(...args);return {error:{code:'fixture_ambiguous'}}}}},rpc:admin.rpc.bind(admin)}
+ const uncertainId=randomUUID()
+ assert.equal((await callStaff(generalAccountControlsHandler({backend:uncertainStaff,origin,staffDelegated:true}),actors[1].session,action(subject.id,'suspended',3,uncertainId))).status,503)
+ const observed=staticResult(await admin.auth.admin.getUserById(subject.id),'Observe exact ambiguous native state').user
+ const ownerArgs={owner_actor:creator.id,owner_session:claims.session_id,owner_proof:claims.amr.find(x=>x.method==='totp').timestamp,target:subject.id,request_id:uncertainId,provider_banned_until:observed.banned_until}
+ assert.equal(staticResult(await admin.rpc('arnite_staff_moderation_reconcile',ownerArgs),'Owner verifies exact readback without redispatch'),'suspended')
+ await confirmed(subject.id,'cleared')
+ // Demotion after dispatch commit cannot retroactively undo the authorized native call, but all future calls are denied.
+ const demotion={auth:{getUser:admin.auth.getUser.bind(admin.auth),getClaims:admin.auth.getClaims.bind(admin.auth),admin:{updateUserById:async(...args)=>{sql(`update public.arnite_profiles set role='viewer' where id='${delegated[0].id}'`,'Revoke role after dispatch');return admin.auth.admin.updateUserById(...args)},getUserById:admin.auth.admin.getUserById.bind(admin.auth.admin)}},rpc:admin.rpc.bind(admin)}
+ assert.equal((await callStaff(generalAccountControlsHandler({backend:demotion,origin,staffDelegated:true}),actors[0].session,action(subject.id,'banned'))).status,200,'Committed dispatch completes despite later demotion')
+ assert.equal((await callStaff(dispatch,actors[0].session,action(subject.id,'cleared'))).status,403,'Revoked actor cannot dispatch a new change')
+ await confirmed(subject.id,'cleared')
+
 })

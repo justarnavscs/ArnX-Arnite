@@ -10,10 +10,10 @@ export function generalBackend(env=process.env){
  if(!origin)return null
  const backend=createClient(url.href,secret,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
  global:{fetch:(resource,init)=>{if(new URL(resource instanceof Request?resource.url:resource).origin!==url.origin)throw Error('Wrong provider');return fetch(resource,{...init,redirect:'error',signal:init?.signal?AbortSignal.any([init.signal,AbortSignal.timeout(5000)]):AbortSignal.timeout(5000)})}}})
- return {backend,origin}
+ return {backend,origin,staffDelegated:env.ARNITE_STAFF_MODERATION_ENABLED==='true'}
  }catch{return null}
 }
-export function generalAccountControlsHandler({backend,origin}={}){
+export function generalAccountControlsHandler({backend,origin,staffDelegated=false}={}){
  return async(req,res)=>{
    res.setHeader('Cache-Control','no-store, max-age=0');res.setHeader('X-Content-Type-Options','nosniff')
    const reply=(status,data)=>res.status(status).json(data)
@@ -23,7 +23,7 @@ export function generalAccountControlsHandler({backend,origin}={}){
    const token=readGeneralToken(req.headers);if(!token)return reply(401,{error:'Sign in again.'})
    let input
    try{const body=typeof req.body==='string'?req.body:JSON.stringify(req.body);if(!body||new TextEncoder().encode(body).length>4096||Number(req.headers['content-length']||0)>4096)return reply(400,{error:'Invalid request.'});input=JSON.parse(body)}catch{return reply(400,{error:'Invalid request.'})}
-   const r=await generalNativeHandler({backend})(token,input)
+   const r=await generalNativeHandler({backend,staffDelegated})(token,input)
    return reply(r.status,r.body)
  }
 }

@@ -12,6 +12,7 @@ import { assignableRoles, roleName, roleSummary, coownerFeatureEnabled, isCoowne
 import { Alert, Shell } from './ui'
 
 const PAGE_SIZE = 25
+const staffModerationEnabled=import.meta.env.VITE_ARNITE_STAFF_MODERATION_ENABLED==='true'
 const DIRECTORY_FIELDS = 'id, email, display_name, created_at, role'
 const DIRECTORY_SORT = Object.freeze({
   newest: ['created_at', false],
@@ -147,6 +148,7 @@ function AdminPanelForActor({user, role}) {
   const isOwner = role === 'owner'
   const delegated = isCoowner(role)
   const isStaff = isOwner || role === 'admin' || delegated
+  const canRequestModeration=isOwner || (staffModerationEnabled && (role==='admin'||delegated))
 
   const [data, setData] = useState({ status: 'loading', users: [] })
   const [reload, setReload] = useState(0)
@@ -207,7 +209,7 @@ function AdminPanelForActor({user, role}) {
 
   const controlsKey = JSON.stringify(rows.map(u => u.uid))
   useEffect(() => {
-    if (!isOwner || !user?.id || tableStatus !== 'ready') return undefined
+    if (!canRequestModeration || !user?.id || tableStatus !== 'ready') return undefined
     let alive = true
     async function checkControls() {
       try {
@@ -223,13 +225,13 @@ function AdminPanelForActor({user, role}) {
         if(alive)setGeneralControls({actor:user.id,key:controlsKey,version:reload,value:state?.enabled===true&&state.scope==='native-provider-and-existing-session-revocation'&&Array.isArray(state.allowed_ids)&&Array.isArray(state.restrictions)?state:null})
       }catch{if(alive)setGeneralControls({actor:user.id,key:controlsKey,version:reload,value:null})}
     }
-    void checkControls()
+    if(isOwner)void checkControls()
     void checkGeneral()
     return () => { alive = false }
-  }, [isOwner, user?.id, controlsKey, reload, tableStatus])
+  }, [isOwner, canRequestModeration, user?.id, controlsKey, reload, tableStatus])
   const activeControls = isOwner && controls?.actor === user?.id && controls?.key === controlsKey && controls?.version === reload ? controls?.value : null
 
-  const activeGeneral=isOwner&&generalControls?.actor===user?.id&&generalControls?.key===controlsKey&&generalControls?.version===reload?generalControls?.value:null
+  const activeGeneral=canRequestModeration&&generalControls?.actor===user?.id&&generalControls?.key===controlsKey&&generalControls?.version===reload?generalControls?.value:null
 
   function refreshDirectory() {
     setData({ status:'loading', users:[] })
@@ -237,6 +239,7 @@ function AdminPanelForActor({user, role}) {
     setReload(n => n + 1)
   }
 
+  if (!isStaff && role==='managing_director' && managingDirectorFeatureEnabled && staffModerationEnabled) return <MdModerationPanel user={user} />
   if (!isStaff) {
     return (
       <Shell title="Not authorised" subtitle="This area is only available to the site owner and admins.">
@@ -421,7 +424,7 @@ function AdminPanelForActor({user, role}) {
                           </select>}
                         </div>
                         {canModerate && <div className="mt-3 border-t border-black/10 pt-3">
-                          <AdminAccountControls key={user.id+u.uid} actor={user} actorRole={role} target={u} mode={canary?'canary':'general'} restriction={restriction} onUpdated={()=>setReload(n=>n+1)} />
+                          <AdminAccountControls key={user.id+u.uid} actor={user} actorRole={role} target={u} mode={canary?'canary':'general'} serverAuthorized={Boolean(!canary&&activeGeneral?.allowed_ids.includes(u.uid))} restriction={restriction} onUpdated={()=>setReload(n=>n+1)} />
                         </div>}
                       </section>
                     </td>
@@ -439,4 +442,40 @@ function AdminPanelForActor({user, role}) {
       </div>
     </Shell>
   )
+}
+
+function MdModerationPanel({user}){
+  const [page,setPage]=useState(0),[reload,setReload]=useState(0),[view,setView]=useState(null),[opened,setOpened]=useState(null)
+  const key=JSON.stringify([user.id,page,reload])
+  useEffect(()=>{
+    let alive=true
+    async function load(){
+      try{
+        const directory=await accountControlRequest(user.id,{directory_page:page},'general')
+        if(directory?.enabled!==true||directory.scope!=='native-provider-and-existing-session-revocation'||!Array.isArray(directory.rows)||directory.rows.length>26||!directory.rows.every(u=>['viewer','commenter'].includes(u.role)))throw Error('Unavailable')
+        const rows=directory.rows.slice(0,25).map(mapDirectoryRow)
+        const state=await accountControlRequest(user.id,{targets:rows.map(u=>u.uid)},'general')
+        if(state?.enabled!==true||state.scope!=='native-provider-and-existing-session-revocation'||!Array.isArray(state.allowed_ids)||!Array.isArray(state.restrictions))throw Error('Unavailable')
+        if(alive)setView({key,rows,hasNext:directory.rows.length>25,state})
+      }catch{if(alive)setView({key,error:true})}
+    }
+    void load()
+    return ()=>{alive=false}
+  },[key,user.id,page])
+  const current=view?.key===key?view:null
+  return <Shell title="Ordinary account moderation" subtitle="Viewer and Commenter accounts only. No staff directory or role changes.">
+    <Link href="/account" className="text-sm font-semibold underline">Your account</Link>
+    <p className="mt-3 text-sm">Fresh native authenticator verification is required for each change. Existing access tokens may survive until expiry.</p>
+    {!current&&<p role="status">Loading permitted accounts…</p>}
+    {current?.error&&<Alert>Account moderation unavailable or not authorised.</Alert>}
+    {current&&!current.error&&<div className="mt-4 space-y-3">
+      {current.rows.map(u=>{const allowed=current.state.allowed_ids.includes(u.uid)&&u.uid!==user.id; const restriction=current.state.restrictions.find(x=>x.id===u.uid)
+      return <article className="min-w-0 rounded-xl border border-black/10 p-3" key={u.uid}>
+        <div className="flex items-start gap-3"><div className="min-w-0 flex-1"><p className="font-semibold break-words">{u.displayName}</p><p className="text-sm break-all">{u.email}</p><p className="text-xs">{roleName(u.role)}</p></div>
+        {allowed&&<button type="button" className="min-h-11 rounded-full border px-4 text-sm" aria-label={'Manage '+u.displayName} aria-expanded={opened===u.uid} onClick={()=>setOpened(opened===u.uid?null:u.uid)}>{opened===u.uid?'Close':'Manage'}</button>}</div>
+        {allowed&&opened===u.uid&&<AdminAccountControls key={user.id+u.uid} actor={user} actorRole="managing_director" target={u} mode="general" serverAuthorized restriction={restriction} onUpdated={()=>setReload(n=>n+1)} />}
+      </article>})}
+      <div className="flex justify-between"><button type="button" disabled={page===0} className="min-h-11 rounded-full border px-4 disabled:opacity-50" onClick={()=>setPage(n=>n-1)}>Previous</button><button type="button" disabled={!current.hasNext||page>=9999} className="min-h-11 rounded-full border px-4 disabled:opacity-50" onClick={()=>setPage(n=>n+1)}>Next</button></div>
+    </div>}
+  </Shell>
 }
