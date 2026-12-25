@@ -30,6 +30,13 @@ cp supabase/migrations/20261211005443_arnite_accounts.sql \
   supabase/migrations/20261222004000_arnite_least_privilege_roles.sql "$work/supabase/migrations/"
 cp docs/rollouts/arnite-general-native-moderation.sql "$work/supabase/migrations/20261224070100_general_native.sql"
 cp docs/rollouts/arnite-general-native-promotion-guard.sql "$work/supabase/migrations/20261224070200_general_guard.sql"
+# The provider-only fixture excludes the storage service; create only a disposable RLS surface
+# when the image has not initialized storage.objects. Production requires the real table.
+cat > "$work/supabase/migrations/20261224070250_storage_fixture.sql" <<'STORAGE_FIXTURE'
+create schema if not exists storage;
+create table if not exists storage.objects(id uuid primary key);
+alter table storage.objects enable row level security;
+STORAGE_FIXTURE
 cp docs/rollouts/arnite-staff-moderation.sql "$work/supabase/migrations/20261224070300_staff_native.sql"
 python3 - "$work/supabase/config.jsonc" "$overrides" <<'PATCH_CONFIG'
 import json, pathlib, re, sys, tomllib
@@ -73,6 +80,10 @@ if ! (cd "$work" && "$cli" start --exclude realtime,storage-api,imgproxy,postgre
     echo 'Provider startup reported a container image pull failure.'
   elif grep -qiE 'migration|SQLSTATE' "$tmp/start.log"; then
     echo 'Provider startup reported a migration error.'
+    grep -oE 'SQLSTATE[[:space:]:=]+[A-Z0-9]{5}' "$tmp/start.log" | sort -u | head -10 || true
+    for relation in storage.objects arnite_private.staff_moderation_config arnite_private.staff_moderation_dispatch public.arnite_profiles; do
+      if grep -Fqi "$relation" "$tmp/start.log"; then echo "Migration relation mentioned: $relation"; fi
+    done
   elif grep -qiE 'config' "$tmp/start.log"; then
     echo 'Provider startup reported a configuration error.'
     python3 - "$tmp/start.log" <<'SAFE_DIAGNOSTIC'
