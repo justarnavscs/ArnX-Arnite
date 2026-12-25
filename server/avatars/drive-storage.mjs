@@ -50,14 +50,16 @@ export function makePrivateDriveAvatarStorage({rootId,folderId,getAccessToken,ma
  id(rootId);id(folderId)
  if(rootId===folderId||typeof getAccessToken!=='function'||typeof transport!=='function'||!mapping)deny()
  async function context(signal){
+  const deadline=AbortSignal.timeout(20000)
   const token=await getAccessToken()
+  if(deadline.aborted||signal?.aborted)deny()
   if(typeof token!=='string'||!/^[-A-Za-z0-9._~+/=]{20,4096}$/u.test(token))deny()
   return async function request(path,{method='GET',headers={},body}={}){
    const url=new URL(path,API)
    if(url.origin!==API||!/^\/(?:drive\/v3\/|upload\/drive\/v3\/)/.test(url.pathname))deny()
    const timeout=AbortSignal.timeout(5000)
    const res=await transport(url.href,{method,headers:{...headers,Authorization:'Bearer '+token},body,
-    redirect:'error',credentials:'omit',cache:'no-store',signal:signal?AbortSignal.any([signal,timeout]):timeout})
+    redirect:'error',credentials:'omit',cache:'no-store',signal:signal?AbortSignal.any([signal,deadline,timeout]):AbortSignal.any([deadline,timeout])})
    if(!res||res.redirected||res.url!==url.href)deny()
    return res
   }
@@ -104,7 +106,7 @@ export function makePrivateDriveAvatarStorage({rootId,folderId,getAccessToken,ma
    const object=objectId(key)
    if(!validImage(image))deny()
    let existing=await mapping.lookup(object,'put')
-   if(existing?.provider!=='drive')deny() // Never write or create Blob fallback.
+   if(existing?.provider!=='drive'||existing.object!==object)deny() // Never write or create Blob fallback.
    const req=await context()
    await folders(req)
    await capacity(req,image)
@@ -131,15 +133,15 @@ export function makePrivateDriveAvatarStorage({rootId,folderId,getAccessToken,ma
   async read(key){
    const object=objectId(key),row=await mapping.lookup(object,'read')
    // Legacy read is safe only with explicit prior provider attribution and pinned private Blob.
-   if(row?.provider==='blob')return typeof legacyRead==='function'?legacyRead(key):null
+   if(row?.provider==='blob'&&row.object===object)return typeof legacyRead==='function'?legacyRead(key):null
    const m=mappingRow(row,object,folderId);if(m.phase!=='stored')deny()
    const req=await context();await folders(req)
    return readback(req,m,object)
   },
   async remove(key,signal){
    const object=objectId(key),row=await mapping.lookup(object,'remove')
-   if(row?.provider==='blob'){if(typeof legacyRemove!=='function')deny();return legacyRemove(key,signal)}
-   if(row?.provider!=='drive')deny()
+   if(row?.provider==='blob'&&row.object===object){if(typeof legacyRemove!=='function')deny();return legacyRemove(key,signal)}
+   if(row?.provider!=='drive'||row.object!==object)deny()
    if(row.fileId==null||row.phase==='allocated'){await mapping.confirmNeverWritten({object});return}
    const m=mappingRow(row,object,folderId)
    if(m.phase==='deleted')return
