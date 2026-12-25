@@ -1,5 +1,6 @@
 import { ARNITE_ORIGIN } from '../browser-origin.mjs'
 import { scopedWorkerConfig } from '../../docs/rollouts/arnite-avatar-scoped-ledger.mjs'
+import { driveAvatarRuntimeConfig } from './drive-config.mjs'
 
 const publishableKey = /^sb_publishable_[A-Za-z0-9_-]{20,256}$/u
 const storeKey = /^(?:store_)?[A-Za-z0-9]{8,64}$/u
@@ -11,8 +12,13 @@ const absent = value => value === undefined || value === ''
 
 export function avatarRuntimeConfig(env, purpose, now = Date.now()) {
   if (!env || !['operation','cleanup'].includes(purpose)) return null
-  const worker = scopedWorkerConfig(env)
-  if (!worker) return null
+  const mode=env.ARNITE_AVATAR_STORAGE_PROVIDER??'blob'
+  if(!['blob','drive'].includes(mode))return null
+  const drive=mode==='drive'?driveAvatarRuntimeConfig(env):null
+  const worker=mode==='drive'?drive?.worker:scopedWorkerConfig(env)
+  if(!worker)return null
+  // An explicit Drive selection can never fall through to Blob writes.
+  if(mode==='blob'&&env.ARNITE_DRIVE_AVATAR_PRIMARY==='true')return null
   let stageActor = null
   if (purpose === 'operation') {
     if (env.ARNITE_ACCOUNT_AVATARS !== 'true') return null
@@ -34,5 +40,6 @@ export function avatarRuntimeConfig(env, purpose, now = Date.now()) {
   if (env.ARNITE_AVATAR_ORIGIN !== ARNITE_ORIGIN || typeof key !== 'string' || !publishableKey.test(key) ||
       !normalizeStore(storeId) || normalizeStore(storeId) !== normalizeStore(env.BLOB_STORE_ID) ||
       env.BLOB_READ_WRITE_TOKEN || env.VERCEL_BLOB_API_URL || env.NEXT_PUBLIC_VERCEL_BLOB_API_URL) return null
-  return { origin: ARNITE_ORIGIN, url: new URL(env.VITE_SUPABASE_URL).href, key, storeId, worker, stageActor }
+  return { origin: ARNITE_ORIGIN, url: new URL(env.VITE_SUPABASE_URL).href, key, storeId, worker, stageActor, mode, drive,
+    legacyBlob:mode==='drive'&&env.ARNITE_DRIVE_AVATAR_LEGACY_BLOB==='true' }
 }
