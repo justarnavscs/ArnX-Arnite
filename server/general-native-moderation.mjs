@@ -10,15 +10,16 @@ function proofOf(claims,actor,now){
  const proof=Math.max(-Infinity,...(Array.isArray(claims.amr)?claims.amr:[]).filter(x=>x?.method==='totp'&&Number.isSafeInteger(x.timestamp)).map(x=>x.timestamp))
  return proof>=now-300&&proof<=now+10?proof:null
 }
-export function generalNativeHandler({backend,now=()=>Math.floor(Date.now()/1000)}){
+export function generalNativeHandler({backend,staffDelegated=false,now=()=>Math.floor(Date.now()/1000)}){
  return async(token,input)=>{
-  let prepared=false
+  const namespace=staffDelegated?'arnite_staff_moderation_':'arnite_general_moderation_'
+ let prepared=false
   try{
    const auth=await backend.auth.getUser(token),actor=auth.data?.user?.id
    if(auth.error||!UUID.test(actor??''))return send(401,{error:'Sign in again.'})
    const signed=await backend.auth.getClaims(token),claims=signed.data?.claims
    if(signed.error||claims?.sub!==actor||claims?.role!=='authenticated'||claims?.is_anonymous===true||claims?.client_id!=null||!UUID.test(claims?.session_id??''))return send(403,{error:'Not permitted.'})
-   const status=targets=>backend.rpc('arnite_general_moderation_status',{actor,session_ref:claims.session_id,targets})
+   const status=targets=>backend.rpc(namespace+'status',{actor,session_ref:claims.session_id,targets})
    if(input&&Object.keys(input).join(',')==='targets'&&Array.isArray(input.targets)){
      if(input.targets.length>50||input.targets.some(id=>typeof id!=='string'||!UUID.test(id)))return send(400,{error:'Invalid request.'})
      const r=await status([...new Set(input.targets)]);if(r.error)return reject(r.error)
@@ -33,13 +34,16 @@ export function generalNativeHandler({backend,now=()=>Math.floor(Date.now()/1000
    if(pre.error||pre.data?.enabled!==true||!pre.data?.allowed_ids?.includes(input.target))return send(403,{error:'Account action not permitted.'})
    if(pre.data.restrictions?.some(x=>x.id===input.target&&x.status==='unconfirmed'))return send(409,{error:uncertain,confirmed:false})
    const args={actor,session_ref:claims.session_id,proof,target:input.target,request_id:input.requestId}
-   const begin=await backend.rpc('arnite_general_moderation_begin',{...args,action:input.action,hours:input.hours})
+   const begin=await backend.rpc(namespace+'begin',{...args,action:input.action,hours:input.hours})
    if(begin.error)return reject(begin.error)
    if(!['pending_restrict','pending_clear'].includes(begin.data))return send(503,{error:uncertain,confirmed:false})
    prepared=true
    // Exact per-target promotion interlock is required by activation. Recheck before native call.
-   const recheck=await status([input.target])
-   if(recheck.error||!recheck.data?.allowed_ids?.includes(input.target))return send(503,{error:uncertain,confirmed:false})
+   if(!staffDelegated){
+     const recheck=await status([input.target])
+     if(recheck.error||!recheck.data?.allowed_ids?.includes(input.target))return send(503,{error:uncertain,confirmed:false})
+   }
+   // Staff begin is a committed authorization boundary; a later revocation cannot undo a dispatched native call. Never retry an uncertain action.
    const duration=input.action==='cleared'?'none':input.action==='banned'?'876000h':input.hours+'h'
    const changed=await backend.auth.admin.updateUserById(input.target,{ban_duration:duration})
    if(changed.error||changed.data?.user?.id!==input.target)return send(503,{error:uncertain,confirmed:false})
@@ -50,7 +54,7 @@ export function generalNativeHandler({backend,now=()=>Math.floor(Date.now()/1000
      const desired=(input.action==='banned'?876000:input.hours)*3600000
      if(typeof until!=='string'||!Number.isFinite(Date.parse(until))||Math.abs(Date.parse(until)-now()*1000-desired)>120000)return send(503,{error:uncertain,confirmed:false})
    }
-   const finish=await backend.rpc('arnite_general_moderation_finish',{...args,provider_banned_until:until})
+   const finish=await backend.rpc(namespace+'finish',{...args,provider_banned_until:until})
    if(finish.error||finish.data!==input.action)return send(503,{error:uncertain,confirmed:false})
    const readback=await backend.auth.admin.getUserById(input.target),observed=readback.data?.user
    const native=observed?.banned_until==null?null:Date.parse(observed.banned_until)
