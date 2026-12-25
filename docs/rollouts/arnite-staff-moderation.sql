@@ -8,7 +8,7 @@ alter table arnite_private.staff_moderation_dispatch enable row level security;
 revoke all on arnite_private.staff_moderation_config,arnite_private.staff_moderation_dispatch from public,anon,authenticated,service_role;
 -- Targeted restriction fence. Gate defaults off; only accounts with a recorded restriction
 -- are subject to a live session check, including after a clear. Never trust JWT role metadata.
-create function arnite_private.staff_account_access() returns boolean language sql stable security definer set search_path='' as $
+create function arnite_private.staff_account_access() returns boolean language sql stable security definer set search_path='' as $$
  select not exists(select 1 from arnite_private.staff_moderation_config where singleton and enabled)
  or not exists(select 1 from arnite_private.general_moderation_targets where account_id=auth.uid())
  or (
@@ -22,21 +22,21 @@ create function arnite_private.staff_account_access() returns boolean language s
    and not exists(select 1 from arnite_private.general_moderation_targets m where m.account_id=auth.uid()
       and (m.status in ('pending_restrict','pending_clear','banned') or (m.status='suspended' and m.expires_at>statement_timestamp())))
  )
-$;
+$$;
 revoke all on function arnite_private.staff_account_access() from public,anon,authenticated,service_role;
 grant execute on function arnite_private.staff_account_access() to authenticated;
 -- Preserve deployed authorization definitions; this extra predicate is a no-op until activation.
-create or replace function arnite_private.my_role() returns text language sql stable security definer set search_path='' as $
+create or replace function arnite_private.my_role() returns text language sql stable security definer set search_path='' as $$
  select role from public.arnite_profiles where id=auth.uid() and arnite_private.staff_account_access()
-$;
-create or replace function arnite_private.is_staff() returns boolean language sql stable security definer set search_path='' as $
+$$;
+create or replace function arnite_private.is_staff() returns boolean language sql stable security definer set search_path='' as $$
  select exists(select 1 from public.arnite_profiles where id=auth.uid() and role in ('owner','admin')) and arnite_private.staff_account_access()
-$;
-create or replace function arnite_private.account_policy_allows_access() returns boolean language sql stable security definer set search_path='' as $
+$$;
+create or replace function arnite_private.account_policy_allows_access() returns boolean language sql stable security definer set search_path='' as $$
  select auth.uid() is not null and arnite_private.staff_account_access() and exists(
    select 1 from arnite_private.account_policy_config c where not c.enforce_account_access or exists(
       select 1 from public.arnite_account_acknowledgments a where a.user_id=auth.uid() and a.policy_version=c.current_version))
-$;
+$$;
 -- Restrictive policies also cover direct self checks and any permissive role policy.
 create policy arnite_staff_restriction_fence on public.arnite_profiles as restrictive for all to authenticated using ((select arnite_private.staff_account_access())) with check ((select arnite_private.staff_account_access()));
 create policy arnite_staff_restriction_fence on public.arnite_posts as restrictive for all to authenticated using ((select arnite_private.staff_account_access())) with check ((select arnite_private.staff_account_access()));
@@ -48,7 +48,7 @@ create policy arnite_staff_restriction_fence on storage.objects as restrictive f
 
 -- All role transitions of an actively restricted account are fenced, including staff demotions.
 -- Reuse the existing restriction predicate, but keep the old trigger untouched.
-create function arnite_private.staff_moderation_role_guard() returns trigger language plpgsql security definer set search_path='' as $
+create function arnite_private.staff_moderation_role_guard() returns trigger language plpgsql security definer set search_path='' as $$
 begin
  if exists(select 1 from arnite_private.staff_moderation_config where singleton and enabled) then
   if exists(select 1 from arnite_private.general_moderation_targets m left join auth.users u on u.id=m.account_id where m.account_id=old.id and
@@ -57,12 +57,12 @@ begin
   end if;
  end if;
  return new;
-end
-$;
+end;
+$$;
 revoke all on function arnite_private.staff_moderation_role_guard() from public,anon,authenticated,service_role;
 create trigger arnite_staff_moderation_role_guard before update of role on public.arnite_profiles for each row when (old.role is distinct from new.role) execute function arnite_private.staff_moderation_role_guard();
 
-create function arnite_private.staff_moderation_target_ok(actor uuid,target uuid,authorized_role text) returns boolean language sql stable security definer set search_path='' as $
+create function arnite_private.staff_moderation_target_ok(actor uuid,target uuid,authorized_role text) returns boolean language sql stable security definer set search_path='' as $$
  select target is not null and actor is distinct from target and exists(
   select 1 from public.arnite_profiles p join auth.users u on u.id=p.id where p.id=target and p.email=u.email and u.email_confirmed_at is not null and u.deleted_at is null
   and case authorized_role
@@ -72,7 +72,7 @@ create function arnite_private.staff_moderation_target_ok(actor uuid,target uuid
    when 'managing_director' then p.role in ('viewer','commenter')
    else false end)
  and not exists(select 1 from arnite_private.general_moderation_config where creator_id=target)
-$;
+$$;
 revoke all on function arnite_private.staff_moderation_target_ok(uuid,uuid,text) from public,anon,authenticated,service_role;
 
 create function arnite_private.staff_moderation_session(actor uuid,session_ref uuid,proof bigint default null,require_totp boolean default true) returns void language plpgsql security definer set search_path='' as $$
