@@ -51,6 +51,8 @@ revoke all on function public.arnite_avatar_cleanup(text,uuid,uuid) from public,
   assert.equal((await ref(obj,'read')).rows[0].obj.phase,'stored')
   await assert.rejects(transition('deleted'))
   await db.exec('reset role')
+  await assert.rejects(db.query("update arnite_private.avatar_files set storage_provider='blob' where object_id=$1",[obj]))
+  await assert.rejects(db.query("update arnite_private.avatar_files set storage_provider='drive' where object_id=$1",[old]))
   await assert.rejects(db.query('delete from arnite_private.avatar_files where object_id=$1',[obj]))
   await db.query("update arnite_private.avatar_files set state='retired',cleanup_claim=$1,cleanup_claim_until=statement_timestamp()+interval '2 minutes' where object_id=$2",[claim,obj])
   await db.exec('set role arnite_avatar_drive_worker')
