@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import Link from '../components/Link'
 import AdminAccountControls from './AdminAccountControls'
+import RoleChangeVerification from './RoleChangeVerification'
 import { accountControlRequest } from './account-control-client.js'
 import NotificationActivity from '../admin/NotificationActivity'
 import TrafficAnalytics from '../admin/TrafficAnalytics'
@@ -10,6 +11,7 @@ import { useAuth } from './authContext'
 import { assignableRoles, roleName, roleSummary, coownerFeatureEnabled, isCoowner, managingDirectorFeatureEnabled } from './roles'
 import { Alert, Shell } from './ui'
 
+const roleStepUpEnabled = import.meta.env.VITE_ARNITE_ROLE_STEP_UP_ENABLED === 'true'
 const PAGE_SIZE = 25
 const DIRECTORY_FIELDS = 'id, email, display_name, created_at, role'
 const DIRECTORY_SORT = Object.freeze({
@@ -154,6 +156,9 @@ export default function AdminPanel() {
   const [page, setPage] = useState(0)
   const [serverPage, setServerPage] = useState({ key:'', status:'loading', rows:[], hasNext:false })
   const [busyUid, setBusyUid] = useState(null)
+  const [pendingRole, setPendingRole] = useState(null)
+  const activeRole = pendingRole?.actor === user?.id && pendingRole?.actorRole === role ? pendingRole : null
+  useEffect(() => { setPendingRole(null) }, [user?.id, role])
   const [message, setMessage] = useState('')
   const [success, setSuccess] = useState('')
 
@@ -325,6 +330,7 @@ export default function AdminPanel() {
       </details>
       <div className="mt-4 space-y-4">
         <Alert>{message}</Alert>
+        {activeRole && <RoleChangeVerification key={activeRole.actor+activeRole.uid+activeRole.next} actorId={activeRole.actor} target={activeRole.uid} description={activeRole.name + ' → ' + roleName(activeRole.next)} next={activeRole.next} onCancel={() => setPendingRole(null)} onChanged={() => { setPendingRole(null); setSuccess(`Role updated to ${roleName(activeRole.next)}.`); refreshDirectory() }} /> }
         {success && <Alert kind="info">{success}</Alert>}
         {tableStatus === 'error' && <Alert>Couldn’t load users. Refresh to try again.</Alert>}
         <div className="grid gap-3 rounded-2xl border border-black/10 bg-white/60 p-4 sm:grid-cols-2">
@@ -372,10 +378,11 @@ export default function AdminPanel() {
                     {coownerFeatureEnabled && isOwner && u.uid !== user.id && ['admin','co_owner'].includes(u.role) && <button type="button" className="mb-2 block rounded-xl border px-3 py-2 text-sm" disabled={busyUid!==null} onClick={() => void changeCoowner(u,u.role==='admin')}>{u.role==='admin'?'Assign Co-owner':'Revoke Co-owner'}</button>}
                     {managingDirectorFeatureEnabled && isOwner && u.uid !== user.id && ['admin','managing_director'].includes(u.role) && <button type="button" className="mb-2 block rounded-xl border px-3 py-2 text-sm" disabled={busyUid!==null} onClick={() => void changeManagingDirector(u,u.role==='admin')}>{u.role==='admin'?'Assign Managing Director':'Revoke Managing Director'}</button>}
                     {u.uid !== user.id && u.role !== 'owner' && assignableRoles.includes(u.role) && (isOwner || delegated || !['admin', 'writer'].includes(u.role)) && (
-                      <select aria-label={`Role for ${u.displayName}`} value={u.role} disabled={busyUid !== null}
+                      <select aria-label={`Role for ${u.displayName}`} value={u.role} disabled={busyUid !== null || Boolean(activeRole)}
                         className="min-h-11 w-full rounded-lg border border-black/20 bg-white px-2 text-sm"
                         onChange={(event) => {
                           const next = event.target.value
+                          if (roleStepUpEnabled) { setMessage(''); setSuccess(''); setPendingRole({ actor:user.id, actorRole:role, uid:u.uid, next, name:u.displayName }); return }
                           if (window.confirm(`Change ${u.displayName} to ${roleName(next)}?\n\n${roleSummary(next)}`)) void setRole(u.uid, next)
                         }}>
                         {assignableRoles.filter((value) => isOwner || delegated || value !== 'writer').map((value) => <option key={value} value={value}>{roleName(value)}</option>)}

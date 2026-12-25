@@ -6,7 +6,7 @@ import { Alert, Button, Field } from './ui'
 import { accountControlRequest } from './account-control-client.js'
 
 
-function RecheckCode({ userId, onVerified, onCancel }) {
+export function RecheckCode({ userId, onVerified, onCancel }) {
   const [factors, setFactors] = useState(null)
   const [factor, setFactor] = useState('')
   const [code, setCode] = useState('')
@@ -35,7 +35,7 @@ function RecheckCode({ userId, onVerified, onCancel }) {
       authResult(await supabase.auth.mfa.challengeAndVerify({ factorId: factor, code }))
       const after = authResult(await supabase.auth.getClaims())?.claims
       if (after?.sub !== userId || after?.session_id !== before.session_id || after?.aal !== 'aal2') throw new Error('Session changed')
-      if (active.current) onVerified()
+      if (active.current) onVerified(after)
     } catch (failure) {
       if (active.current) setError(ownerAuthenticatorMessage(failure, 'Couldn’t verify this browser. Try the newest code and confirm you are still signed in.'))
     } finally {
