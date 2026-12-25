@@ -8,7 +8,7 @@ const now=1798170000,origin='https://www.arnite.me',clientId='synthetic.apps.goo
 const claims={sub:owner,session_id:session,role:'authenticated',aud:'authenticated',aal:'aal2',is_anonymous:false,exp:now+600,amr:[{method:'totp',timestamp:now}]}
 const location=()=>{
  const u=new URL('https://accounts.google.com/o/oauth2/v2/auth')
- u.search=new URLSearchParams({client_id:clientId,redirect_uri:origin+'/api/drive-oauth/callback',response_type:'code',scope:'openid email https://www.googleapis.com/auth/drive.file',state:'A'.repeat(43),nonce:'B'.repeat(43),code_challenge:'C'.repeat(43),code_challenge_method:'S256',access_type:'offline',prompt:'consent',include_granted_scopes:'false',login_hint:'arnitestorage@gmail.com'})
+ u.search=new URLSearchParams({client_id:clientId,redirect_uri:origin+'/api/drive-oauth/callback',response_type:'code',scope:'openid email https://www.googleapis.com/auth/drive.file',state:'A'.repeat(43),nonce:'B'.repeat(43),code_challenge:'C'.repeat(43),code_challenge_method:'S256',access_type:'offline',prompt:'consent',include_granted_scopes:'false',login_hint:'fixture@gmail.com'})
  return u.href
 }
 test('allow exact Google consent location only; callback hash is a hint, not a status',()=>{
@@ -19,7 +19,7 @@ test('allow exact Google consent location only; callback hash is a hint, not a s
    valid.replace('accounts.google.com','fake@accounts.google.com'),valid+'&state=duplicate',valid+'#x',
    valid.replace('response_type=code','response_type=token'),
    valid.replace('arnite.me%2Fapi','attacker.invalid%2Fapi'),valid.replace('S256','plain'),
-   valid.replace('drive.file','drive'),valid+'&unknown=1',valid.replace('arnitestorage','other'),
+   valid.replace('drive.file','drive'),valid+'&unknown=1',valid.replace('fixture%40gmail.com','other%40evil.invalid'),
  ]) assert.equal(verifiedGoogleLocation(bad),null)
  assert.equal(driveCallbackHint('#drive-connected'),true);assert.equal(driveCallbackHint('#drive-unavailable'),true)
  assert.equal(driveCallbackHint('#connected'),false)
