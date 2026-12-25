@@ -31,6 +31,8 @@ test('Recovery operator proposal needs private enable flag, pinned actor or live
  const grant=(target=ADMIN,promote=true)=>q('select public.arnite_set_coowner($1,$2,$3)',[target,promote?'admin':'co_owner',promote])
  // Expose a test-only wrapper, not a production public RPC.
  await db.exec(await readFile('supabase/proposals/arnite_recovery_operator.sql','utf8'))
+ await db.exec(await readFile('supabase/proposals/arnite_recovery_stage.sql','utf8'))
+ await db.exec("create function public.fixture_stage(uuid,text) returns uuid language sql security definer set search_path='' as 'select arnite_private.request_isolated_rehearsal($1,$2)'; revoke all on function public.fixture_stage(uuid,text) from public,anon,service_role; grant execute on function public.fixture_stage(uuid,text) to authenticated")
  await db.exec("create function public.fixture_recovery_operator() returns uuid language sql security definer set search_path='' as 'select arnite_private.require_recovery_operator()'; revoke all on function public.fixture_recovery_operator() from public,anon,service_role; grant execute on function public.fixture_recovery_operator() to authenticated")
  const check=async()=> (await q('select public.fixture_recovery_operator() as actor'))[0].actor
  await subject();await assert.rejects(check(),e=>e.code==='42501')
@@ -41,6 +43,11 @@ test('Recovery operator proposal needs private enable flag, pinned actor or live
  await db.exec('reset role');await db.exec('update arnite_private.coowner_config set enabled=true')
  await q("insert into auth.mfa_factors values($1,$2,'verified','totp')",[id(21),ADMIN]);await subject();await grant()
  await subject(ADMIN,CS);assert.equal(await check(),ADMIN)
+ await db.exec('reset role')
+ const receipt=id(30),otherReceipt=id(31),staleReceipt=id(32),sha='a'.repeat(64)
+ for(const receiptId of [receipt,otherReceipt,staleReceipt])await q("insert into arnite_private.recovery_stage_receipts values($1,'fixture_archive',$2,$2,'fixture_source','fixture_target',now())",[receiptId,sha])
+ await q("update arnite_private.recovery_stage_receipts set verified_at=now()-interval '11 minutes' where receipt=$1",[staleReceipt])
+ await subject(ADMIN,CS);const stage=(r=receipt,h=sha)=>q('select public.fixture_stage($1,$2) as receipt',[r,h]);await assert.rejects(stage(receipt,'b'.repeat(64)),e=>e.code==='42501');await assert.rejects(stage(staleReceipt),e=>e.code==='42501');assert.equal((await stage())[0].receipt,receipt);await assert.rejects(stage(),e=>e.code==='23505');await assert.rejects(q('select arnite_private.request_isolated_rehearsal($1,$2)',[otherReceipt,sha]),e=>e.code==='42501');await assert.rejects(q('select * from arnite_private.recovery_stage_receipts'),e=>e.code==='42501');await subject(OTHER,CS);await assert.rejects(stage(otherReceipt),e=>e.code==='42501');await subject();assert.equal((await stage(otherReceipt))[0].receipt,otherReceipt)
  for (const extra of [{aal:'aal1'},{amr:[]},{amr:[{method:'totp',timestamp:Math.floor(Date.now()/1000)-301}]},{session_id:OS},{is_anonymous:true},{client_id:id(20)}]) {
   await subject(ADMIN,CS,extra);await assert.rejects(check(),e=>e.code==='PT428')
  }
