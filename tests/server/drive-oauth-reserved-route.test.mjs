@@ -126,3 +126,26 @@ test('real RSA signatures, fixed Google key fetch, strict claims and bounded key
   assert.deepEqual(await verifier(rotated,nonce),claims);assert.equal(calls,4)
   await assert.rejects(verifier(rotated,nonce)); assert.equal(calls,4)
 })
+
+
+import {createGoogleCodeExchange} from '../../proposals/drive-google-code-exchange.mjs'
+import {REDIRECT} from '../../proposals/drive-oauth-protocol.mjs'
+test('code exchange uses exact TLS endpoint and filters provider output',async()=>{
+  let calls=0, body={token_type:'Bearer',refresh_token:'synthetic-refresh',id_token:'synthetic-id-token',scope:'openid email',access_token:'not-returned'}, origin='https://oauth2.googleapis.com/token',status=200
+  const clientSecret='synthetic-test-not-real-secret', codeVerifier='B'.repeat(43), code='synthetic-code'
+  const exchange=createGoogleCodeExchange({clientId,clientSecret,transport:async(url,opt)=>{
+    calls++;assert.equal(url,'https://oauth2.googleapis.com/token');assert.equal(opt.method,'POST');assert.equal(opt.redirect,'error')
+    assert.deepEqual(Object.fromEntries(opt.body),{grant_type:'authorization_code',code,code_verifier:codeVerifier,redirect_uri:REDIRECT,client_id:clientId,client_secret:clientSecret})
+    const res=new Response(JSON.stringify(body),{status});Object.defineProperty(res,'url',{value:origin});return res
+  }})
+  const input={code,verifier:codeVerifier,redirectUri:REDIRECT}
+  await assert.rejects(exchange({...input,redirectUri:'https://attacker.invalid/'}))
+  await assert.rejects(exchange({...input,verifier:'incorrect'}))
+  assert.equal(calls,0)
+  assert.deepEqual(await exchange(input),{id_token:body.id_token,refresh_token:body.refresh_token,scope:body.scope})
+  const saved=body
+  body={...saved,refresh_token:null};await assert.rejects(exchange(input),/denied/)
+  body={...saved,unneeded:'x'.repeat(40000)};await assert.rejects(exchange(input),/denied/)
+  body=saved;origin='https://attacker.invalid';await assert.rejects(exchange(input),/denied/)
+  origin='https://oauth2.googleapis.com/token';status=400;await assert.rejects(exchange(input),/denied/)
+})
