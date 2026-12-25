@@ -30,6 +30,7 @@ cp supabase/migrations/20261211005443_arnite_accounts.sql \
   supabase/migrations/20261222004000_arnite_least_privilege_roles.sql "$work/supabase/migrations/"
 cp docs/rollouts/arnite-general-native-moderation.sql "$work/supabase/migrations/20261224070100_general_native.sql"
 cp docs/rollouts/arnite-general-native-promotion-guard.sql "$work/supabase/migrations/20261224070200_general_guard.sql"
+cp docs/rollouts/arnite-staff-moderation.sql "$work/supabase/migrations/20261224070300_staff_native.sql"
 python3 - "$work/supabase/config.jsonc" "$overrides" <<'PATCH_CONFIG'
 import json, pathlib, re, sys, tomllib
 p = pathlib.Path(sys.argv[1])
