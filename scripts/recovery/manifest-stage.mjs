@@ -8,7 +8,7 @@ const exact=(obj,keys)=>obj&&Object.getPrototypeOf(obj)===Object.prototype&&Obje
 const sha=value=>createHash('sha256').update(value).digest('hex')
 export function canonicalManifest(m){
   assert(exact(m,['version','archiveId','source','createdAt','pgMajor','schemaRevision','scope','encryption','bytes','sha256']),'Manifest shape')
-  assert(m.version===1 && ID.test(m.archiveId)&&ID.test(m.source)&&Number.isSafeInteger(m.bytes)&&m.bytes>0&&m.bytes<=15*1024**3,'Manifest bounds')
+  assert(m.version===1 && ID.test(m.archiveId)&&ID.test(m.source)&&Number.isSafeInteger(m.bytes)&&m.bytes>0&&m.bytes<=128*1024**2,'Manifest bounds')
   assert(typeof m.createdAt==='string' && Number.isFinite(Date.parse(m.createdAt)) && new Date(m.createdAt).toISOString()===m.createdAt,'Manifest time')
   assert(Number.isInteger(m.pgMajor)&&m.pgMajor>=14&&m.pgMajor<=99&&HEX.test(m.schemaRevision)&&HEX.test(m.sha256),'Manifest compatibility')
   assert(m.encryption==='age-x25519'&&Array.isArray(m.scope)&&m.scope.length===3&&m.scope.every((s,i)=>s===SCHEMAS[i]),'Scope is application schema only')
