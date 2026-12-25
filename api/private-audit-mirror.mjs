@@ -19,21 +19,24 @@ export function createAuditMirrorRoute({env=process.env,connect=postgres}={}){
  return async request=>{
   const cfg=auditReaderConfig(env)
   if(!cfg)return closed()
-  let db,identity
-  // Only a valid signed pull causes DB connection; malformed/unsigned pulls don't.
-  const reader=async()=>{
+  let db
+  // Each operation is pinned to a transaction so identity and timeouts
+  // cannot be inherited from or switched by another pooled connection.
+  const reader=async op=>{
    if(!db)db=connect(cfg.connection)
-   if(!identity)identity=(async()=>{
-    const rows=await db.unsafe("select current_user as role, rolsuper, rolcreaterole, rolcreatedb, rolinherit, rolreplication, rolbypassrls from pg_catalog.pg_roles where rolname=current_user")
+   return db.begin(async tx=>{
+    await tx.unsafe("set local statement_timeout='3s'")
+    await tx.unsafe("set local lock_timeout='2s'")
+    const rows=await tx.unsafe("select current_user as role, session_user as session_role, rolcanlogin, rolsuper, rolcreaterole, rolcreatedb, rolinherit, rolreplication, rolbypassrls from pg_catalog.pg_roles where rolname=current_user")
     const r=rows[0]
-    if(rows.length!==1||r.role!==role||[r.rolsuper,r.rolcreaterole,r.rolcreatedb,r.rolinherit,r.rolreplication,r.rolbypassrls].some(x=>x!==false))throw Error('Unavailable reader')
-   })()
-   await identity;return db
+    if(rows.length!==1||r.role!==role||r.session_role!==role||r.rolcanlogin!==true||[r.rolsuper,r.rolcreaterole,r.rolcreatedb,r.rolinherit,r.rolreplication,r.rolbypassrls].some(x=>x!==false))throw Error('Unavailable reader')
+    return op(tx)
+   })
   }
   try{
    const pull=createMirrorHttp({enabled:true,key:cfg.key,
-    claimNonce:async nonce=>(await (await reader()).unsafe('select arnite_audit_v1.claim_mirror_nonce($1::uuid) as claimed',[nonce]))[0]?.claimed===true,
-    readProjection:async q=>(await (await reader()).unsafe('select arnite_audit_v1.read_mirror_projection($1::text,$2::bigint,$3::integer) as events',[q.lane,q.after,q.limit]))[0]?.events
+    claimNonce:async nonce=>(await reader(tx=>tx.unsafe('select arnite_audit_v1.claim_mirror_nonce($1::uuid) as claimed',[nonce])))[0]?.claimed===true,
+    readProjection:async q=>(await reader(tx=>tx.unsafe('select arnite_audit_v1.read_mirror_projection($1::text,$2::bigint,$3::integer) as events',[q.lane,q.after,q.limit])))[0]?.events
    })
    const result=await pull(request)
    result.headers.set('X-Robots-Tag','noindex, nofollow, noarchive')

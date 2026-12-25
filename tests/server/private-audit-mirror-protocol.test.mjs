@@ -46,7 +46,7 @@ test('bound worker staged append is idempotent and stops on conflicting owner ed
  assert.throws(()=>mirrorRows(q,{...response,events:[{...event,actor:'=IMPORTXML("https://example.test")'}]}))
  const cells=[['Sequence','Timestamp UTC ms','Event','Phase','Actor ref','Target ref','Hash']]
  let writes=0
- const sheet={getLastRow:()=>cells.length,getRange:(row,_col,count)=>({getValues:()=>cells.slice(row-1,row-1+count),setValues:vals=>{writes++;cells.splice(row-1,vals.length,...vals)}})}
+ const sheet={getMaxRows:()=>100000,getLastRow:()=>cells.length,getRange:(row,_col,count)=>({getValues:()=>cells.slice(row-1,row-1+count),setValues:vals=>{writes++;cells.splice(row-1,vals.length,...vals)}})}
  const initial={cursor:0,last:null};let next
  assert.throws(()=>mirrorAppend(sheet,initial,rows,()=>{throw Error('fixture state write failed')}))
  assert.equal(cells.length,3)
@@ -67,7 +67,7 @@ test('template metadata before a configured row-9 header stays untouched',async(
  const {mirrorAppend}=runInNewContext(code+'\n;({mirrorAppend})')
  const metadata=Array.from({length:8},(_,i)=>['Archive information '+i])
  const cells=[...metadata,['Sequence','Timestamp UTC ms','Event','Phase','Actor ref','Target ref','Hash']]
- const sheet={getLastRow:()=>cells.length,getRange:(row,_col,count)=>({getValues:()=>cells.slice(row-1,row-1+count),setValues:vals=>cells.splice(row-1,vals.length,...vals)})}
+ const sheet={getMaxRows:()=>100000,getLastRow:()=>cells.length,getRange:(row,_col,count)=>({getValues:()=>cells.slice(row-1,row-1+count),setValues:vals=>cells.splice(row-1,vals.length,...vals)})}
  const rows=[[1,at,'ban','confirmed',event.actor,'',event.hash]]
  let next
  assert.throws(()=>mirrorAppend(sheet,{cursor:0,last:null},rows,()=>{},8))
@@ -75,4 +75,20 @@ test('template metadata before a configured row-9 header stays untouched',async(
  assert.deepEqual(cells.slice(0,8),metadata)
  assert.equal(cells.length,10)
  assert.equal(next.cursor,1)
+})
+
+test('bounded mirror grows only needed grid rows; cap stops before rewriting or deleting history',async()=>{
+ const {readFile}=await import('node:fs/promises')
+ const {runInNewContext}=await import('node:vm')
+ const code=await readFile('prototypes/private-audit-mirror/Code.gs','utf8')
+ const {mirrorAppend}=runInNewContext(code+'\n;({mirrorAppend})')
+ const header=['Sequence','Timestamp UTC ms','Event','Phase','Actor ref','Target ref','Hash']
+ const cells=[header];let allocated=1,inserted=0,writes=0,next
+ const sheet={getMaxRows:()=>allocated,insertRowsAfter:(row,n)=>{assert.equal(row,allocated);allocated+=n;inserted+=n},getLastRow:()=>cells.length,getRange:(row,_col,count)=>({getValues:()=>cells.slice(row-1,row-1+count),setValues:vals=>{assert.ok(row+count-1<=allocated);writes++;cells.splice(row-1,vals.length,...vals)}})}
+ const rows=[[1,at,'ban','confirmed',event.actor,'',event.hash]]
+ mirrorAppend(sheet,{cursor:0,last:null},rows,n=>{next=n})
+ assert.equal(inserted,1);assert.equal(writes,1);assert.equal(next.cursor,1);assert.deepEqual(cells[0],header)
+ const prior={cursor:50000,last:[50000,at,'ban','confirmed',event.actor,'',event.hash]}
+ assert.throws(()=>mirrorAppend(sheet,prior,[[50001,at,'ban','confirmed',event.actor,'',event.hash]],()=>{}))
+ assert.equal(writes,1);assert.equal(inserted,1)
 })

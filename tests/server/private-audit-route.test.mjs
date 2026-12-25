@@ -38,7 +38,8 @@ test('actual route entrypoint with exact reader SQL role only, fake data and no 
  await db.query('update arnite_audit_v1.mirror_config set enabled=true,ref_key=$1',[Buffer.alloc(32,99)])
  const actor=randomUUID(),target=randomUUID(),rid=randomUUID()
  await db.query("insert into arnite_private.general_moderation_audit(request_id,actor_id,target_id,operation,phase)values($1,$2,$3,'banned','prepared')",[rid,actor,target])
- await db.exec('set role arnite_audit_reader')
+ // Synthetic only: activate this isolated role and simulate exact session identity.
+ await db.exec('alter role arnite_audit_reader login; set session authorization arnite_audit_reader')
  for(const sql of [
   'select * from arnite_audit_v1.events','select * from arnite_audit_v1.mirror_config',
   'select * from arnite_private.general_moderation_audit',
@@ -49,7 +50,7 @@ test('actual route entrypoint with exact reader SQL role only, fake data and no 
  let count=0,closed=0
  const fetch=createAuditMirrorRoute({env,connect:config=>{
   assert.equal(config.username,'arnite_audit_reader.'+project);assert.equal(config.ssl,'verify-full')
-  count++;return {unsafe:async(sql,params=[])=>((await db.query(sql,params)).rows),end:async()=>{closed++}}
+  count++;return {begin:async fn=>{await db.exec('begin');try{const result=await fn({unsafe:async(sql,params=[])=>((await db.query(sql,params)).rows)});await db.exec('commit');return result}catch(err){await db.exec('rollback');throw err}},end:async()=>{closed++}}
  }})
  const q=query();const response=await fetch(request(q))
  assert.equal(response.status,200)
@@ -61,7 +62,25 @@ test('actual route entrypoint with exact reader SQL role only, fake data and no 
  assert.doesNotMatch(body,new RegExp(actor+'|'+target+'|'+rid))
  assert.equal((await fetch(request(q))).status,409)
  assert.equal(count,2);assert.equal(closed,2)
- await db.exec('reset role')
- assert.equal((await fetch(request(query()))).status,503) // privileged/mismatched credential refused
- assert.equal(closed,3)
+
+})
+
+test('exact authenticated scoped identity and transaction deadlines are rechecked before each reader RPC',async()=>{
+ const valid={role:'arnite_audit_reader',session_role:'arnite_audit_reader',rolcanlogin:true,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolinherit:false,rolreplication:false,rolbypassrls:false}
+ const trace=[];let identity=valid,closeCount=0,fail=null,changeAfterClaim=false
+ const fetch=createAuditMirrorRoute({env,connect:()=>({begin:async fn=>fn({unsafe:async sql=>{trace.push(sql);if(fail&&sql.includes(fail))throw Error('synthetic timeout');if(sql.startsWith('select current_user'))return [identity];if(sql.includes('claim_mirror_nonce')){if(changeAfterClaim)identity={...valid,session_role:'postgres'};return [{claimed:true}]}return [{events:[]}]} }),end:async()=>{closeCount++}})})
+ assert.equal((await fetch(request(query()))).status,200)
+ assert.equal(trace.length,8)
+ for(let i=0;i<8;i+=4){assert.match(trace[i],/statement_timeout='3s'/);assert.match(trace[i+1],/lock_timeout='2s'/);assert.match(trace[i+2],/current_user.*session_user/)}
+ for(const patch of [{role:'postgres'},{session_role:'postgres'},{rolcanlogin:false},{rolsuper:true},{rolinherit:true},{rolbypassrls:true}]){
+  identity={...valid,...patch};trace.length=0
+  assert.equal((await fetch(request(query()))).status,503)
+  assert.equal(trace.length,3)
+ }
+ identity=valid;trace.length=0;changeAfterClaim=true
+ assert.equal((await fetch(request(query()))).status,503)
+ assert.equal(trace.length,7);assert.equal(trace.some(x=>x.includes('read_mirror_projection')),false)
+ identity=valid;changeAfterClaim=false;trace.length=0;fail='lock_timeout'
+ assert.equal((await fetch(request(query()))).status,503);assert.equal(trace.length,2)
+ assert.equal(closeCount,9)
 })
