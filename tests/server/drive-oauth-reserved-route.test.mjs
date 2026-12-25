@@ -39,3 +39,49 @@ test('SDK signature failure stays generic and malformed tokens never reach SDK',
   await assert.rejects(v('abc.def.ghi',nonce),e=>e.message==='Drive authorization denied')
   assert.equal(calls,1)
 })
+
+
+import { PGlite } from '@electric-sql/pglite'
+import { readFile } from 'node:fs/promises'
+test('private durable custody binds original owner, browser and current session; receipts consumed atomically',async()=>{
+  const db=new PGlite()
+  const owner='00000000-0000-4000-8000-000000000001',other='00000000-0000-4000-8000-000000000002'
+  const first='00000000-0000-4000-8000-000000000003',second='00000000-0000-4000-8000-000000000004'
+  const digest='A'.repeat(43),browser='B'.repeat(43),receipt='C'.repeat(43),cipher='D'.repeat(16)+'.'+'E'.repeat(22)+'.ciphertext'
+  try{
+    await db.exec(`create schema auth; create schema arnite_private;
+create role anon; create role authenticated; create role service_role;
+create table public.arnite_profiles(id uuid primary key,role text);
+create table arnite_private.coowner_config(singleton boolean primary key, creator uuid not null);
+insert into public.arnite_profiles values ('${owner}','owner'), ('${other}','co_owner');
+insert into arnite_private.coowner_config values(true,'${owner}');
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.uid',true),'')::uuid$$;
+create function auth.jwt() returns jsonb language sql stable as $$select jsonb_build_object('session_id',current_setting('test.sid',true))$$;
+create function arnite_private.coowner_require_fresh(actor uuid) returns void language plpgsql as $$begin if current_setting('test.fresh',true) is distinct from 'yes' then raise insufficient_privilege; end if; end$$;`)
+    await db.exec(await readFile(new URL('../../supabase/proposals/arnite_drive_oauth_custody.sql',import.meta.url),'utf8'))
+    for(const role of ['anon','authenticated','service_role']){
+      const acl=await db.query("select has_table_privilege($1,'arnite_private.drive_oauth_state','SELECT') as state,has_table_privilege($1,'arnite_private.drive_oauth_vault','SELECT') as vault,has_function_privilege($1,'arnite_private.drive_state_consume(text,text,text)','EXECUTE') as consume",[role])
+      assert.deepEqual(acl.rows[0],{state:false,vault:false,consume:false})
+    }
+    const identity=async(uid=owner,sid=first,fresh='yes')=>db.query("select set_config('test.uid',$1,false),set_config('test.sid',$2,false),set_config('test.fresh',$3,false)",[uid,sid,fresh])
+    const insert=()=>db.query('select arnite_private.drive_state_insert($1,$2,$3)',[digest,browser,cipher])
+    const consume=(b=browser)=>db.query('select arnite_private.drive_state_consume($1,$2,$3) as ciphertext',[digest,b,receipt])
+    const vault=(r=receipt,b=browser)=>db.query('select arnite_private.drive_vault_insert($1,$2,$3,$4,$5)',[r,b,'synthetic-sub',1,cipher])
+    await identity(other);await assert.rejects(insert())
+    await identity(owner,first,'no');await assert.rejects(insert())
+    await identity();await insert();await assert.rejects(insert())
+    await db.exec("update arnite_private.drive_oauth_state set expires_at=statement_timestamp()-interval '1 second'");await assert.rejects(consume())
+    await insert()
+    await identity(owner,second);await assert.rejects(consume())
+    await identity();await assert.rejects(consume('Z'.repeat(43)))
+    await assert.rejects(vault())
+    assert.equal((await consume()).rows[0].ciphertext,cipher)
+    await assert.rejects(consume())
+    await identity(owner,second);await assert.rejects(vault())
+    await identity();await assert.rejects(vault('X'.repeat(43)))
+    await vault();await assert.rejects(vault());await assert.rejects(insert())
+    const stored=await db.query('select owner_id,subject,key_version,refresh_ciphertext from arnite_private.drive_oauth_vault')
+    assert.deepEqual(stored.rows,[{owner_id:owner,subject:'synthetic-sub',key_version:1,refresh_ciphertext:cipher}])
+    assert.equal((await db.query('select * from arnite_private.drive_oauth_state')).rows.length,0)
+  }finally{await db.close()}
+})
