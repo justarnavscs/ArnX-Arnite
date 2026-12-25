@@ -123,7 +123,7 @@ grant execute on function public.arnite_staff_moderation_finish(uuid,uuid,bigint
 
 -- An already-dispatched uncertain action can be confirmed by the fresh original owner,
 -- after the trusted operator independently reads the native provider. No native action is reissued.
-create function public.arnite_staff_moderation_reconcile(owner_actor uuid,owner_session uuid,owner_proof bigint,target uuid,request_id uuid,provider_banned_until timestamptz) returns text language plpgsql security definer set search_path='' as $
+create function public.arnite_staff_moderation_reconcile(owner_actor uuid,owner_session uuid,owner_proof bigint,target uuid,request_id uuid,provider_banned_until timestamptz) returns text language plpgsql security definer set search_path='' as $$
 declare d arnite_private.staff_moderation_dispatch%rowtype;
 begin
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('arnite:general-native-moderation'));
@@ -132,11 +132,11 @@ begin
  if not found then raise insufficient_privilege; end if;
  return public.arnite_staff_moderation_finish(d.actor_id,d.session_ref,d.proof,d.target_id,d.request_id,provider_banned_until);
 end;
-$;
+$$;
 revoke all on function public.arnite_staff_moderation_reconcile(uuid,uuid,bigint,uuid,uuid,timestamptz) from public,anon,authenticated,service_role;
 grant execute on function public.arnite_staff_moderation_reconcile(uuid,uuid,bigint,uuid,uuid,timestamptz) to service_role;
 -- Limited ordinary-member directory for MD, not the wider Admin directory or RLS.
-create function public.arnite_staff_moderation_directory(actor uuid,session_ref uuid,page_index integer) returns jsonb language plpgsql security definer set search_path='' as $
+create function public.arnite_staff_moderation_directory(actor uuid,session_ref uuid,page_index integer) returns jsonb language plpgsql security definer set search_path='' as $$
 declare rows jsonb;
 begin
  if page_index is null or page_index<0 or page_index>9999 then raise invalid_parameter_value; end if;
@@ -147,7 +147,7 @@ begin
  where arnite_private.general_moderation_target_ok(actor,p.id) order by p.created_at desc,p.id limit 26 offset page_index*25) q;
  return jsonb_build_object('enabled',true,'scope','native-provider-and-existing-session-revocation','rows',rows);
 end;
-$;
+$$;
 revoke all on function public.arnite_staff_moderation_directory(uuid,uuid,integer) from public,anon,authenticated,service_role;
 grant execute on function public.arnite_staff_moderation_directory(uuid,uuid,integer) to service_role;
 commit;
