@@ -59,3 +59,20 @@ test('bound worker staged append is idempotent and stops on conflicting owner ed
  assert.throws(()=>mirrorAppend(sheet,next,later,()=>{}))
  assert.equal(cells.length,3)
 })
+
+test('template metadata before a configured row-9 header stays untouched',async()=>{
+ const {readFile}=await import('node:fs/promises')
+ const {runInNewContext}=await import('node:vm')
+ const code=await readFile('prototypes/private-audit-mirror/Code.gs','utf8')
+ const {mirrorAppend}=runInNewContext(code+'\n;({mirrorAppend})')
+ const metadata=Array.from({length:8},(_,i)=>['Archive information '+i])
+ const cells=[...metadata,['Sequence','Timestamp UTC ms','Event','Phase','Actor ref','Target ref','Hash']]
+ const sheet={getLastRow:()=>cells.length,getRange:(row,_col,count)=>({getValues:()=>cells.slice(row-1,row-1+count),setValues:vals=>cells.splice(row-1,vals.length,...vals)})}
+ const rows=[[1,at,'ban','confirmed',event.actor,'',event.hash]]
+ let next
+ assert.throws(()=>mirrorAppend(sheet,{cursor:0,last:null},rows,()=>{},8))
+ mirrorAppend(sheet,{cursor:0,last:null},rows,n=>{next=n},9)
+ assert.deepEqual(cells.slice(0,8),metadata)
+ assert.equal(cells.length,10)
+ assert.equal(next.cursor,1)
+})
