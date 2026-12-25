@@ -256,15 +256,21 @@ create function arnite_private.coowner_require_fresh(actor uuid) returns void la
     const consume=(f=factor)=>db.query('select arnite_private.drive_callback_consume($1,$2,$3,$4,$5,$6) as state',[digest,browser,receipt,owner,session,f])
     const vault=()=>db.query('select arnite_private.drive_callback_vault_insert($1,$2,$3,$4,$5,$6,$7,$8)',[receipt,browser,owner,session,factor,'synthetic-google-sub',1,cipher])
     await db.exec(await readFile(new URL('../../supabase/proposals/arnite_drive_oauth_gateway.sql',import.meta.url),'utf8'))
+    await db.exec(await readFile(new URL('../../supabase/proposals/arnite_drive_oauth_status.sql',import.meta.url),'utf8'))
     const role=(await db.query("select rolcanlogin,rolsuper,rolbypassrls from pg_roles where rolname='arnite_drive_gateway'")).rows[0]
     assert.deepEqual(role,{rolcanlogin:false,rolsuper:false,rolbypassrls:false})
     const acl=(await db.query("select has_table_privilege('arnite_drive_gateway','arnite_private.drive_oauth_state','SELECT') as direct,has_function_privilege('arnite_drive_gateway','arnite_private.drive_callback_lookup(text,text)','EXECUTE') as lookup,has_function_privilege('arnite_drive_gateway','arnite_private.drive_state_insert(text,text,text)','EXECUTE') as old_start")).rows[0]
     assert.deepEqual(acl,{direct:false,lookup:true,old_start:false})
     const now=(await db.query("select floor(extract(epoch from statement_timestamp()))::bigint as n")).rows[0].n
+    const status=(actor=owner,sid=session,proof=Number(now))=>db.query('select arnite_private.drive_gateway_status($1,$2,$3) as status',[actor,sid,proof])
+    assert.equal((await db.query("select has_function_privilege('authenticated','arnite_private.drive_gateway_status(uuid,uuid,bigint)','EXECUTE') as granted")).rows[0].granted,false)
     await db.exec('set role arnite_drive_gateway')
     await assert.rejects(db.query('select * from arnite_private.drive_oauth_vault'))
+    assert.equal((await status()).rows[0].status,'not-connected')
+    await assert.rejects(status(factor2));await assert.rejects(status(owner,session,Number(now)-301))
     await db.query('select arnite_private.drive_gateway_start($1,$2,$3,$4,$5,$6)',[owner,session,Number(now),digest,browser,cipher])
     assert.equal((await lookup()).rows[0].owner_id,owner)
+    assert.equal((await status()).rows[0].status,'pending')
     await db.exec('reset role; delete from arnite_private.drive_oauth_state')
     await start();await assert.rejects(lookup('Z'.repeat(43)))
     const current=(await lookup()).rows[0]
@@ -277,9 +283,10 @@ create function arnite_private.coowner_require_fresh(actor uuid) returns void la
     await db.exec("update arnite_private.drive_oauth_state set proof_expires_at=statement_timestamp()-interval '1 second'");await assert.rejects(consume())
     await start()
     assert.equal((await consume()).rows[0].state,cipher);await assert.rejects(consume())
-    await db.query('delete from auth.sessions where id=$1',[session]);await assert.rejects(vault())
+    await db.query('delete from auth.sessions where id=$1',[session]);await assert.rejects(vault());await assert.rejects(status())
     await db.query("insert into auth.sessions values($1,$2,$3,'aal2',null,null)",[session,owner,factor])
     await vault();await assert.rejects(vault())
+    assert.equal((await status()).rows[0].status,'authorization-saved')
     const rows=(await db.query('select subject,refresh_ciphertext from arnite_private.drive_oauth_vault')).rows
     assert.deepEqual(rows,[{subject:'synthetic-google-sub',refresh_ciphertext:cipher}])
   }finally{await db.close()}
