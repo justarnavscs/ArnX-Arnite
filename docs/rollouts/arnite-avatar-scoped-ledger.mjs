@@ -63,7 +63,7 @@ export function makeScopedAvatarLedger({auth,query,report=()=>{}}) {
       try { out=await query(operationSql,[current.actor,current.session,operation,candidate]) }
       catch(error) {
         const code=error?.code
-        report(code==='42501'?'ledger-denied':
+        report(code==='42501'?'ledger-denied':code==='PT429'?'ledger-rate-limited':code==='PT409'?'ledger-conflict':
           ['57014','CONNECTION_TIMEOUT','QUERY_TIMEOUT','ETIMEDOUT'].includes(code)?'ledger-timeout':
           ['28P01','28000','53300','57P03','08001','08006','57P01','CONNECTION_CLOSED','ECONNRESET','ECONNREFUSED'].includes(code)?'ledger-connection':'ledger-error')
         throw error
