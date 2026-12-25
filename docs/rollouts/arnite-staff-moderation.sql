@@ -155,7 +155,7 @@ begin
  pending:=case when action='cleared' then 'pending_clear' else 'pending_restrict' end;
  insert into arnite_private.general_moderation_targets values(target,pending,request_id,null) on conflict(account_id) do update set status=excluded.status,request_id=excluded.request_id,expires_at=null;
  insert into arnite_private.general_moderation_audit(request_id,actor_id,target_id,operation,hours,previous_status,phase) values(request_id,actor,target,action,hours,prior.status,'prepared');
- insert into arnite_private.staff_moderation_dispatch(request_id,actor_id,session_ref,proof,target_id) values(request_id,actor,session_ref,proof,target,actor_role,target_role);
+ insert into arnite_private.staff_moderation_dispatch(request_id,actor_id,session_ref,proof,target_id,actor_role,target_role) values(request_id,actor,session_ref,proof,target,actor_role,target_role);
  return pending;
 end;
 $$;
