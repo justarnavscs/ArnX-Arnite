@@ -2,7 +2,7 @@ import { avatarCleanupHandler } from '../server/avatars/cleanup.mjs'
 import { avatarRuntimeConfig } from '../server/avatars/config.mjs'
 
 // This route is unavailable unless independently enabled in a genuine Vercel
-// production deployment. The scheduled job is intentionally not registered yet.
+// production deployment. The daily Hobby schedule is separately registered.
 // A separate cleanup flag allows withdrawal/retirement to continue after the
 // photo-reading/upload feature has been disabled.
 export default avatarCleanupHandler({

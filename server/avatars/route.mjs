@@ -7,12 +7,22 @@ import { avatarRuntimeConfig } from './config.mjs'
 const inactive = avatarHandler()
 export function avatarRoute(env = process.env, loadProvider = () => import('../../docs/rollouts/arnite-avatar-provider.mjs')) {
   return async (req,res) => {
-    if (req.method !== 'POST' || !avatarRuntimeConfig(env,'operation')) return inactive(req,res)
+    if (req.method !== 'POST') return inactive(req,res)
+    const config = avatarRuntimeConfig(env,'operation')
+    if (!config) return inactive(req,res)
     let provider
     try {
       const module = await loadProvider()
       provider = module.providerFromEnv(env)
     } catch { return inactive(req,res) }
+    if (provider && config.stageActor) {
+      const onlineIdentity = provider.identity
+      if (typeof onlineIdentity !== 'function') return inactive(req,res)
+      provider = {...provider, identity:async token=>{
+        const principal=await onlineIdentity(token)
+        return principal?.actor===config.stageActor ? principal : null
+      }}
+    }
     return avatarHandler(provider || undefined)(req,res)
   }
 }
