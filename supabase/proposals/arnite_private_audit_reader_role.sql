@@ -4,6 +4,7 @@ begin;
 create role arnite_audit_reader nologin nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls;
 alter role arnite_audit_reader set statement_timeout='3s';
 alter role arnite_audit_reader set lock_timeout='2s';
+alter role arnite_audit_reader set idle_in_transaction_session_timeout='5s';
 alter role arnite_audit_reader set search_path='';
 grant usage on schema arnite_audit_v1 to arnite_audit_reader;
 grant execute on function arnite_audit_v1.claim_mirror_nonce(uuid),arnite_audit_v1.read_mirror_projection(text,bigint,integer) to arnite_audit_reader;
