@@ -133,6 +133,16 @@ test('synthetic avatar ledger enforces private access, quota, replace and cleanu
     // Exercise exact forward proposal over existing nonzero daily counters.
     // The existing worker privilege contract and function ownership must stay identical.
     await db.exec(readFileSync(new URL('../../docs/rollouts/arnite-avatar-worker-role.sql',import.meta.url),'utf8'))
+    // Install the new dormant Drive provenance proposal before the budget
+    // patch. These minimal synthetic custody/owner tables only satisfy the
+    // proposal's static function dependencies; no real token is enrolled.
+    await db.exec(`
+      alter table auth.users add column if not exists is_anonymous boolean not null default false;
+      create table if not exists arnite_private.coowner_config(singleton boolean primary key,creator uuid);
+      create table if not exists arnite_private.drive_oauth_vault(owner_id uuid,subject text,key_version integer,refresh_ciphertext text);
+    `)
+    await db.exec(readFileSync(new URL('../../supabase/proposals/arnite_avatar_drive_primary.sql',import.meta.url),'utf8'))
+    assert.equal((await run("select has_function_privilege('arnite_avatar_drive_worker','public.arnite_avatar_operation(uuid,uuid,text,uuid)','execute') allowed")).rows[0].allowed,false)
     const operationAcl = async () => (await run("select proacl::text acl,proowner,prosecdef,proconfig from pg_proc where oid='public.arnite_avatar_operation(uuid,uuid,text,uuid)'::regprocedure")).rows[0]
     const priorAcl=await operationAcl()
     await run('update arnite_private.avatar_usage set attempts=3,last_attempt=now() where owner_id=$1',[two])
@@ -182,16 +192,63 @@ test('synthetic avatar ledger enforces private access, quota, replace and cleanu
     assert.deepEqual(await op(two,session2,'read_check'),{object:tenth})
     await op(two,session2,'remove')
     assert.deepEqual(await counters(),{account:10,site:initial.site+7})
+    // The Drive wrapper shares the same new account/site processing budget.
+    // Preserve a prior Blob reference and verify only a properly mapped and
+    // confirmed Drive object can become ready; cleanup remains provenance-aware.
+    await run("update arnite_private.avatar_usage set utc_day=(now() at time zone 'UTC')::date-1 where owner_id=$1",[two])
+    await run("update arnite_private.write_limits set window_start=now()-interval '3 minutes' where user_id=$1 and action='avatar_replace_burst'",[two])
+    const legacy=(await op(two,session2,'start')).object
+    await op(two,session2,'finish',legacy)
+    const driveOp=async (verb,candidate=null)=>(await run('select arnite_private.avatar_drive_operation($1,$2,$3,$4) obj',[two,session2,verb,candidate])).rows[0].obj
+    const driveRef=async (object,verb)=>(await run('select arnite_private.avatar_drive_ref($1,$2) obj',[object,verb])).rows[0].obj
+    assert.equal((await driveRef(legacy,'read')).provider,'blob')
+    const beforeDrive=await counters()
+    await assert.rejects(driveOp('start'),{code:'42501'})
+    assert.deepEqual(await counters(),beforeDrive)
+    const root='synthetic-root-id',parent='synthetic-photos-id',file='synthetic-generated-file-id',digest='a'.repeat(64)
+    await run('insert into arnite_private.avatar_drive_config values(true,true,$1,$2,$3,$4)',[root,parent,two,'123456789'])
+    const driveObject=(await driveOp('start')).object
+    assert.equal((await driveRef(driveObject,'put')).provider,'drive')
+    assert.deepEqual(await driveOp('read_check'),{object:legacy})
+    await assert.rejects(driveOp('finish',driveObject),{code:'42501'})
+    await run('select arnite_private.avatar_drive_reserve($1,$2,$3,$4,$5)',[driveObject,file,parent,1234,digest])
+    await run('select arnite_private.avatar_drive_transition($1,$2,$3)',[driveObject,file,'started'])
+    await run('select arnite_private.avatar_drive_transition($1,$2,$3)',[driveObject,file,'stored'])
+    assert.deepEqual(await driveOp('finish',driveObject),{previous:legacy})
+    assert.equal((await driveRef(driveObject,'read')).provider,'drive')
+    assert.deepEqual(await cleanup('claim',legacy,lease2),[legacy])
+    assert.equal((await driveRef(legacy,'remove')).provider,'blob')
+    assert.deepEqual(await cleanup('ack',legacy,lease2),[legacy])
+    assert.deepEqual(await driveOp('remove'),{previous:driveObject})
+    assert.deepEqual(await driveOp('read_check'),{object:null})
+    assert.deepEqual(await cleanup('claim',driveObject,lease2),[driveObject])
+    await assert.rejects(cleanup('ack',driveObject,lease2),{code:'42501'})
+    await run('select arnite_private.avatar_drive_transition($1,$2,$3)',[driveObject,file,'deleted'])
+    assert.deepEqual(await cleanup('ack',driveObject,lease2),[driveObject])
+    assert.deepEqual(await counters(),{account:2,site:beforeDrive.site+1})
+    for(let i=0;i<2;i++){
+      const abandoned=(await driveOp('start')).object
+      await driveOp('cancel',abandoned)
+      assert.equal((await run('select storage_provider from arnite_private.avatar_files where object_id=$1',[abandoned])).rows[0].storage_provider,'drive')
+    }
+    await assert.rejects(driveOp('start'),{code:'PT429',message:'Photo upload burst limit'})
+    await assert.rejects(op(two,session2,'start'),{code:'PT429',message:'Photo upload burst limit'})
+    assert.deepEqual(await counters(),{account:4,site:beforeDrive.site+3})
+    await run("update arnite_private.avatar_usage set attempts=10 where owner_id=$1",[two])
+    await assert.rejects(driveOp('start'),{code:'PT429',message:'Photo account daily upload limit'})
+    await assert.rejects(op(two,session2,'start'),{code:'PT429',message:'Photo account daily upload limit'})
     // A new UTC day may admit attempts, but site and storage bounds remain
     // transactional: a denied claim must not consume upload capacity.
     await run("update arnite_private.avatar_usage set utc_day=(now() at time zone 'UTC')::date-1 where owner_id=$1",[two])
     await run("update arnite_private.write_limits set window_start=now()-interval '3 minutes' where user_id=$1 and action='avatar_replace_burst'",[two])
     await run("update arnite_private.avatar_site_usage set attempts=30")
     await assert.rejects(op(two,session2,'start'),{code:'PT429',message:'Photo site daily upload limit'})
+    await assert.rejects(driveOp('start'),{code:'PT429',message:'Photo site daily upload limit'})
     assert.deepEqual(await counters(),{account:10,site:30})
     await run("update arnite_private.avatar_site_usage set attempts=29")
     await run("insert into arnite_private.avatar_files(state,created_at,cleanup_after) select 'retired',now(),now()+interval '1 day' from generate_series(1,2000)")
     await assert.rejects(op(two,session2,'start'),{code:'PT429',message:'Photo capacity reached'})
+    await assert.rejects(driveOp('start'),{code:'PT429',message:'Photo capacity reached'})
     assert.deepEqual(await counters(),{account:10,site:29})
     // Restricted worker tests run last so no privileged fixture mutation follows
     // simulated worker login. All data here is synthetic and database is disposable.
