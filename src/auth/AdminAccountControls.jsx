@@ -68,10 +68,10 @@ function AccountActionDialog({ title, busy, onCancel, restoreFocus, children }) 
   const titleId = useId()
   useEffect(() => {
     const node = dialog.current
+    const trigger = restoreFocus.current
     if (!node?.open) node?.showModal()
     return () => {
       if (node?.open) node.close()
-      const trigger = restoreFocus.current
       if (trigger?.isConnected && !trigger.disabled) trigger.focus({ preventScroll: true })
     }
   }, [restoreFocus])
