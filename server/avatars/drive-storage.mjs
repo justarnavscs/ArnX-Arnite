@@ -27,7 +27,7 @@ async function bytes(response,max,expected){
  }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
 }
 async function json(response,max=65536){
- if(!response.ok)deny()
+ if(!response.ok){await response.body?.cancel().catch(()=>{});deny()}
  const value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await bytes(response,max)))
  if(!value||typeof value!=='object'||Array.isArray(value))deny()
  return value
@@ -68,12 +68,12 @@ export function makePrivateDriveAvatarStorage({rootId,folderId,getAccessToken,ma
   if(value.nextPageToken||!Array.isArray(value.permissions)||value.permissions.length!==1||
      value.permissions[0].type!=='user'||value.permissions[0].role!=='owner'||value.permissions[0].emailAddress!==OWNER||value.permissions[0].deleted===true)deny()
  }
- async function folders(req){
+ async function folders(req,privacy=true){
   const root=await metadata(req,rootId)
   if(!accountOwns(root,rootId)||root.name!=='arnite.me'||root.mimeType!==FOLDER)deny()
   const folder=await metadata(req,folderId)
   if(!accountOwns(folder,folderId)||folder.name!=='Profile Photos'||folder.mimeType!==FOLDER||!exactParent(folder,rootId))deny()
-  await privateAcl(req,rootId);await privateAcl(req,folderId)
+  if(privacy){await privateAcl(req,rootId);await privateAcl(req,folderId)}
  }
  async function capacity(req,image){
   const about=await json(await req('/drive/v3/about?fields='+encodeURIComponent('user(emailAddress,me),storageQuota(limit,usage)')))
@@ -92,7 +92,7 @@ export function makePrivateDriveAvatarStorage({rootId,folderId,getAccessToken,ma
  async function readback(req,row,object){
   await verifyMetadata(req,row,object)
   const res=await req('/drive/v3/files/'+id(row.fileId)+'?alt=media')
-  if(!res.ok||res.headers.get('content-type')?.split(';')[0]!=='image/webp')deny()
+  if(!res.ok||res.headers.get('content-type')?.split(';')[0]!=='image/webp'){await res.body?.cancel().catch(()=>{});deny()}
   const media=await bytes(res,MAX_OUTPUT,row.bytes)
   if(!validImage(media)||sha(media)!==row.hash)deny()
   return media
@@ -124,7 +124,7 @@ export function makePrivateDriveAvatarStorage({rootId,folderId,getAccessToken,ma
    if(res.status===409){await res.body?.cancel().catch(()=>{})}
    else if((await json(res)).id!==row.fileId)deny()
    // Retried generated IDs do not overwrite. Verify exact metadata, ACL and media before ledger finish.
-   await readback(req,row,object);await mapping.confirmStored(row)
+   await readback(req,row,object);await folders(req);await mapping.confirmStored(row)
   },
   async read(key){
    const object=objectId(key),row=await mapping.lookup(object,'read')
@@ -141,12 +141,12 @@ export function makePrivateDriveAvatarStorage({rootId,folderId,getAccessToken,ma
    if(row.fileId==null||row.phase==='allocated'){await mapping.confirmNeverWritten({object});return}
    const m=mappingRow(row,object,folderId)
    if(m.phase==='deleted')return
-   const req=await context(signal);await folders(req)
+   const req=await context(signal);await folders(req,false)
    // 404 is ambiguous (access lost or missing). Never acknowledge ambiguous deletion.
    // Exact ownership/path/marker proof is required before the only destructive call.
    await verifyMetadata(req,m,object,false)
    const res=await req('/drive/v3/files/'+id(m.fileId),{method:'DELETE'})
-   if(res.status!==204)deny()
+   if(res.status!==204){await res.body?.cancel().catch(()=>{});deny()}
    await mapping.confirmDeleted(m)
   }
  }
