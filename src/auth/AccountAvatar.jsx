@@ -13,6 +13,13 @@ const settings = {
 const photoTypes = { jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp' }
 const extensionOf = file => file?.name?.split('.').pop()?.toLowerCase() || ''
 
+const knownAvatarMessages=new Set([
+  'Sign in again to manage your photo.','Too many photo changes. Try again later.',
+  'This photo could not be processed.','Photo changed in another tab. Reload first.',
+  'Photo service unavailable. Reload before trying again.','Photo temporarily unavailable.',
+])
+const safeAvatarMessage=error=>knownAvatarMessages.has(error?.message) ? error.message : 'Photo temporarily unavailable.'
+
 async function requestAvatar(userId, action, image, signal) {
   const { data, error } = await supabase.auth.getSession()
   if (error || data.session?.user.id !== userId) throw new Error('Sign in again to manage your photo.')
@@ -78,8 +85,8 @@ function PrivateAvatarControls({ userId, name, pilot }) {
         setAvailable(true)
         if (photo.unavailable) setError('Photo temporarily unavailable. You can still remove it.')
       }
-    }).catch(() => {
-      if (!controller.signal.aborted) setError('Photo temporarily unavailable.')
+    }).catch(error => {
+      if (!controller.signal.aborted) setError(safeAvatarMessage(error))
     }).finally(() => {
       if (!controller.signal.aborted) setBusy('')
     })
@@ -104,7 +111,7 @@ function PrivateAvatarControls({ userId, name, pilot }) {
       setStatus(action === 'remove' ? 'Profile photo removed.' : 'Profile photo saved.')
     } catch (err) {
       if (err?.sessionUnavailable) { setImage(null); setHasPhoto(false); setAvailable(false); setSelected(null) }
-      setError(err instanceof Error ? err.message : 'Photo temporarily unavailable.')
+      setError(safeAvatarMessage(err))
     } finally {
       inFlight.current = false
       setBusy('')

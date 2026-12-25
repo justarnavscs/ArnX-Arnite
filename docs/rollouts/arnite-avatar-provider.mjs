@@ -7,7 +7,7 @@ import postgres from 'postgres'
 import { makeScopedAvatarLedger } from './arnite-avatar-scoped-ledger.mjs'
 import { avatarRuntimeConfig } from '../../server/avatars/config.mjs'
 import { validateRasterContainer, MAX_PIXELS } from '../../server/avatars/raster.mjs'
-import { avatarHandler, MAX_OUTPUT } from '../../server/avatars/handler.mjs'
+import { avatarHandler, avatarPilotReporter, MAX_OUTPUT } from '../../server/avatars/handler.mjs'
 import { runAvatarCleanup } from '../../server/avatars/cleanup.mjs'
 
 const ABORT_MS = 4000
@@ -141,7 +141,8 @@ function configuredProvider(env, purpose) {
       workerPools.set(env,pooled)
     }
     const storage=makePrivateAvatarStorage(storeId)
-    const ledger=makeScopedAvatarLedger({auth:backend.auth,query:pooled.query})
+    const report=avatarPilotReporter(stageActor)
+    const ledger=makeScopedAvatarLedger({auth:backend.auth,query:pooled.query,report})
     const cleanupIo = {
       claim: ledger.cleanup,
       remove: storage.remove,
@@ -150,6 +151,7 @@ function configuredProvider(env, purpose) {
     if (purpose === 'cleanup') return { cleanupDaily: () => runAvatarCleanup(cleanupIo) }
     return {
       origin,
+      report,
       cleanup: candidate => {
         if (typeof candidate !== 'string') throw new Error('Invalid cleanup key')
         return runAvatarCleanup(cleanupIo,{candidate})

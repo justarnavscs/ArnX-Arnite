@@ -1,6 +1,18 @@
 import { isWebsiteJsonRequest } from '../browser-origin.mjs'
 import { validateRasterContainer, validateWebpOutput } from './raster.mjs'
 
+const diagnosticEvents = new Set([
+  'provider-unavailable','origin-denied','token-missing','input-invalid','identity-denied',
+  'auth-user-refused','auth-user-invalid','auth-user-error','auth-claims-refused','auth-claims-invalid','auth-claims-error',
+  'ledger-denied','ledger-timeout','ledger-connection','ledger-error','ledger-shape',
+  'identity-error','read-error','remove-error','replace-error',
+])
+export function avatarPilotReporter(stageActor,log=console.warn) {
+  return category=>{
+    if(stageActor && diagnosticEvents.has(category)) log('Avatar pilot: '+category)
+  }
+}
+
 export const MAX_SOURCE = 1_000_000
 export const MAX_OUTPUT = 50_000
 const MAX_JSON = 1_334_000
@@ -38,7 +50,7 @@ function approvedWebp(bytes) {
 
 function isUuid(value) { return typeof value === 'string' && uuid.test(value) }
 
-export function avatarHandler({ origin, identity, operation, encode, put, read, cleanup } = {}) {
+export function avatarHandler({ origin, identity, operation, encode, put, read, cleanup, report = () => {} } = {}) {
   const active = Boolean(origin && identity && operation && encode && put && read && cleanup)
   return async function avatarRoute(req, res) {
     res.setHeader('Cache-Control', 'private, no-store, max-age=0')
@@ -50,15 +62,16 @@ export function avatarHandler({ origin, identity, operation, encode, put, read, 
       return reply(405, { error: 'Method not allowed.' })
     }
     if (!active) return reply(503, { error: 'Profile photos are not enabled.' })
-    if (!isWebsiteJsonRequest(req.headers, origin)) return reply(403, { error: 'Request must come from this site.' })
+    if (!isWebsiteJsonRequest(req.headers, origin)) { report('origin-denied'); return reply(403, { error: 'Request must come from this site.' }) }
     const token = /^Bearer ([A-Za-z0-9_.-]{1,6000})$/u.exec(req.headers.authorization || '')?.[1]
-    if (!token) return reply(401, { error: 'Sign in again to continue.' })
+    if (!token) { report('token-missing'); return reply(401, { error: 'Sign in again to continue.' }) }
     const input = parseInput(req)
-    if (!input) return reply(400, { error: 'Choose a JPEG, PNG or WebP photo no larger than 1 MB.' })
+    if (!input) { report('input-invalid'); return reply(400, { error: 'Choose a JPEG, PNG or WebP photo no larger than 1 MB.' }) }
 
     let principal
     let reserved
     let committing = false
+    let phase = 'identity-error'
     const bestEffort = async (candidate) => {
       if (!isUuid(candidate)) return
       try { await cleanup(candidate) } catch { /* The durable ledger retains eligible objects. */ }
@@ -66,9 +79,11 @@ export function avatarHandler({ origin, identity, operation, encode, put, read, 
     try {
       principal = await identity(token)
       if (!isUuid(principal?.actor) || !isUuid(principal?.session)) {
+        report('identity-denied')
         return reply(401, { error: 'Sign in again to continue.' })
       }
       if (input.action === 'read') {
+        phase = 'read-error'
         const result = await operation(principal, 'read')
         if (result.object === null) return reply(200, result.temporarilyUnavailable === true && result.photoPresent === true
           ? { image: null, photoPresent: true, temporarilyUnavailable: true }
@@ -85,11 +100,13 @@ export function avatarHandler({ origin, identity, operation, encode, put, read, 
           : reply(200, { image: null, photoPresent: true, temporarilyUnavailable: true })
       }
       if (input.action === 'remove') {
+        phase = 'remove-error'
         const result = await operation(principal, 'remove')
         await bestEffort(result.previous)
         return reply(200, { image: null })
       }
 
+      phase = 'replace-error'
       const ticket = await operation(principal, 'start')
       reserved = ticket.object
       const key = avatarObjectKey(reserved)
@@ -111,6 +128,7 @@ export function avatarHandler({ origin, identity, operation, encode, put, read, 
       if (current.object !== reserved) return reply(409, { error: 'Photo changed in another tab. Reload before retrying.' })
       return reply(200, { image: image.toString('base64') })
     } catch (error) {
+      report(phase)
       if (!committing && isUuid(reserved)) {
         try { await operation(principal, 'cancel', reserved) } catch { /* Pending objects expire. */ }
       }
