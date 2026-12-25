@@ -332,3 +332,30 @@ test('actual runtime handshake keeps browser binder and encrypted custody server
  assert.equal(await finish(first),ORIGIN+'/admin#drive-unavailable');assert.equal(revoked,0)
  rejectVault=true;const second=await openStart();assert.equal(await finish(second),ORIGIN+'/admin#drive-unavailable');assert.equal(revoked,1)
 })
+
+import {makeGateway} from '../../server/drive-oauth-config.mjs'
+test('every scoped Drive RPC is pinned to one transaction, time bounded and role checked',async()=>{
+ const valid={role:'arnite_drive_gateway',session_role:'arnite_drive_gateway',rolcanlogin:true,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolinherit:false,rolreplication:false,rolbypassrls:false}
+ let role=valid, failure=null, transactions=[]
+ const sql={begin:async fn=>{
+  const queries=[];transactions.push(queries)
+  const tx=async(parts,...args)=>{
+   const command=parts.join('?');queries.push({command,args})
+   if(failure===command)throw Error('timeout')
+   if(command.startsWith('select current_user'))return [role]
+   if(command.includes('drive_callback_lookup'))return [{owner_id:'owner',session_id:'session',factor_id:'factor'}]
+   if(command.includes('drive_callback_consume'))return [{ciphertext:'synthetic'}]
+   return []
+  }
+  return fn(tx)
+ }}
+ const g=makeGateway(sql), input={owner:'owner',session:'session',factor:'factor',proofAt:1,digest:'d',browser:'b',receipt:'r',subject:'s',keyVersion:1,ciphertext:'synthetic'}
+ await g.start(input);assert.deepEqual(await g.lookup(input),{owner:'owner',session:'session',factor:'factor'});assert.equal(await g.consume(input),'synthetic');await g.vault(input)
+ assert.equal(transactions.length,4)
+ for(const tx of transactions){assert.equal(tx.length,4);assert.equal(tx[0].command,"set local statement_timeout='3s'");assert.equal(tx[1].command,"set local lock_timeout='2s'");assert.match(tx[2].command,/current_user.*session_user/);assert.match(tx[3].command,/arnite_private\.drive_/);assert.ok(tx[3].args.length)}
+ for(const p of [{role:'postgres'},{session_role:'postgres'},{rolcanlogin:false},{rolinherit:true},{rolbypassrls:true},{rolsuper:true}]){
+  role={...valid,...p};await assert.rejects(g.lookup(input),/denied/);assert.equal(transactions.at(-1).length,3)
+ }
+ role=valid;failure="set local lock_timeout='2s'";await assert.rejects(g.lookup(input),/timeout/);assert.equal(transactions.at(-1).length,2)
+ failure=transactions[0][3].command;await assert.rejects(g.start(input),/timeout/);assert.equal(transactions.at(-1).length,4)
+})

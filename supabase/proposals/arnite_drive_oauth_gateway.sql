@@ -23,6 +23,10 @@ end $$;
 revoke all on function arnite_private.drive_gateway_start(uuid,uuid,bigint,text,text,text) from public,anon,authenticated,service_role;
 -- Future dedicated server-only principal; NOLOGIN until a separately approved provisioning step.
 create role arnite_drive_gateway nologin noinherit nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
+alter role arnite_drive_gateway set statement_timeout='3s';
+alter role arnite_drive_gateway set lock_timeout='2s';
+alter role arnite_drive_gateway set idle_in_transaction_session_timeout='5s';
+alter role arnite_drive_gateway set search_path='';
 grant usage on schema arnite_private to arnite_drive_gateway;
 grant execute on function arnite_private.drive_gateway_start(uuid,uuid,bigint,text,text,text) to arnite_drive_gateway;
 grant execute on function arnite_private.drive_callback_lookup(text,text) to arnite_drive_gateway;

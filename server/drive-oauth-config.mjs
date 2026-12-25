@@ -6,22 +6,31 @@ import {createGoogleCodeExchange} from '../proposals/drive-google-code-exchange.
 const deny=()=>{throw Error('Drive authorization denied')}
 const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u
 function readKey(s){if(typeof s!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(s))deny();const b=Buffer.from(s,'base64url');if(b.length!==32||b.toString('base64url')!==s)deny();return b}
-function makeGateway(sql){
+export function makeGateway(sql){
+ const scoped=op=>sql.begin(async tx=>{
+  // A transaction pins every identity check and bounded call to the same DB connection.
+  await tx`set local statement_timeout='3s'`
+  await tx`set local lock_timeout='2s'`
+  const rows=await tx`select current_user as role, session_user as session_role, rolcanlogin, rolsuper, rolcreaterole, rolcreatedb, rolinherit, rolreplication, rolbypassrls from pg_catalog.pg_roles where rolname=current_user`
+  const r=rows[0]
+  if(rows.length!==1||r.role!=='arnite_drive_gateway'||r.session_role!=='arnite_drive_gateway'||r.rolcanlogin!==true||[r.rolsuper,r.rolcreaterole,r.rolcreatedb,r.rolinherit,r.rolreplication,r.rolbypassrls].some(x=>x!==false))deny()
+  return op(tx)
+ })
  return {
   async start({owner,session,proofAt,digest,browser,ciphertext}){
-   await sql`select arnite_private.drive_gateway_start(${owner}::uuid,${session}::uuid,${proofAt}::bigint,${digest}::text,${browser}::text,${ciphertext}::text)`
+   await scoped(tx=>tx`select arnite_private.drive_gateway_start(${owner}::uuid,${session}::uuid,${proofAt}::bigint,${digest}::text,${browser}::text,${ciphertext}::text)`)
   },
   async lookup({digest,browser}){
-   const rows=await sql`select owner_id,session_id,factor_id from arnite_private.drive_callback_lookup(${digest}::text,${browser}::text)`
+   const rows=await scoped(tx=>tx`select owner_id,session_id,factor_id from arnite_private.drive_callback_lookup(${digest}::text,${browser}::text)`)
    if(rows.length!==1)deny()
    return {owner:rows[0].owner_id,session:rows[0].session_id,factor:rows[0].factor_id}
   },
   async consume({digest,browser,receipt,owner,session,factor}){
-   const rows=await sql`select arnite_private.drive_callback_consume(${digest}::text,${browser}::text,${receipt}::text,${owner}::uuid,${session}::uuid,${factor}::uuid) as ciphertext`
+   const rows=await scoped(tx=>tx`select arnite_private.drive_callback_consume(${digest}::text,${browser}::text,${receipt}::text,${owner}::uuid,${session}::uuid,${factor}::uuid) as ciphertext`)
    if(rows.length!==1||typeof rows[0].ciphertext!=='string')deny();return rows[0].ciphertext
   },
   async vault({receipt,browser,owner,session,factor,subject,keyVersion,ciphertext}){
-   await sql`select arnite_private.drive_callback_vault_insert(${receipt}::text,${browser}::text,${owner}::uuid,${session}::uuid,${factor}::uuid,${subject}::text,${keyVersion}::integer,${ciphertext}::text)`
+   await scoped(tx=>tx`select arnite_private.drive_callback_vault_insert(${receipt}::text,${browser}::text,${owner}::uuid,${session}::uuid,${factor}::uuid,${subject}::text,${keyVersion}::integer,${ciphertext}::text)`)
   }
  }
 }
