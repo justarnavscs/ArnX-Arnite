@@ -64,7 +64,7 @@ returns jsonb language plpgsql security definer set search_path='' as $$
 declare f arnite_private.avatar_files; d arnite_private.avatar_drive_objects;
 begin
  select * into f from arnite_private.avatar_files where object_id=object_arg;
- if not found or action_arg not in ('read','put','remove') or
+ if not found or action_arg is null or action_arg not in ('read','put','remove') or
   (action_arg='read' and (f.state<>'ready' or f.owner_id is null)) or
   (action_arg='put' and (f.state<>'pending' or f.storage_provider<>'drive' or f.owner_id is null)) or
   (action_arg='remove' and (f.cleanup_claim is null or f.cleanup_claim_until<=statement_timestamp()))
@@ -98,24 +98,24 @@ end $$;
 
 create function arnite_private.avatar_drive_transition(object_arg uuid,file_arg text,action_arg text)
 returns void language plpgsql security definer set search_path='' as $$
-declare f arnite_private.avatar_files; d arnite_private.avatar_drive_objects;
+declare f arnite_private.avatar_files; d arnite_private.avatar_drive_objects; c arnite_private.avatar_drive_config;
 begin
+ select * into c from arnite_private.avatar_drive_config where singleton for update;
+ if not found then raise insufficient_privilege;end if;
  select * into f from arnite_private.avatar_files where object_id=object_arg for update;
  if not found or f.storage_provider<>'drive' then raise insufficient_privilege;end if;
  select * into d from arnite_private.avatar_drive_objects where object_id=object_arg for update;
  if action_arg in ('started','stored') then
-  if f.state<>'pending' or d.drive_id is distinct from file_arg or
+  if not c.enabled or d.object_id is null or c.folder_id is distinct from d.parent_id or f.state<>'pending' or d.drive_id is distinct from file_arg or
    (action_arg='started' and d.phase not in ('allocated','started')) or
    (action_arg='stored' and d.phase not in ('started','stored')) then raise insufficient_privilege;end if;
-  perform 1 from arnite_private.avatar_drive_config c where c.singleton and c.enabled and c.folder_id=d.parent_id for share;
-  if not found then raise insufficient_privilege;end if;
  elsif action_arg in ('deleted','never') then
   if f.cleanup_claim is null or f.cleanup_claim_until<=statement_timestamp() then raise insufficient_privilege;end if;
   if action_arg='never' then
    if d.object_id is null then return;end if;
    if d.phase not in ('allocated','deleted') then raise insufficient_privilege;end if;
    action_arg:='deleted';
-  elsif d.drive_id is distinct from file_arg or d.phase not in ('started','stored','deleted') then raise insufficient_privilege;end if;
+  elsif d.object_id is null or c.folder_id is distinct from d.parent_id or d.drive_id is distinct from file_arg or d.phase not in ('started','stored','deleted') then raise insufficient_privilege;end if;
  else raise insufficient_privilege;
  end if;
  update arnite_private.avatar_drive_objects set phase=action_arg where object_id=object_arg;
