@@ -4,6 +4,9 @@ on:
     paths:
       - 'supabase/proposals/arnite_owner_recovery_quorum.sql'
       - 'supabase/proposals/arnite_recovery_operator.sql'
+      - 'supabase/proposals/arnite_recovery_stage.sql'
+      - 'scripts/recovery/**'
+      - 'tests/server/backup-manifest-stage.test.mjs'
       - 'tests/server/owner-recovery-quorum.test.mjs'
       - 'tests/server/recovery-operator.test.mjs'
       - 'supabase/proposals/arnite_coowner_operational_parity.sql'
@@ -22,7 +25,7 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: node --test tests/server/recovery-operator.test.mjs tests/server/owner-recovery-quorum.test.mjs tests/server/coowner-operational-parity.test.mjs
+      - run: node --test tests/server/backup-manifest-stage.test.mjs tests/server/recovery-operator.test.mjs tests/server/owner-recovery-quorum.test.mjs tests/server/coowner-operational-parity.test.mjs
 
       - run: npx playwright install --with-deps chromium
       - run: ARNITE_TEST_COOWNER_OPERATIONS=true ARNITE_TEST_TRAFFIC_SNAPSHOT=true npx playwright test tests/browser/coowner-operational-parity.spec.mjs
