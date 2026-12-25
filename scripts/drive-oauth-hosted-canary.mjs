@@ -55,6 +55,9 @@ export async function runHostedDriveCanary({env=process.env,now=Date.now,open=op
   phase='privileges'
   const memberships=await deps.membership();ensure(memberships.length===1&&memberships[0].memberships===0)
   for(const signature of signatures){deadline();const proof=await deps.permission(signature);ensure(proof.length===1&&proof[0].permitted===true)}
+  for(const signature of ['arnite_private.drive_original_owner()','arnite_private.drive_state_insert(text,text,text)','arnite_private.drive_callback_check(arnite_private.drive_oauth_state)']){
+   deadline();const proof=await deps.permission(signature);ensure(proof.length===1&&proof[0].permitted===false)
+  }
   for(const check of [deps.denyAuthRead,deps.denyProfileRead,deps.denyConfigRead,deps.denyStateRead,deps.denyVaultRead]){deadline();await denied(check)}
   phase='synthetic-denials'
   const input={owner:randomUUID(),session:randomUUID(),factor:randomUUID(),proofAt:Math.floor(now()/1000),
