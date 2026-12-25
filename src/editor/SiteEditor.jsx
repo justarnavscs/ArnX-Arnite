@@ -47,7 +47,7 @@ function EditField({ id, content, onApply, onClose }) {
   )
 }
 
-export default function SiteEditor({ canPublish = true, accountBack = false }) {
+export default function SiteEditor({ canPublish = true, accountBack = false, delegatedPublish = false }) {
   const [state, setState] = useState({ loading: true })
   const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState('')
@@ -96,7 +96,7 @@ export default function SiteEditor({ canPublish = true, accountBack = false }) {
     setNotice('')
     try {
       if (publish) {
-        const rows = authResult(await supabase.rpc('arnite_publish_site_draft', {
+        const rows = authResult(await supabase.rpc(delegatedPublish ? 'arnite_coowner_publish_site_draft' : 'arnite_publish_site_draft', {
           expected_draft: state.draft.revision,
           expected_live: state.live.revision,
         }))
@@ -114,7 +114,9 @@ export default function SiteEditor({ canPublish = true, accountBack = false }) {
         setNotice('Private draft saved. The public homepage is unchanged.')
       }
     } catch (reason) {
-      setError(reason?.code === 'PT409'
+      setError(reason?.code === 'PT428' && delegatedPublish
+        ? 'Verify a fresh authenticator in Your account, then review and publish again.'
+        : reason?.code === 'PT409'
         ? 'Another tab changed this draft or the live homepage. Reload versions before saving.'
         : 'The server did not confirm this change. Your preview is still available.')
     } finally {

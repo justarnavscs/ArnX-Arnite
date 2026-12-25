@@ -1,0 +1,28 @@
+name: Verify isolated recovery quorum
+on:
+  pull_request:
+    paths:
+      - 'supabase/proposals/arnite_owner_recovery_quorum.sql'
+      - 'supabase/proposals/arnite_recovery_operator.sql'
+      - 'tests/server/owner-recovery-quorum.test.mjs'
+      - 'tests/server/recovery-operator.test.mjs'
+      - 'supabase/proposals/arnite_coowner_operational_parity.sql'
+      - 'tests/server/coowner-operational-parity.test.mjs'
+      - '.github/workflows/recovery-quorum.yml'
+permissions:
+  contents: read
+jobs:
+  isolated-quorum:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/server/recovery-operator.test.mjs tests/server/owner-recovery-quorum.test.mjs tests/server/coowner-operational-parity.test.mjs
+
+      - run: npx playwright install --with-deps chromium
+      - run: ARNITE_TEST_COOWNER_OPERATIONS=true ARNITE_TEST_TRAFFIC_SNAPSHOT=true npx playwright test tests/browser/coowner-operational-parity.spec.mjs
