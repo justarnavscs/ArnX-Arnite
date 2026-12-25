@@ -32,18 +32,19 @@ export default function DriveConnection({ownerId}){
   let leaving=false
   try{
    const result=await requestDrive(supabase.auth,ownerId,verb,{sessionId,signal:abort.signal})
-   if(!active.current||abort.signal.aborted)return
+   if(!active.current||controller.current!==abort)return
+   if(abort.signal.aborted){setProof(null);setState('unavailable');return}
    if(verb==='status'){setProof(result.sessionId);setState(result.status)}
    else {
     // URL was strictly verified by requestDrive; never render or store it.
-    setState('leaving');leaving=true;window.location.assign(result.location)
+    setState('leaving');window.location.assign(result.location);leaving=true
    }
   }catch(failure){
-   if(active.current){
+   if(active.current&&controller.current===abort){
     setProof(null);setState(failure?.code==='verify'?'verify':failure?.code==='session'?'session':'unavailable')
    }
   }finally{
-   clearTimeout(timer);if(!leaving)pending.current=false
+   clearTimeout(timer);if(!leaving&&controller.current===abort)pending.current=false
   }
  },[ownerId])
  useEffect(()=>{
