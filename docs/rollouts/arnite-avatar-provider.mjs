@@ -9,6 +9,9 @@ import { avatarRuntimeConfig } from '../../server/avatars/config.mjs'
 import { validateRasterContainer, MAX_PIXELS } from '../../server/avatars/raster.mjs'
 import { avatarHandler, avatarPilotReporter, MAX_OUTPUT } from '../../server/avatars/handler.mjs'
 import { runAvatarCleanup } from '../../server/avatars/cleanup.mjs'
+import { makePrivateDriveAvatarStorage } from '../../server/avatars/drive-storage.mjs'
+import { makeDriveAvatarToken } from '../../server/avatars/drive-token.mjs'
+import { makeDriveAvatarGateway, driveAvatarQueries } from '../../server/avatars/drive-gateway.mjs'
 
 const ABORT_MS = 4000
 const rasterTypes = new Set(['jpeg', 'png', 'webp'])
@@ -99,7 +102,9 @@ const permittedSql = new Set([
   'select public.arnite_avatar_operation($1::uuid,$2::uuid,$3::text,$4::uuid) as obj',
   'select public.arnite_avatar_cleanup($1::text,$2::uuid,$3::uuid) as obj'
 ])
-export function makeScopedPostgresQuery(worker, driver = postgres) {
+export function makeScopedPostgresQuery(worker, driver = postgres, mode='blob') {
+  if(!['blob','drive'].includes(mode))throw new TypeError('Invalid worker mode')
+  const allowed=mode==='drive'?driveAvatarQueries:permittedSql
   const sql = driver({
     host:worker.host,port:worker.port,database:worker.database,username:worker.user,password:worker.password,
     ssl:worker.ssl,prepare:false,fetch_types:false,max:1,
@@ -108,7 +113,7 @@ export function makeScopedPostgresQuery(worker, driver = postgres) {
     connection:{application_name:worker.application_name,statement_timeout:'3500'},
   })
   return async (text,values,signal) => {
-    if (!permittedSql.has(text) || !Array.isArray(values) || signal?.aborted) throw new Error('Invalid worker query')
+    if (!allowed.has(text) || !Array.isArray(values) || signal?.aborted) throw new Error('Invalid worker query')
     const pending=sql.unsafe(text,values)
     const abort=()=>{try{Promise.resolve(pending.cancel()).catch(()=>{})}catch{/* query deadline still applies */}}
     signal?.addEventListener('abort',abort,{once:true})
@@ -124,7 +129,7 @@ function configuredProvider(env, purpose) {
   const config = avatarRuntimeConfig(env,purpose)
   if (!config) return null
   try {
-    const { origin, url, key, storeId, worker, stageActor } = config
+    const { origin, url, key, storeId, worker, stageActor, mode, drive, legacyBlob } = config
     const backend = createClient(url, key, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       global: { fetch: (resource, init) => fetch(resource, {
@@ -135,14 +140,23 @@ function configuredProvider(env, purpose) {
     // No database credentials enter the Supabase/Auth client. Rotation is by
     // deployment; if environment values unexpectedly change, fail closed.
     let pooled=workerPools.get(env)
-    if(pooled && JSON.stringify(pooled.worker)!==JSON.stringify(worker)) return null
+    if(pooled && (JSON.stringify(pooled.worker)!==JSON.stringify(worker)||pooled.mode!==mode)) return null
     if(!pooled) {
-      pooled={worker,query:makeScopedPostgresQuery(worker)}
+      pooled={worker,mode,query:makeScopedPostgresQuery(worker,postgres,mode)}
       workerPools.set(env,pooled)
     }
-    const storage=makePrivateAvatarStorage(storeId)
+    let storage,ledgerQuery=pooled.query
+    if(mode==='drive'){
+      const gateway=makeDriveAvatarGateway(pooled.query,drive)
+      const obtain=makeDriveAvatarToken({readVault:gateway.readVault,key:drive.key,keyVersion:drive.keyVersion,
+        expectedOwner:drive.owner,expectedSubject:drive.subject,clientId:drive.clientId,clientSecret:drive.clientSecret})
+      const legacy=legacyBlob?makePrivateAvatarStorage(storeId):null
+      storage=makePrivateDriveAvatarStorage({rootId:drive.rootId,folderId:drive.folderId,getAccessToken:obtain,
+        mapping:gateway.mapping,legacyRead:legacy?.read,legacyRemove:legacy?.remove})
+      ledgerQuery=gateway.ledgerQuery
+    }else storage=makePrivateAvatarStorage(storeId)
     const report=avatarPilotReporter(stageActor)
-    const ledger=makeScopedAvatarLedger({auth:backend.auth,query:pooled.query,report})
+    const ledger=makeScopedAvatarLedger({auth:backend.auth,query:ledgerQuery,report})
     const cleanupIo = {
       claim: ledger.cleanup,
       remove: storage.remove,
