@@ -69,10 +69,10 @@ export default function StaffRoleReview({ actorId, review, restoreFocus, onCance
     <p className="text-sm text-[#68645e] [overflow-wrap:anywhere]">{review.target.email}</p>
     <p className="text-sm">{review.promote ? 'Grant this staff role to the eligible Admin.' : 'Revoke this staff role; Admin is retained.'} The original Owner remains protected.</p>
     <Alert>{error}</Alert>
-    {!proof && <RecheckCode userId={actorId} onCancel={onCancel} onVerified={claims => {
+    {!proof && <><p className="text-sm font-semibold">Verify a fresh owner authenticator to continue.</p><RecheckCode userId={actorId} onCancel={onCancel} onVerified={claims => {
       if (fresh(claims, actorId, claims?.session_id)) { setProof(claims.session_id); setError('') }
       else setError('Could not confirm a fresh signed authenticator session.')
-    }} />}
+    }} /></>}
     {proof && <>
       <p role="status" className="text-sm font-semibold">Authenticator verified. Review this exact change, then confirm.</p>
       <Button busy={busy} onClick={() => void confirm()}>Confirm {title.toLowerCase()}</Button>
