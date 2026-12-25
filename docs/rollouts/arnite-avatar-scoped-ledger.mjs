@@ -28,19 +28,22 @@ export function scopedWorkerConfig(env) {
     max:1,connectionTimeoutMillis:4000,idleTimeoutMillis:5000,statement_timeout:4000,query_timeout:4500,
     application_name:'arnite-avatar-worker'}
 }
-export function makeScopedAvatarLedger({auth,query}) {
+export function makeScopedAvatarLedger({auth,query,report=()=>{}}) {
   if (!auth || typeof query !== 'function') throw new TypeError('Missing worker dependencies')
   // Object capabilities prevent plain caller-supplied actor/session objects
   // from reaching SQL. Online Auth is repeated for each RPC.
   const tokens = new WeakMap()
   async function verify(token) {
     if (typeof token !== 'string' || !/^[A-Za-z0-9_.-]{1,6000}$/u.test(token)) return null
-    const user = await auth.getUser(token)
-    if(user.error || !isUuid(user.data?.user?.id)) return null
-    const claims = await auth.getClaims(token)
+    let user, claims
+    try { user=await auth.getUser(token) } catch(error) { report('auth-user-error'); throw error }
+    if(user.error) { report('auth-user-refused'); return null }
+    if(!isUuid(user.data?.user?.id)) { report('auth-user-invalid'); return null }
+    try { claims=await auth.getClaims(token) } catch(error) { report('auth-claims-error'); throw error }
     const proof=claims.data?.claims
-    if(claims.error || proof?.sub !== user.data.user.id || proof?.role !== 'authenticated' ||
-       proof?.is_anonymous === true || proof?.client_id != null || !isUuid(proof?.session_id)) return null
+    if(claims.error) { report('auth-claims-refused'); return null }
+    if(proof?.sub !== user.data.user.id || proof?.role !== 'authenticated' ||
+       proof?.is_anonymous === true || proof?.client_id != null || !isUuid(proof?.session_id)) { report('auth-claims-invalid'); return null }
     return {actor:proof.sub,session:proof.session_id}
   }
   return {
@@ -56,8 +59,16 @@ export function makeScopedAvatarLedger({auth,query}) {
       const token=tokens.get(principal)
       const current=token?await verify(token):null
       if(!current || current.actor!==principal.actor || current.session!==principal.session) throw Object.assign(new Error('Photo access unavailable'),{code:'42501'})
-      const out=await query(operationSql,[current.actor,current.session,operation,candidate])
-      if(!Array.isArray(out?.rows) || out.rows.length!==1 || !out.rows[0].obj || typeof out.rows[0].obj!=='object') throw new Error('Invalid ledger response')
+      let out
+      try { out=await query(operationSql,[current.actor,current.session,operation,candidate]) }
+      catch(error) {
+        const code=error?.code
+        report(code==='42501'?'ledger-denied':
+          ['57014','CONNECTION_TIMEOUT','QUERY_TIMEOUT','ETIMEDOUT'].includes(code)?'ledger-timeout':
+          ['28P01','28000','53300','57P03','08001','08006','57P01','CONNECTION_CLOSED','ECONNRESET','ECONNREFUSED'].includes(code)?'ledger-connection':'ledger-error')
+        throw error
+      }
+      if(!Array.isArray(out?.rows) || out.rows.length!==1 || !out.rows[0].obj || typeof out.rows[0].obj!=='object') { report('ledger-shape'); throw new Error('Invalid ledger response') }
       return out.rows[0].obj
     },
     async cleanup(operation,candidate,claim_ref,signal) {

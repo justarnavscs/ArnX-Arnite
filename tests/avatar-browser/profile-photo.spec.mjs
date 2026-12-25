@@ -2,7 +2,7 @@ import { expect,test } from '@playwright/test'
 const ID='67e5bb43-c6fa-4719-9d71-31f78680451f'
 const png='iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGNMmXaCgYGBiYGBgYGBAQAU3gHGhQQGWwAAAABJRU5ErkJggg=='
 const webp='UklGRroAAABXRUJQVlA4IK4AAAAwEQCdASoAAQABPm02mUmkIyKhICgAgA2JaW7hdrEe3AAAHf5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2ThQAD+/jSf//O1sMQVL//62vbeGFAAAAAAAAAAAAA='
-async function mock(page, initial={image:null}, role='commenter') {
+async function mock(page, initial={image:null}, role='commenter', failureStatus=0) {
   const calls=[]
   let current=initial
   const user={id:ID,email:'avatar-fixture@example.test',aud:'authenticated',app_metadata:{},user_metadata:{}}
@@ -18,6 +18,7 @@ async function mock(page, initial={image:null}, role='commenter') {
     expect(request.method()).toBe('POST')
     expect(request.headers().authorization).toBe('Bearer fixture-access')
     calls.push(payload)
+    if(failureStatus) return route.fulfill({status:failureStatus,json:{error:'private-provider-sentinel'}})
     if(payload.action==='replace') current={image:webp}
     if(payload.action==='remove') current={image:null}
     return route.fulfill({json:current})
@@ -93,4 +94,16 @@ test('owner pilot hides controls and sends no request for Co-owner or general ac
   await signIn(page)
   await expect(page.getByRole('region',{name:'Profile photo'})).toHaveCount(0)
   expect(calls).toHaveLength(0)
+})
+
+for(const [status,message] of [
+  [401,'Sign in again to manage your photo.'],[403,'Sign in again to manage your photo.'],
+  [429,'Too many photo changes. Try again later.'],[503,'Photo service unavailable. Reload before trying again.'],
+]) test('initial profile-photo error '+status+' displays only known safe status text',async({page})=>{
+  test.skip(off,'general browser flag-on only')
+  await mock(page,{image:null},'commenter',status)
+  await signIn(page)
+  await expect(page.getByText(message,{exact:true})).toBeVisible()
+  await expect(page.getByText('private-provider-sentinel')).toHaveCount(0)
+  await expect(page.getByLabel('Choose a private profile photo')).toBeDisabled()
 })
