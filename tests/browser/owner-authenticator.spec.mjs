@@ -547,3 +547,71 @@ for (const scenario of ['assign co-owner','assign managing director','revoke co-
     expect(staffReview.calls).toEqual([reviewed])
   })
 }
+
+
+test.describe('Drive owner connection',()=>{
+ test.skip(process.env.ARNITE_TEST_DRIVE_CONNECT!=='true','Dedicated Drive UI build')
+ const region=page=>page.getByRole('region',{name:'Private Google Drive authorization'})
+ function googleUrl(){
+  const u=new URL('https://accounts.google.com/o/oauth2/v2/auth')
+  u.search=new URLSearchParams({client_id:'fixture.apps.googleusercontent.com',redirect_uri:'https://www.arnite.me/api/drive-oauth/callback',response_type:'code',scope:'openid email https://www.googleapis.com/auth/drive.file',state:'A'.repeat(43),nonce:'B'.repeat(43),code_challenge:'C'.repeat(43),code_challenge_method:'S256',access_type:'offline',prompt:'consent',include_granted_scopes:'false',login_hint:'arnitestorage@gmail.com'})
+  return u.href
+ }
+ async function verify(page){
+  await region(page).getByRole('button',{name:'Verify authenticator',exact:true}).click()
+  await region(page).getByLabel('Six-digit authenticator code').fill(testCode)
+  await region(page).getByRole('button',{name:'Verify code',exact:true}).click()
+ }
+ test('Owner freshness, real consent navigation, callback readback and duplicate denial',async({page})=>{
+  await mockOwnerAuth(page,{alreadyEnrolled:true})
+  let status='not-connected',reads=0,starts=0,consent=0
+  await page.route('**/api/drive-oauth/status',route=>{
+   const req=route.request(),p=JSON.parse(Buffer.from(req.headers().authorization.split('.')[1],'base64url'))
+   expect(p.aal).toBe('aal2');expect(req.method()).toBe('POST');reads++
+   return route.fulfill({json:{status}})
+  })
+  await page.route('**/api/drive-oauth/start',route=>{
+   starts++;const req=route.request(),p=JSON.parse(Buffer.from(req.headers().authorization.split('.')[1],'base64url'))
+   expect(p.aal).toBe('aal2');expect(req.method()).toBe('POST')
+   return route.fulfill({json:{authorize:googleUrl()}})
+  })
+  await page.route('https://accounts.google.com/**',route=>{
+   consent++;expect(route.request().headers().authorization).toBeUndefined()
+   return route.fulfill({contentType:'text/html',body:'<title>Fixture Google consent</title><p>Fixture only</p>'})
+  })
+  await logIn(page);await page.goto('/admin#drive-connected')
+  await expect(region(page)).toContainText('Verify a fresh authenticator')
+  await expect(region(page)).not.toContainText('Authorization saved securely')
+  expect(reads).toBe(0);await verify(page)
+  await expect(region(page)).toContainText('No saved authorization exists')
+  await region(page).getByRole('button',{name:'Connect Google Drive',exact:true}).click()
+  await expect(page).toHaveURL(/^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?/)
+  expect(starts).toBe(1);expect(consent).toBe(1)
+  status='pending';await page.goto('http://127.0.0.1:4173/admin#drive-connected')
+  await expect(region(page)).toContainText('An authorization attempt is pending')
+  await expect(region(page).getByRole('button',{name:'Connect Google Drive',exact:true})).toHaveCount(0)
+  status='authorization-saved';await region(page).getByRole('button',{name:'Check authorization'}).click()
+  await expect(region(page)).toContainText('Authorization saved securely')
+  await expect(region(page)).toContainText('Folder permissions and photo upload are not verified')
+  expect(starts).toBe(1)
+ })
+ test('malformed provider URL does not navigate and unavailable status never implies success',async({page})=>{
+  await mockOwnerAuth(page,{alreadyEnrolled:true})
+  await page.route('**/api/drive-oauth/status',route=>route.fulfill({json:{status:'not-connected'}}))
+  await page.route('**/api/drive-oauth/start',route=>route.fulfill({json:{authorize:'https://evil.invalid'}}))
+  await logIn(page);await page.goto('/admin')
+  await region(page).getByRole('button',{name:'Check authorization'}).click()
+  await expect(region(page)).toContainText('Verify a fresh authenticator');await verify(page)
+  await expect(region(page)).toContainText('No saved authorization exists')
+  await region(page).getByRole('button',{name:'Connect Google Drive',exact:true}).click()
+  await expect(region(page)).toContainText('No connection has been assumed')
+  await expect(page).toHaveURL(/\/admin$/)
+ })
+ test('ordinary Admin cannot see or request original Owner Drive controls',async({page})=>{
+  await mockOwnerAuth(page,{role:'admin',alreadyEnrolled:true});let calls=0
+  await page.route('**/api/drive-oauth/**',route=>{calls++;return route.abort()})
+  await logIn(page);await page.goto('/admin')
+  await expect(page.getByRole('heading',{name:'Admin panel',exact:true})).toBeVisible()
+  await expect(region(page)).toHaveCount(0);expect(calls).toBe(0)
+ })
+})
