@@ -60,9 +60,9 @@ export function makeScopedAvatarLedger({auth,query}) {
       if(!Array.isArray(out?.rows) || out.rows.length!==1 || !out.rows[0].obj || typeof out.rows[0].obj!=='object') throw new Error('Invalid ledger response')
       return out.rows[0].obj
     },
-    async cleanup(operation,candidate,claim_ref) {
+    async cleanup(operation,candidate,claim_ref,signal) {
       if(!cleanupNames.has(operation) || !isUuid(claim_ref) || (operation==='claim_daily'?candidate!==null:!isUuid(candidate))) throw new TypeError('Invalid cleanup action')
-      const out=await query(cleanupSql,[operation,candidate,claim_ref])
+      const out=await query(cleanupSql,[operation,candidate,claim_ref],signal)
       if(!Array.isArray(out?.rows) || out.rows.length>(operation==='claim_daily'?60:1) || !out.rows.every(row=>isUuid(row.obj))) throw new Error('Invalid cleanup response')
       return out.rows.map(row=>row.obj)
     }
