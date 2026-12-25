@@ -2,7 +2,7 @@ import { expect,test } from '@playwright/test'
 const ID='67e5bb43-c6fa-4719-9d71-31f78680451f'
 const png='iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGNMmXaCgYGBiYGBgYGBAQAU3gHGhQQGWwAAAABJRU5ErkJggg=='
 const webp='UklGRroAAABXRUJQVlA4IK4AAAAwEQCdASoAAQABPm02mUmkIyKhICgAgA2JaW7hdrEe3AAAHf5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2TkPfbJyHvtk5D32ych77ZOQ99snIe+2ThQAD+/jSf//O1sMQVL//62vbeGFAAAAAAAAAAAAA='
-async function mock(page, initial={image:null}, role='commenter', failureStatus=0) {
+async function mock(page, initial={image:null}, role='commenter', failureStatus=0, failReplace=null) {
   const calls=[]
   let current=initial
   const user={id:ID,email:'avatar-fixture@example.test',aud:'authenticated',app_metadata:{},user_metadata:{}}
@@ -19,6 +19,7 @@ async function mock(page, initial={image:null}, role='commenter', failureStatus=
     expect(request.headers().authorization).toBe('Bearer fixture-access')
     calls.push(payload)
     if(failureStatus) return route.fulfill({status:failureStatus,json:{error:'private-provider-sentinel'}})
+    if(failReplace && payload.action==='replace') return route.fulfill({status:failReplace.status,json:{error:'private-provider-sentinel',reason:failReplace.reason}})
     if(payload.action==='replace') current={image:webp}
     if(payload.action==='remove') current={image:null}
     return route.fulfill({json:current})
@@ -106,4 +107,25 @@ for(const [status,message] of [
   await expect(page.getByText(message,{exact:true})).toBeVisible()
   await expect(page.getByText('private-provider-sentinel')).toHaveCount(0)
   await expect(page.getByLabel('Choose a private profile photo')).toBeDisabled()
+})
+
+for(const [status,reason,message] of [
+  [429,'upload-burst','Several uploads were attempted recently. Wait up to two minutes.'],
+  [429,'account-daily','Daily account upload limit reached. Uploads reset at midnight UTC; removal remains available.'],
+  [429,'site-daily','Daily site upload limit reached. Uploads reset at midnight UTC; removal remains available.'],
+  [422,'unknown','This photo could not be processed. Export a still JPEG, PNG or WebP no larger than 1 MB and try again.'],
+]) test('photo replacement refusal is actionable and leaves removal available '+reason+' '+status,async({page})=>{
+  test.skip(off,'general flag-on only')
+  const calls=await mock(page,{image:webp},'commenter',0,{status,reason})
+  await signIn(page)
+  const field=page.getByLabel('Choose a private profile photo')
+  await expect(field).toBeEnabled()
+  await field.setInputFiles({name:'still.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')})
+  await page.getByRole('button',{name:'Save photo',exact:true}).click()
+  await expect(page.getByText(message,{exact:true})).toBeVisible()
+  await expect(page.getByText('private-provider-sentinel')).toHaveCount(0)
+  await expect(page.getByRole('button',{name:'Remove photo'})).toBeEnabled()
+  await page.getByRole('button',{name:'Remove photo'}).click()
+  await expect(page.getByText('Profile photo removed.')).toBeVisible()
+  expect(calls.map(x=>x.action)).toEqual(['read','replace','remove'])
 })
