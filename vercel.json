@@ -33,6 +33,9 @@
       "maxDuration": 10,
       "includeFiles": "dist/blog.html"
     },
+    "api/private-audit-mirror.mjs": {
+      "maxDuration": 10
+    },
     "api/blog-cover.mjs": {
       "maxDuration": 10
     }

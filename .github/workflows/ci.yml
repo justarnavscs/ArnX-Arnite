@@ -24,7 +24,7 @@ jobs:
       - run: npm run lint
       - run: node --test tests/build/public-release.test.mjs tests/server/owner-traffic-snapshot.test.mjs
       - run: npm run build
-      - run: node --test tests/server/private-audit-mirror-protocol.test.mjs tests/server/private-audit-source-mirror.test.mjs
+      - run: node --test tests/server/private-audit-mirror-protocol.test.mjs tests/server/private-audit-source-mirror.test.mjs tests/server/private-audit-route.test.mjs
       - run: npm run test:newsletter
       - run: npm run test:push
       - run: node --test tests/server/roles.test.mjs tests/server/account-control.test.mjs tests/server/canary-phase1.test.mjs tests/server/canary-phase2.test.mjs tests/server/account-controls-native-api.test.mjs tests/server/general-native-moderation.test.mjs
