@@ -20,7 +20,7 @@ function parseTrafficSnapshot(input, now = Date.now()) {
   return { status:now-at>STALE_MS?'stale':'ready', at, pageviews:input.pageviews, visitors:input.visitors }
 }
 
-export default function TrafficAnalytics() {
+export default function TrafficAnalytics({ delegated = false }) {
   const [snapshot,setSnapshot]=useState({status:'loading'})
   const [reload,setReload]=useState(0)
   useEffect(()=>{
@@ -29,7 +29,7 @@ export default function TrafficAnalytics() {
     const timeout=setTimeout(()=>controller.abort(),6500)
     async function read(){
       try{
-        const result=await supabase.rpc('arnite_owner_traffic_snapshot').abortSignal(controller.signal)
+        const result=await supabase.rpc(delegated ? 'arnite_coowner_traffic_snapshot' : 'arnite_owner_traffic_snapshot').abortSignal(controller.signal)
         if(!active)return
         if(result.error){setSnapshot({status:result.error.code==='PT428'?'verify':'error'});return}
         setSnapshot(parseTrafficSnapshot(result.data)||{status:'error'})
@@ -39,7 +39,7 @@ export default function TrafficAnalytics() {
     // Defer the first request until this mount is current (including StrictMode cleanup).
     queueMicrotask(()=>{if(active)void read()})
     return ()=>{active=false;clearTimeout(timeout);controller.abort()}
-  },[reload])
+  },[reload,delegated])
   const hasTotals=['ready','stale'].includes(snapshot.status)
   return <section aria-label="Website traffic analytics" className="mt-5 rounded-3xl border border-black/10 bg-white/70 p-4 shadow-sm sm:p-6">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -70,6 +70,6 @@ export default function TrafficAnalytics() {
         snapshot.status==='verify'?<>Verify your authenticator in <Link href="/account">Your account</Link> to see the private report.</>:
         snapshot.status==='disabled'?'The private report is not enabled yet.':'Report unavailable. No traffic totals have been assumed.'}
     </p>}
-    <a className="mt-3 inline-block text-sm font-medium underline" href="https://vercel.com/justarnavscs-projects/arnite/analytics" target="_blank" rel="noreferrer noopener">Open official analytics</a>
+    {!delegated && <a className="mt-3 inline-block text-sm font-medium underline" href="https://vercel.com/justarnavscs-projects/arnite/analytics" target="_blank" rel="noreferrer noopener">Open official analytics</a>}
   </section>
 }

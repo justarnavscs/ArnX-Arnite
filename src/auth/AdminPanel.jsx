@@ -7,7 +7,7 @@ import TrafficAnalytics from '../admin/TrafficAnalytics'
 import { SecurityActivityList } from './SecurityActivity'
 import { authResult, supabase } from '../lib/supabase'
 import { useAuth } from './authContext'
-import { assignableRoles, roleName, roleSummary, coownerFeatureEnabled, isCoowner, managingDirectorFeatureEnabled } from './roles'
+import { assignableRoles, roleName, roleSummary, coownerFeatureEnabled, isCoowner, managingDirectorFeatureEnabled, canUseCoownerOperations } from './roles'
 import { Alert, Shell } from './ui'
 
 const PAGE_SIZE = 25
@@ -292,7 +292,7 @@ export default function AdminPanel() {
 
       <AdminOverview data={data} role={role} />
 
-      {isOwner && import.meta.env.VITE_ARNITE_OWNER_TRAFFIC_SNAPSHOT_ENABLED === 'true' && <TrafficAnalytics key={user.id} />}
+      {(isOwner || canUseCoownerOperations(role)) && import.meta.env.VITE_ARNITE_OWNER_TRAFFIC_SNAPSHOT_ENABLED === 'true' && <TrafficAnalytics key={user.id+':'+role} delegated={!isOwner} />}
       {isOwner && <NotificationActivity key={reload} />}
       {isOwner && <SecurityActivityList userId={user.id} siteWide />}
 

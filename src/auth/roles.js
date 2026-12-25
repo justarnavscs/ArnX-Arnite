@@ -19,3 +19,6 @@ export const isManagingDirector = role => managingDirectorFeatureEnabled && role
 export const canPublishBlog = (role) => role === 'owner' || role === 'admin' || isCoowner(role) || isManagingDirector(role)
 export const canWriteBlog = (role) => canPublishBlog(role) || role === 'writer'
 export const canModerateComments = (role) => canPublishBlog(role) || role === 'moderator'
+
+export const coownerOperationsFeatureEnabled = import.meta.env?.VITE_ARNITE_COOWNER_OPERATIONS_ENABLED === 'true'
+export const canUseCoownerOperations = role => coownerOperationsFeatureEnabled && isCoowner(role)

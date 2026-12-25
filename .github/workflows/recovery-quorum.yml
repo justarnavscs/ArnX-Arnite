@@ -6,6 +6,8 @@ on:
       - 'supabase/proposals/arnite_recovery_operator.sql'
       - 'tests/server/owner-recovery-quorum.test.mjs'
       - 'tests/server/recovery-operator.test.mjs'
+      - 'supabase/proposals/arnite_coowner_operational_parity.sql'
+      - 'tests/server/coowner-operational-parity.test.mjs'
       - '.github/workflows/recovery-quorum.yml'
 permissions:
   contents: read
@@ -20,4 +22,4 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: node --test tests/server/recovery-operator.test.mjs tests/server/owner-recovery-quorum.test.mjs
+      - run: node --test tests/server/recovery-operator.test.mjs tests/server/owner-recovery-quorum.test.mjs tests/server/coowner-operational-parity.test.mjs
