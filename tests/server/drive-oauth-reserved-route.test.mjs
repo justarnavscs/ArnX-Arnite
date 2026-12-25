@@ -149,3 +149,71 @@ test('code exchange uses exact TLS endpoint and filters provider output',async()
   body=saved;origin='https://attacker.invalid';await assert.rejects(exchange(input),/denied/)
   origin='https://oauth2.googleapis.com/token';status=400;await assert.rejects(exchange(input),/denied/)
 })
+
+
+import {createSyntheticBrowserBinding,browserBindingPaths} from '../../proposals/drive-oauth-browser-binding.mjs'
+import {createSyntheticDriveFlow,DRIVE,ORIGIN} from '../../proposals/drive-oauth-protocol.mjs'
+test('same-origin owner start and callback cookie bind session without a browser bearer',async()=>{
+  let clock=t*1000,nonce,exchanges=0,vault=0,deadAfterLookup=false,current=true
+  const rows=new Map()
+  const expected={uid:'owner',session:'live-original-owner-session',freshMfa:true,live:true,freshUntil:clock+120000}
+  const config={mode:'synthetic',enabled:true,ownerId:'owner',clientId,stateKey:Buffer.alloc(32,10),vaultKey:Buffer.alloc(32,11)}
+  const identity=()=>current&&clock<expected.freshUntil
+  const flow=createSyntheticDriveFlow(config,{
+    clock:()=>clock,
+    verifyOriginalOwner:async ctx=>{
+      if(!identity()||ctx.verifiedOwner!==expected)return null
+      return {...ctx.verifiedOwner,browserBinding:ctx.browserBinding}
+    },
+    states:{insert:async row=>{rows.set(row.digest,row)},consume:async({digest,binding,now})=>{
+      if(!identity())return null
+      const row=rows.get(digest);if(!row||row.binding!==binding||row.expiry<=now)return null
+      rows.delete(digest);return row
+    }},
+    exchangeCode:async()=>{exchanges++;return {scope:'openid email '+DRIVE,id_token:'dummy',refresh_token:'synthetic-refresh'}},
+    verifyGoogleIdToken:async(_token,expectedNonce)=>({...claims,iat:t,nonce:expectedNonce}),
+    vault:{insertFirst:async()=>{if(!identity()||vault)throw Error();vault++}}
+  })
+  const binding=createSyntheticBrowserBinding({mode:'synthetic',enabled:true,clock:()=>clock,flow,
+    verifyStartOwner:async req=>req.headers.authorization==='Bearer synthetic-owner'&&identity()?expected:null,
+    lookupCallbackOwner:async({stateDigest,browserDigest})=>{
+      const r=rows.get(stateDigest)
+      if(!r||JSON.parse(r.binding)[2]!==browserDigest||!identity())return null
+      if(deadAfterLookup)current=false
+      return expected
+    }
+  })
+  const response=()=>{const headers={};return {headers,setHeader(k,v){headers[k]=v},end(v){this.body=v}}}
+  const base={method:'POST',url:browserBindingPaths.start,headers:{origin:ORIGIN,'sec-fetch-site':'same-origin',authorization:'Bearer synthetic-owner'}}
+  const denied=response();await binding.start({...base,headers:{...base.headers,origin:'https://other.invalid'}},denied);assert.equal(denied.statusCode,403)
+  const wrong=response();await binding.start({...base,headers:{...base.headers,authorization:'wrong'}},wrong);assert.equal(wrong.statusCode,403)
+  const start=async()=>{
+    const res=response();await binding.start(base,res);assert.equal(res.statusCode,200)
+    const set=res.headers['Set-Cookie'];assert.match(set,/Secure; HttpOnly; SameSite=Lax; Path=\/api\/drive-oauth\/callback; Max-Age=120/)
+    const binder=set.split(';')[0], authUrl=new URL(JSON.parse(res.body).authorize)
+    nonce=authUrl.searchParams.get('nonce')
+    assert.equal(res.body.includes(binder),false)
+    assert.ok(![...rows.values()].some(row=>JSON.stringify(row).includes(binder)))
+    return {binder,route:browserBindingPaths.callback+'?code=synthetic&state='+authUrl.searchParams.get('state')}
+  }
+  const callback=async(input,cookie=input.binder)=>{
+    const res=response()
+    const headers=new Proxy({cookie},{get(target,prop){if(prop==='authorization')throw Error('callback must not read bearer');return target[prop]}})
+    await binding.callback({method:'GET',url:input.route,headers},res)
+    assert.equal(res.statusCode,303);assert.match(res.headers['Set-Cookie'],/Max-Age=0/);assert.equal(res.body,'')
+    return res.headers.Location
+  }
+  const a=await start()
+  assert.equal(await callback(a,'other=value'),ORIGIN+'/admin#drive-unavailable')
+  assert.equal(await callback(a,a.binder+'; '+a.binder),ORIGIN+'/admin#drive-unavailable')
+  assert.equal(await callback({...a,route:a.route+'&state='+nonce}),ORIGIN+'/admin#drive-unavailable')
+  assert.equal(exchanges,0)
+  deadAfterLookup=true
+  assert.equal(await callback(a),ORIGIN+'/admin#drive-unavailable');assert.equal(exchanges,0)
+  current=true;deadAfterLookup=false
+  assert.equal(await callback(a),ORIGIN+'/admin#drive-connected');assert.equal(exchanges,1);assert.equal(vault,1)
+  assert.equal(await callback(a),ORIGIN+'/admin#drive-unavailable');assert.equal(exchanges,1)
+  const b=await start();clock=expected.freshUntil
+  assert.equal(await callback(b),ORIGIN+'/admin#drive-unavailable');assert.equal(exchanges,1)
+  assert.throws(()=>createSyntheticBrowserBinding({mode:'production',enabled:true,clock:()=>clock,flow,verifyStartOwner:async()=>expected,lookupCallbackOwner:async()=>expected}))
+})
