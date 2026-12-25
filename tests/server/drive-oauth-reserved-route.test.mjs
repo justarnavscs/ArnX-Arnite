@@ -85,3 +85,44 @@ create function arnite_private.coowner_require_fresh(actor uuid) returns void la
     assert.equal((await db.query('select * from arnite_private.drive_oauth_state')).rows.length,0)
   }finally{await db.close()}
 })
+
+
+import {generateKeyPairSync,sign} from 'node:crypto'
+import {createGoogleRs256Verifier} from '../../proposals/drive-google-rs256.mjs'
+test('real RSA signatures, fixed Google key fetch, strict claims and bounded key rotation',async()=>{
+  const q=generateKeyPairSync('rsa',{modulusLength:2048}),q2=generateKeyPairSync('rsa',{modulusLength:2048})
+  const makeJwk=(key,kid)=>({...key.publicKey.export({format:'jwk'}),kid,alg:'RS256',use:'sig'})
+  let now=t*1000, calls=0,keys=[makeJwk(q,'first')],badOrigin=false, cacheControl='public, max-age=60'
+  const verifier=createGoogleRs256Verifier({clientId,clock:()=>now,fetchKeys:async(url,options)=>{
+    assert.equal(url,'https://www.googleapis.com/oauth2/v3/certs');assert.equal(options.redirect,'error');assert.equal(options.credentials,'omit')
+    calls++
+    const res=new Response(JSON.stringify({keys}),{headers:{'cache-control':cacheControl}})
+    Object.defineProperty(res,'url',{value:badOrigin?'https://attacker.invalid/keys':url})
+    return res
+  }})
+  const b64=x=>Buffer.from(JSON.stringify(x)).toString('base64url')
+  const jwt=(key=q,patch={},header={alg:'RS256',kid:'first',typ:'JWT'})=>{
+    const message=b64(header)+'.'+b64({...claims,...patch})
+    return message+'.'+sign('RSA-SHA256',Buffer.from(message),key.privateKey).toString('base64url')
+  }
+  assert.deepEqual(await verifier(jwt(),nonce),claims); assert.equal(calls,1)
+  await assert.rejects(verifier(jwt(q2),nonce))
+  for(const patch of [{aud:'other'},{azp:'other'},{nonce:'other'},{email:'other@gmail.com'},{email_verified:false},{exp:t},{iat:t-301},{nbf:t+60}]){
+    await assert.rejects(verifier(jwt(q,patch),nonce),/denied/)
+  }
+  for(const header of [{alg:'none',kid:'first'},{alg:'HS256',kid:'first'},{alg:'RS256',kid:'first',jku:'https://attacker.invalid'}]){
+    await assert.rejects(verifier(jwt(q,{},header),nonce),/denied/)
+  }
+  await assert.rejects(verifier(jwt()+'=',nonce)); assert.equal(calls,1)
+  keys=[makeJwk(q2,'second')]
+  const rotated=jwt(q2,{}, {alg:'RS256',kid:'second'})
+  await assert.rejects(verifier(rotated,nonce)); assert.equal(calls,1)
+  now+=11000
+  assert.deepEqual(await verifier(rotated,nonce),claims); assert.equal(calls,2)
+  await assert.rejects(verifier(jwt(),nonce)); assert.equal(calls,2)
+  now+=61000;badOrigin=true
+  await assert.rejects(verifier(rotated,nonce)); assert.equal(calls,3)
+  now+=11000;badOrigin=false;cacheControl='no-store'
+  assert.deepEqual(await verifier(rotated,nonce),claims);assert.equal(calls,4)
+  await assert.rejects(verifier(rotated,nonce)); assert.equal(calls,4)
+})
