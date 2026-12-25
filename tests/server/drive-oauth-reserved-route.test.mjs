@@ -255,6 +255,17 @@ create function arnite_private.coowner_require_fresh(actor uuid) returns void la
     const lookup=(b=browser)=>db.query('select * from arnite_private.drive_callback_lookup($1,$2)',[digest,b])
     const consume=(f=factor)=>db.query('select arnite_private.drive_callback_consume($1,$2,$3,$4,$5,$6) as state',[digest,browser,receipt,owner,session,f])
     const vault=()=>db.query('select arnite_private.drive_callback_vault_insert($1,$2,$3,$4,$5,$6,$7,$8)',[receipt,browser,owner,session,factor,'synthetic-google-sub',1,cipher])
+    await db.exec(await readFile(new URL('../../supabase/proposals/arnite_drive_oauth_gateway.sql',import.meta.url),'utf8'))
+    const role=(await db.query("select rolcanlogin,rolsuper,rolbypassrls from pg_roles where rolname='arnite_drive_gateway'")).rows[0]
+    assert.deepEqual(role,{rolcanlogin:false,rolsuper:false,rolbypassrls:false})
+    const acl=(await db.query("select has_table_privilege('arnite_drive_gateway','arnite_private.drive_oauth_state','SELECT') as direct,has_function_privilege('arnite_drive_gateway','arnite_private.drive_callback_lookup(text,text)','EXECUTE') as lookup,has_function_privilege('arnite_drive_gateway','arnite_private.drive_state_insert(text,text,text)','EXECUTE') as old_start")).rows[0]
+    assert.deepEqual(acl,{direct:false,lookup:true,old_start:false})
+    const now=(await db.query("select floor(extract(epoch from statement_timestamp()))::bigint as n")).rows[0].n
+    await db.exec('set role arnite_drive_gateway')
+    await assert.rejects(db.query('select * from arnite_private.drive_oauth_vault'))
+    await db.query('select arnite_private.drive_gateway_start($1,$2,$3,$4,$5,$6)',[owner,session,Number(now),digest,browser,cipher])
+    assert.equal((await lookup()).rows[0].owner_id,owner)
+    await db.exec('reset role; delete from arnite_private.drive_oauth_state')
     await start();await assert.rejects(lookup('Z'.repeat(43)))
     const current=(await lookup()).rows[0]
     assert.equal(current.owner_id,owner);assert.equal(current.session_id,session);assert.equal(current.factor_id,factor)
