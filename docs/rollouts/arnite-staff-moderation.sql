@@ -7,15 +7,29 @@ alter table arnite_private.staff_moderation_config enable row level security;
 alter table arnite_private.staff_moderation_dispatch enable row level security;
 revoke all on arnite_private.staff_moderation_config,arnite_private.staff_moderation_dispatch from public,anon,authenticated,service_role;
 create function arnite_private.staff_moderation_session(actor uuid,session_ref uuid,proof bigint default null,require_totp boolean default true) returns void language plpgsql security definer set search_path='' as $$
-declare epoch bigint:=floor(extract(epoch from statement_timestamp()))::bigint;
+declare epoch bigint:=floor(extract(epoch from statement_timestamp()))::bigint; actor_role text;
 begin
  if not exists(select 1 from arnite_private.general_moderation_config c where singleton and enabled )
  or not exists(select 1 from pg_trigger where tgrelid='public.arnite_profiles'::regclass and tgname='arnite_general_moderation_promotion_guard' and tgenabled in ('O','A') and tgfoid=to_regprocedure('arnite_private.general_moderation_promotion_guard()'))
  or not exists(select 1 from arnite_private.staff_moderation_config where singleton and enabled) then raise insufficient_privilege; end if;
  perform 1 from public.arnite_profiles p join auth.users u on u.id=p.id join public.arnite_account_acknowledgments a on a.user_id=p.id join arnite_private.account_policy_config c on c.singleton and c.current_version=a.policy_version
  where p.id=actor and p.role in ('owner','co_owner','admin','managing_director') and u.email_confirmed_at is not null and u.deleted_at is null and (u.banned_until is null or u.banned_until<=statement_timestamp())
+ and (p.role<>'co_owner' or exists(select 1 from arnite_private.coowner_config z join arnite_private.general_moderation_config g on g.creator_id=z.creator where z.singleton and z.enabled))
+ and (p.role<>'managing_director' or exists(select 1 from arnite_private.managing_director_config z join arnite_private.general_moderation_config g on g.creator_id=z.creator where z.singleton and z.enabled))
  and (p.role<>'owner' or arnite_private.general_moderation_creator_ok(actor) and exists(select 1 from arnite_private.general_moderation_config where creator_id=actor)) for share of p,u,a,c;
  if not found then raise insufficient_privilege; end if;
+ perform 1 from arnite_private.staff_moderation_config where singleton and enabled for share;
+ if not found then raise insufficient_privilege; end if;
+ perform 1 from arnite_private.general_moderation_config where singleton and enabled for share;
+ if not found then raise insufficient_privilege; end if;
+ select role into actor_role from public.arnite_profiles where id=actor;
+ if actor_role='co_owner' then
+   perform 1 from arnite_private.coowner_config z join arnite_private.general_moderation_config g on g.creator_id=z.creator where z.singleton and z.enabled for share of z;
+   if not found then raise insufficient_privilege; end if;
+ elsif actor_role='managing_director' then
+   perform 1 from arnite_private.managing_director_config z join arnite_private.general_moderation_config g on g.creator_id=z.creator where z.singleton and z.enabled for share of z;
+   if not found then raise insufficient_privilege; end if;
+ end if;
  if not exists(select 1 from auth.sessions s where s.id=session_ref and s.user_id=actor and s.oauth_client_id is null and (s.not_after is null or s.not_after>statement_timestamp())) then raise insufficient_privilege; end if;
  if require_totp then
    if proof is null or proof<epoch-300 or proof>epoch+10 then raise sqlstate 'PT428'; end if;

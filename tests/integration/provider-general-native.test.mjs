@@ -185,7 +185,11 @@ test('general native ordinary-member moderation, explicit JWT and concurrent pro
  // New independent staff delegation gate; real local GoTrue-signed JWTs.
  const delegated=[await makeAccount(admin,'delegatedadmin'),await makeAccount(admin,'delegatedmd'),await makeAccount(admin,'delegatedcoowner')]
  const subject=await makeAccount(admin,'delegatedtarget')
- sql(`alter table public.arnite_profiles drop constraint arnite_profiles_role_check;
+ sql(`create table arnite_private.coowner_config(singleton boolean primary key,creator uuid not null,enabled boolean not null);
+ create table arnite_private.managing_director_config(singleton boolean primary key,creator uuid not null,enabled boolean not null);
+ insert into arnite_private.coowner_config values(true,'${creator.id}',true);
+ insert into arnite_private.managing_director_config values(true,'${creator.id}',true);
+ alter table public.arnite_profiles drop constraint arnite_profiles_role_check;
  alter table public.arnite_profiles add constraint arnite_profiles_role_check check(role in ('owner','admin','writer','moderator','commenter','viewer','co_owner','managing_director'));
  update public.arnite_profiles set role='admin' where id='${delegated[0].id}';
  update public.arnite_profiles set role='managing_director' where id='${delegated[1].id}';
@@ -203,6 +207,9 @@ test('general native ordinary-member moderation, explicit JWT and concurrent pro
    assert.equal((await callStaff(dispatch,a.session,action(subject.id,'suspended',3))).status,200)
    assert.equal((await callStaff(dispatch,a.session,action(subject.id,'cleared'))).status,200)
  }
+ sql('update arnite_private.managing_director_config set enabled=false','Disable MD fixture gate')
+ assert.equal((await callStaff(dispatch,actors[1].session,action(subject.id,'banned'))).status,403,'Disabled MD role gate denies delegation')
+ sql('update arnite_private.managing_director_config set enabled=true','Restore fixture gate')
  // Demotion after dispatch commit cannot retroactively undo the authorized native call, but all future calls are denied.
  const demotion={auth:{getUser:admin.auth.getUser.bind(admin.auth),getClaims:admin.auth.getClaims.bind(admin.auth),admin:{updateUserById:async(...args)=>{sql(`update public.arnite_profiles set role='viewer' where id='${delegated[0].id}'`,'Revoke role after dispatch');return admin.auth.admin.updateUserById(...args)},getUserById:admin.auth.admin.getUserById.bind(admin.auth.admin)}},rpc:admin.rpc.bind(admin)}
  assert.equal((await callStaff(generalAccountControlsHandler({backend:demotion,origin,staffDelegated:true}),actors[0].session,action(subject.id,'banned'))).status,200,'Committed dispatch completes despite later demotion')
