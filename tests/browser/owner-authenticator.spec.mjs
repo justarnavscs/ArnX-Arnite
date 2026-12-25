@@ -15,7 +15,7 @@ const factor = { id: factorId, factor_type: 'totp', status: 'verified', friendly
 const encode = (input) => Buffer.from(JSON.stringify(input)).toString('base64url')
 
 async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, enrollDisabled = false,
-  realElevation = true, wrongSignature = false, verifiedEmail = true, qrMarkup = svg, setupKey = sampleSetupKey, moderation = null } = {}) {
+  realElevation = true, wrongSignature = false, verifiedEmail = true, qrMarkup = svg, setupKey = sampleSetupKey, moderation = null, roleChange = null } = {}) {
   const keys = generateKeyPairSync('ec', { namedCurve: 'P-256' })
   const alt = wrongSignature ? generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey : null
   const kid = randomUUID()
@@ -26,7 +26,8 @@ async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, en
     const now = Math.floor(Date.now() / 1000)
     const unsigned = encode({ typ: 'JWT', alg: 'ES256', kid }) + '.' + encode({
       iss: api + '/auth/v1', sub: ownerId, aud: 'authenticated', role: 'authenticated',
-      session_id: ownerId, iat: now, exp: now + 3600, aal,
+      session_id: ownerId, iat: now, exp: now + 3600, aal, is_anonymous:false,
+      amr: aal==='aal2' ? [{method:'totp',timestamp:now-(roleChange?.stale ? 600 : 0)}] : [{method:'password',timestamp:now}],
     })
     const sig = createSign('SHA256').update(unsigned)
       .sign({ key: alt ?? keys.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url')
@@ -72,15 +73,22 @@ async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, en
     }
     if (path.endsWith('/arnite_owner_notification_activity')) return route.fulfill({ json: [] })
     if (path.endsWith('/arnite_posts')) return route.fulfill({ json: [{ id: ownerId, title: 'Fixture article', summary: 'Preserved message' }] })
-    if (moderation && path.endsWith('/arnite_profiles') && !new URL(request.url()).searchParams.has('id')) {
+    if ((moderation || roleChange) && path.endsWith('/arnite_profiles') && !new URL(request.url()).searchParams.has('id')) {
       return route.fulfill({ json: [
         { id: ownerId, display_name: 'Fixture owner', email, role, created_at: '2026-12-16T00:00:00Z' },
-        { id: moderation.target, display_name: 'Fixture member', email: 'member@example.test', role: 'commenter', created_at: '2026-12-16T00:00:00Z' },
+        { id: (moderation || roleChange).target, display_name: 'Fixture member', email: 'member@example.test', role: 'commenter', created_at: '2026-12-16T00:00:00Z' },
       ] })
     }
     if (moderation && path.endsWith('/arnite_account_control_status_for')) return route.fulfill({ json: {
       enabled: moderation.enabled, creator: moderation.creator !== false, canary:true, allowed_ids:[moderation.target], restrictions: moderation.restriction ? [moderation.restriction] : [],
     } })
+    if (roleChange && path.endsWith('/arnite_set_role')) {
+      roleChange.calls.push(request.postDataJSON())
+      const payload=JSON.parse(Buffer.from(request.headers().authorization.split('.')[1],'base64url'))
+      expect(payload.aal).toBe('aal2')
+      expect(payload.amr[0].method).toBe('totp')
+      return roleChange.revoked ? route.fulfill({status:428,json:{code:'PT428',message:'Verify'}}) : route.fulfill({json:null})
+    }
     if (moderation && path.endsWith('/arnite_restrict_account')) {
       const body = request.postDataJSON()
       moderation.requests.push(body)
@@ -449,3 +457,35 @@ test.describe('Admin-only optional enrollment gate',()=>{
     expect(writes).toEqual([])
   })
 })
+
+for (const scenario of ['owner','admin','co_owner','cancel','wrong-code','aal1','stale','revoked']) {
+ test('Role step-up guarded build: '+scenario,async({page})=>{
+  test.skip(process.env.ARNITE_TEST_ROLE_STEP_UP!=='true','Opt-in role build only')
+  const roleChange={target:'c3000000-0000-4000-8000-000000000002',calls:[],stale:scenario==='stale',revoked:scenario==='revoked'}
+  const role=['owner','admin','co_owner'].includes(scenario)?scenario:'owner'
+  await mockOwnerAuth(page,{role,alreadyEnrolled:true,realElevation:scenario!=='aal1',roleChange})
+  await logIn(page);await page.goto('/admin')
+  const select=page.getByRole('combobox',{name:'Role for Fixture member'})
+  await select.selectOption('viewer')
+  expect(roleChange.calls).toEqual([])
+  const region=page.getByRole('region',{name:'Verify role change'})
+  await expect(region).toBeVisible()
+  if(scenario==='cancel'){
+   await region.getByRole('button',{name:'Cancel verification'}).click()
+   await expect(region).toHaveCount(0);expect(roleChange.calls).toEqual([]);return
+  }
+  await region.getByLabel('Six-digit authenticator code').fill(scenario==='wrong-code'?'654321':testCode)
+  await region.getByRole('button',{name:'Verify code'}).click()
+  if(['wrong-code','aal1','stale'].includes(scenario)){
+   await expect(region.getByRole('alert')).toBeVisible()
+   await expect(region.getByRole('button',{name:'Confirm role change'})).toHaveCount(0)
+   expect(roleChange.calls).toEqual([]);return
+  }
+  await expect(region.getByRole('button',{name:'Confirm role change'})).toBeVisible()
+  expect(roleChange.calls).toEqual([])
+  await region.getByRole('button',{name:'Confirm role change'}).click()
+  if(scenario==='revoked')await expect(region).toContainText('Role change not confirmed')
+  else await expect(page.getByText('Role updated to Viewer.')).toBeVisible()
+  expect(roleChange.calls).toEqual([{target:roleChange.target,new_role:'viewer'}])
+ })
+}
