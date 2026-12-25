@@ -164,3 +164,40 @@ test('stage is server-only, bounded and denies non-allowlisted online identity b
   const forged=await call(handler,request({body:{action:'read',actor:other}}))
   assert.equal(forged.code,400);assert.equal(calls,1)
 })
+
+
+test('explicit Drive selection is fail-closed and does not use Blob write fallback or broad SQL',async()=>{
+  const drive={...fixture,ARNITE_AVATAR_STORAGE_PROVIDER:'drive',ARNITE_DRIVE_AVATAR_PRIMARY:'true',ARNITE_DRIVE_AVATAR_HOSTED_PROOF:'true',
+    ARNITE_AVATAR_DRIVE_SCOPED_WORKER:'true',ARNITE_AVATAR_DRIVE_WORKER_PASSWORD:'y'.repeat(40),
+    ARNITE_DRIVE_AVATAR_ROOT_ID:'synthetic-root-id',ARNITE_DRIVE_AVATAR_FOLDER_ID:'synthetic-photo-folder',
+    ARNITE_DRIVE_AVATAR_OWNER_ID:'00000000-0000-4000-8000-000000000001',ARNITE_DRIVE_AVATAR_SUBJECT:'123456789',
+    ARNITE_DRIVE_VAULT_KEY:Buffer.alloc(32,21).toString('base64url'),ARNITE_DRIVE_VAULT_KEY_VERSION:'1',
+    ARNITE_DRIVE_OAUTH_CLIENT_ID:'synthetic.apps.googleusercontent.com',ARNITE_DRIVE_OAUTH_CLIENT_SECRET:'synthetic-client-secret',
+    ARNITE_DRIVE_AVATAR_LEGACY_BLOB:'true'}
+  const ready=avatarRuntimeConfig(drive,'operation')
+  assert.equal(ready.mode,'drive');assert.equal(ready.legacyBlob,true)
+  assert.equal(ready.worker.user,'arnite_avatar_drive_worker.abcdefghijklmnopqrst')
+  for(const env of [
+    {...drive,ARNITE_DRIVE_AVATAR_PRIMARY:undefined},
+    {...drive,ARNITE_DRIVE_AVATAR_HOSTED_PROOF:undefined},
+    {...drive,ARNITE_AVATAR_DRIVE_WORKER_PASSWORD:undefined},
+    {...drive,ARNITE_DRIVE_AVATAR_FOLDER_ID:undefined},
+    {...drive,ARNITE_AVATAR_STORAGE_PROVIDER:'blob'},
+    {...drive,ARNITE_DRIVE_VAULT_KEY:'bad'},
+    {...drive,VERCEL_ENV:'preview'},
+  ]){
+    assert.equal(avatarRuntimeConfig(env,'operation'),null)
+    assert.equal((await call(avatarRoute(env,async()=>assert.fail('disabled provider loaded')))).code,503)
+  }
+  let calls=0
+  const q=makeScopedPostgresQuery(ready.worker,()=>({unsafe:async()=>{calls++;return [{obj:{object:null}}]}}),'drive')
+  await assert.rejects(q('select public.arnite_avatar_operation($1::uuid,$2::uuid,$3::text,$4::uuid) as obj',[]))
+  await assert.rejects(q('select * from auth.users',[]));assert.equal(calls,0)
+  await q('select arnite_private.avatar_drive_operation($1::uuid,$2::uuid,$3::text,$4::uuid) as obj',[])
+  assert.equal(calls,1)
+  const original=globalThis.fetch;globalThis.fetch=()=>assert.fail('network before bearer proof')
+  try{
+    const denied=await call(avatarRoute(drive),request({headers:{...request().headers,authorization:''}}))
+    assert.equal(denied.code,401)
+  }finally{globalThis.fetch=original}
+})
