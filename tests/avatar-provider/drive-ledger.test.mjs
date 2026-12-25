@@ -30,7 +30,7 @@ revoke all on function public.arnite_avatar_operation(uuid,uuid,text,uuid) from 
 revoke all on function public.arnite_avatar_cleanup(text,uuid,uuid) from public,anon,authenticated,service_role;`)
   await db.exec(await readFile(new URL('../../supabase/proposals/arnite_avatar_drive_primary.sql',import.meta.url),'utf8'))
   const role=(await db.query("select rolcanlogin,rolbypassrls from pg_roles where rolname='arnite_avatar_drive_worker'")).rows[0];assert.deepEqual(role,{rolcanlogin:false,rolbypassrls:false})
-  const acl=(await db.query("select has_table_privilege('arnite_avatar_drive_worker','arnite_private.avatar_drive_objects','SELECT') direct,has_function_privilege('arnite_avatar_drive_worker','arnite_private.avatar_drive_vault_read()','EXECUTE') allowed,has_function_privilege('authenticated','arnite_private.avatar_drive_vault_read()','EXECUTE') prohibited")).rows[0]
+  const acl=(await db.query("select has_table_privilege('arnite_avatar_drive_worker','arnite_private.avatar_drive_objects','SELECT') direct,has_function_privilege('arnite_avatar_drive_worker','arnite_private.avatar_drive_vault_read(text,text)','EXECUTE') allowed,has_function_privilege('authenticated','arnite_private.avatar_drive_vault_read(text,text)','EXECUTE') prohibited")).rows[0]
   assert.deepEqual(acl,{direct:false,allowed:true,prohibited:false})
   const op=(verb,candidate=null)=>db.query('select arnite_private.avatar_drive_operation($1,$2,$3,$4) as obj',[actor,session,verb,candidate])
   const ref=(object,verb)=>db.query('select arnite_private.avatar_drive_ref($1,$2) as obj',[object,verb])
@@ -40,7 +40,7 @@ revoke all on function public.arnite_avatar_cleanup(text,uuid,uuid) from public,
   await db.query('insert into arnite_private.avatar_drive_config values(true,true,$1,$2,$3,$4)',[root,parent,actor,'123456789'])
   await db.exec('set role arnite_avatar_drive_worker')
   assert.equal((await ref(old,'read')).rows[0].obj.provider,'blob')
-  assert.equal((await db.query('select * from arnite_private.avatar_drive_vault_read()')).rows.length,1)
+  assert.equal((await db.query('select * from arnite_private.avatar_drive_vault_read($1,$2)',[root,parent])).rows.length,1)
   assert.equal((await op('start')).rows[0].obj.object,obj)
   assert.equal((await ref(obj,'put')).rows[0].obj.provider,'drive')
   await assert.rejects(reserve('other-parent-id'))
