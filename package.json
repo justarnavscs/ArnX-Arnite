@@ -14,7 +14,7 @@
     "test:push": "node --test tests/server/push*.test.mjs",
     "typecheck": "tsc --noEmit",
     "test:production": "node tests/production.mjs",
-    "prebuild": "node scripts/check-release.mjs"
+    "prebuild": "node scripts/check-release.mjs && node scripts/avatar-hosted-canary.mjs"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "5.3.2",
