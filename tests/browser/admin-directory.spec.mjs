@@ -36,6 +36,7 @@ async function login(page, fixtures) {
   await page.getByRole('button',{name:'Log in',exact:true}).click()
   await expect(page.getByRole('heading',{name:'Your account'})).toBeVisible()
   await page.goto('/admin')
+  await page.getByRole('button',{name:'Users',exact:true}).click()
   await expect(page.getByRole('heading',{name:'Admin panel'})).toBeVisible()
   return calls
 }

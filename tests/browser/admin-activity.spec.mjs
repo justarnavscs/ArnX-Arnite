@@ -31,6 +31,7 @@ test('owner sees truthful sanitized notification history at phone width', async 
     { at: '2026-12-16T08:00:00.123Z', channel: 'browser', state: 'unconfirmed', attempted: null, endpoint: 'do-not-show' },
     { at: '2026-12-16T07:00:00.123Z', channel: 'newsletter', state: 'recorded', attempted: 3, accepted: 2, failed: 1, skipped: 0, pending: 0 },
   ] }))
+  await page.getByRole('button',{name:'Notification activity',exact:true}).click()
   const section = page.getByRole('region', { name: 'Notification operations' })
   await expect(section.getByText('Configured', { exact: true })).toBeVisible()
   await expect(section.getByText('Not configured', { exact: true })).toBeVisible()
@@ -39,12 +40,14 @@ test('owner sees truthful sanitized notification history at phone width', async 
   await expect(section.getByText(/reader saw the message/)).toBeVisible()
   await expect(section.getByText('do-not-show')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Email campaign sender' })).toHaveAttribute('href', '/newsletter-admin')
+  await page.getByRole('button',{name:'Network blocks',exact:true}).click()
   await expect(page.getByRole('region', { name: 'Network blocks' }).getByRole('link', { name: /Manage IP blocks in Vercel/ })).toHaveAttribute('href', 'https://vercel.com/justarnavscs-projects/arnite/firewall/rules')
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
 test('admin directory access does not expose activity or call the owner RPC', async ({ page }) => {
   await signIn(page, 'admin', () => { throw new Error('non-owner invoked the owner RPC') })
+  await page.getByRole('button',{name:'Users',exact:true}).click()
   await expect(page.getByRole('heading', { name: 'Users' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Notification operations' })).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Email campaign sender' })).toHaveCount(0)
@@ -55,6 +58,7 @@ test('owner sees independent errors rather than fake empty history or health', a
   await page.route('**/api/push?view=health', route => route.fulfill({ json: { strange: 'malformed' } }))
   await page.route('**/api/newsletter', route => route.fulfill({ status: 503, json: { error: 'unavailable' } }))
   await signIn(page, 'owner', route => route.fulfill({ status: 403, json: { message: 'unsanitized error', code: '42501' } }))
+  await page.getByRole('button',{name:'Notification activity',exact:true}).click()
   const section = page.getByRole('region', { name: 'Notification operations' })
   await expect(section.getByText('Status unavailable', { exact: true })).toHaveCount(2)
   await expect(section.getByText(/Couldn’t load activity securely/)).toBeVisible()
