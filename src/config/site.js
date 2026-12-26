@@ -4,7 +4,7 @@ export const SOCIAL_LINKS = [
   { name: 'LinkedIn', href: 'https://in.linkedin.com/in/arnav-agarwal-a19611400' },
   { name: 'GitHub', href: 'https://github.com/justarnavscs' },
   { name: 'X', href: 'https://x.com/the_studio_arnx' },
-  { name: 'Instagram — Studio Arnet', shortLabel: 'Studio Instagram', href: 'https://www.instagram.com/studio.arnet/' },
+  { name: 'Instagram — The Studio ArnX', shortLabel: 'Studio Instagram', href: 'https://www.instagram.com/thestudioarnx/' },
   { name: 'Instagram — Personal', shortLabel: 'Personal Instagram', href: 'https://www.instagram.com/just_arnav_19/' },
 ];
 
