@@ -9,6 +9,7 @@ import { readLastSignInMethod, rememberSignInMethod, SIGN_IN_METHOD_LABELS } fro
 import { Alert, Button, Field, Shell } from './ui'
 import { AddPasskey, SignInMethods } from './AuthMethods'
 import PasswordHelp from './PasswordHelp'
+import PasswordField from './PasswordField'
 import OwnerAuthenticator, { RecoveryAuthenticator } from './OwnerAuthenticator'
 import AdminHoldButton from './AdminHoldButton'
 import { StaffIdleSettings } from './StaffIdleSession'
@@ -75,7 +76,7 @@ export function SignIn({ idleExpired = false }) {
       <form onSubmit={submit} className="space-y-5" noValidate>
         <Alert>{error || (callbackFailed && 'This link couldn’t be opened. Verify your email below or try signing in.')}</Alert>
         <Field label="Email" id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        <Field label="Password" id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+        <PasswordField label="Password" id="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         <AuthCaptcha enabled={captcha.enabled} status={captcha.status} containerRef={captcha.container} onReset={captcha.reset} busy={busy} />
           <Button type="submit" busy={busy} disabled={!captcha.ready}>Log in</Button>
       </form>
@@ -138,8 +139,8 @@ export function SignUp() {
         <Alert>{error}</Alert>
         <Field label="Name" id="name" autoComplete="name" maxLength={60} required value={form.name} onChange={set('name')} />
         <Field label="Email" id="email" type="email" autoComplete="email" required value={form.email} onChange={set('email')} />
-        <Field label="Password (12+ characters)" id="password" type="password" autoComplete="new-password" minLength={12} maxLength={72} required value={form.password} onChange={set('password')} />
-        <Field label="Confirm password" id="confirm" type="password" autoComplete="new-password" required value={form.confirm} onChange={set('confirm')} />
+        <PasswordField label="Password (12+ characters)" id="password" autoComplete="new-password" minLength={12} maxLength={72} required value={form.password} onChange={set('password')} />
+        <PasswordField label="Confirm password" id="confirm" visibilityLabel="Show confirmation password" autoComplete="new-password" required value={form.confirm} onChange={set('confirm')} />
         <PasswordHelp password={form.password} onSuggest={(password) => setForm((current) => ({ ...current, password, confirm: password }))} />
         <PolicyCheck checked={checked} onChange={setChecked} id="signup-policy-check" />
         <p className="text-sm text-[#68645e]">After verifying your email, you’ll confirm your agreement to record it on your account.</p>
@@ -266,8 +267,8 @@ export function ResetPassword() {
         <form onSubmit={submit} className="space-y-5">
           <Alert>{error}</Alert>
           {verifiedNotice && <Alert kind="info">Authenticator verified. Review your new password and select Update password to finish.</Alert>}
-          <Field label="New password" id="password" type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-          <Field label="Confirm password" id="confirm" type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          <PasswordField label="New password" id="password" visibilityLabel="Show new password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <PasswordField label="Confirm password" id="confirm" visibilityLabel="Show confirmation password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
           <PasswordHelp password={password} onSuggest={(value) => { setPassword(value); setConfirm(value) }} />
           <Button type="submit" busy={busy}>Update password</Button>
         </form>
