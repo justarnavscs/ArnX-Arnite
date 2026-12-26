@@ -22,6 +22,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: node --test tests/server/drive-owner-connect.test.mjs tests/server/drive-oauth-hosted-canary.test.mjs tests/server/drive-oauth-reserved-route.test.mjs
       - run: node --test tests/avatar-provider/drive-storage.test.mjs tests/avatar-provider/drive-ledger.test.mjs tests/avatar-provider/route-wiring.test.mjs
       - run: node --test tests/server/captcha-recovery.test.mjs
       - run: node --test tests/build/public-release.test.mjs tests/server/owner-traffic-snapshot.test.mjs
@@ -35,6 +36,9 @@ jobs:
       - run: node --test tests/server/avatar*.test.mjs
       - run: npm audit --omit=dev --audit-level=high
       - run: npx playwright install --with-deps chromium
+      - run: npx playwright test tests/browser/owner-authenticator.spec.mjs --grep 'Drive owner connection'
+        env:
+          ARNITE_TEST_DRIVE_CONNECT: 'true'
       - run: npm run test:browser
       - run: npx playwright test tests/browser/owner-traffic-snapshot.spec.mjs
         env:

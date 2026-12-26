@@ -13,7 +13,17 @@ const settings = {
 const photoTypes = { jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp' }
 const extensionOf = file => file?.name?.split('.').pop()?.toLowerCase() || ''
 
+const uploadLimitMessages=Object.freeze({
+  'upload-burst':'Several uploads were attempted recently. Wait up to two minutes.',
+  'remove-burst':'Several removals were attempted recently. Wait up to one minute.',
+  'account-daily':'Daily account upload limit reached. Uploads reset at midnight UTC; removal remains available.',
+  'site-daily':'Daily site upload limit reached. Uploads reset at midnight UTC; removal remains available.',
+  capacity:'Photo storage capacity is full. Try after cleanup.',
+})
+const processingMessage='This photo could not be processed. Export a still JPEG, PNG or WebP no larger than 1 MB and try again.'
+const inputMessage='Choose a JPEG, PNG or WebP image no larger than 1 MB.'
 const knownAvatarMessages=new Set([
+  ...Object.values(uploadLimitMessages), processingMessage, inputMessage,
   'Sign in again to manage your photo.','Too many photo changes. Try again later.',
   'This photo could not be processed.','Photo changed in another tab. Reload first.',
   'Photo service unavailable. Reload before trying again.','Photo temporarily unavailable.',
@@ -30,8 +40,13 @@ async function requestAvatar(userId, action, image, signal) {
   })
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) throw Object.assign(new Error('Sign in again to manage your photo.'), { sessionUnavailable: true })
-    if (response.status === 429) throw new Error('Too many photo changes. Try again later.')
-    if (response.status === 422) throw new Error('This photo could not be processed.')
+    if (response.status === 429) {
+      let reason
+      try { reason=(await response.json())?.reason } catch { /* generic fallback */ }
+      throw new Error(typeof reason==='string' && Object.hasOwn(uploadLimitMessages,reason) ? uploadLimitMessages[reason] : 'Too many photo changes. Try again later.')
+    }
+    if (response.status === 400) throw new Error(inputMessage)
+    if (response.status === 422) throw new Error(processingMessage)
     if (response.status === 409) throw new Error('Photo changed in another tab. Reload first.')
     throw new Error('Photo service unavailable. Reload before trying again.')
   }
@@ -127,7 +142,7 @@ function PrivateAvatarControls({ userId, name, pilot }) {
       </div>
       <div>
         <label htmlFor="account-avatar-file" className="block font-semibold">Choose a private profile photo</label>
-        <p id="account-avatar-hint" className="mb-1 text-sm">JPEG, PNG or WebP up to 1 MB. Only the resized photo is kept.</p>
+        <p id="account-avatar-hint" className="mb-1 text-sm">JPEG, PNG or WebP up to 1 MB. Only the resized photo is kept. Upload attempts are limited; removal is separate.</p>
         <input id="account-avatar-file" type="file" aria-describedby="account-avatar-hint" className="min-h-11 w-full max-w-64"
           accept="image/jpeg,image/png,image/webp" disabled={Boolean(busy) || !available} onChange={event => {
             const file = event.currentTarget.files?.[0]

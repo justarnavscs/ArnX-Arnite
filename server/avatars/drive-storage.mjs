@@ -102,6 +102,8 @@ export function makePrivateDriveAvatarStorage({rootId,folderId,getAccessToken,ma
   return media
  }
  return {
+  // Read-only readiness; never lists files, downloads content, or creates a grant.
+  async probe(){const req=await context();await folders(req);await capacity(req,{length:MAX_OUTPUT});return true},
   async put(key,image){
    const object=objectId(key)
    if(!validImage(image))deny()

@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { isBlogPath, navigate, usePath } from '../lib/route'
 import { supabase } from '../lib/supabase'
-import AdminPanel from './AdminPanel'
 import AccountAgreement from './AccountAgreement'
 import AuthProvider from './AuthProvider'
 import VerifyEmail from './VerifyEmail'
@@ -14,6 +13,7 @@ import PermissionReminder from '../push/PermissionReminder'
 import { StaffIdleGate } from './StaffIdleSession'
 import { isIdleStaffRole } from './staff-idle.js'
 
+const AdminPanel = lazy(() => import('./AdminPanel'))
 const Blog = lazy(() => import('../blog/Blog'))
 const BlogEditor = lazy(() => import('../blog/BlogEditor'))
 const NewsletterAdmin = lazy(() => import('../newsletter/NewsletterAdmin'))
@@ -89,7 +89,9 @@ function PrivateWorkspace({ path, user, role, acknowledged }) {
     if (!canWriteBlog(role)) return <Shell title="Not authorised" subtitle="Blog drafts are only available to writers, admins and the owner." />
     return <Suspense fallback={<Shell title="Blog editor">Loading…</Shell>}><BlogEditor key={`${user.id}:${role}`} canPublish={canPublishBlog(role)} accountBack={isManagingDirector(role)} /></Suspense>
   }
-  return path === '/admin' ? <AdminPanel key={`${user.id}:${role}`} /> : <><PermissionReminder /><Account key={user.id} /></>
+  return path === '/admin'
+    ? <Suspense fallback={<Shell title="Admin panel"><p role="status">Loading admin workspace…</p></Shell>}><AdminPanel key={`${user.id}:${role}`} /></Suspense>
+    : <><PermissionReminder /><Account key={user.id} /></>
 }
 
 export default function AuthApp() {

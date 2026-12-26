@@ -5,6 +5,7 @@ import StaffRoleReview from './StaffRoleReview'
 import { accountControlRequest } from './account-control-client.js'
 import NotificationActivity from '../admin/NotificationActivity'
 import TrafficAnalytics from '../admin/TrafficAnalytics'
+import DriveConnection from '../admin/DriveConnection'
 import { SecurityActivityList } from './SecurityActivity'
 import { authResult, supabase } from '../lib/supabase'
 import { useAuth } from './authContext'
@@ -58,10 +59,38 @@ async function fetchDirectory() {
 
 const PILL = {
   owner: 'bg-[#252421] text-white',
-  admin: 'bg-[#e7dac8] text-[#806342]',
+  co_owner: 'bg-[#183e55] text-white',
+  managing_director: 'bg-[#fce3b2] text-[#673900]',
+  admin: 'bg-[#e7dac8] text-[#624724]',
   writer: 'bg-[#e8efe7] text-[#3b593b]',
   moderator: 'bg-[#e8efef] text-[#3b5353]',
+  commenter: 'bg-[#eae1f5] text-[#51336e]',
+  viewer: 'bg-[#e5e7eb] text-[#374151]',
   user: 'bg-black/5 text-[#68645e]',
+}
+
+const roleBadge = value => 'inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold '+(Object.hasOwn(PILL,value)?PILL[value]:PILL.user)
+
+function RoleHierarchy() {
+  const rows = [
+    ['Site authority', ['owner', ...(coownerFeatureEnabled ? ['co_owner'] : [])]],
+    ['Management & publication', [...(managingDirectorFeatureEnabled ? ['managing_director'] : []), 'admin']],
+    ['Specialist roles', ['moderator','writer']],
+    ['Community access', ['commenter','viewer']],
+  ]
+  return <section aria-labelledby="role-hierarchy" className="mt-4 rounded-2xl border border-black/10 bg-white/70 p-4 shadow-sm">
+    <h2 id="role-hierarchy" className="font-semibold text-[#252421]">Role hierarchy</h2>
+    <p className="mt-1 text-xs leading-5 text-[#68645e]">Highest authority first. Editorial and moderation roles have distinct permissions; this is a guide, not an inheritance rule.</p>
+    <ol className="mt-3 grid gap-2 sm:grid-cols-2">
+      {rows.map(([label,values]) => <li key={label} className="min-w-0 rounded-xl border border-black/10 bg-white/75 p-2.5">
+        <h3 className="text-xs font-semibold text-[#68645e]">{label}</h3>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">{values.map(value => <span key={value} className={roleBadge(value)}>{roleName(value)}</span>)}</div>
+      </li>)}
+    </ol>
+    <details className="mt-2 text-sm"><summary className="min-h-11 cursor-pointer py-3 font-semibold focus-visible:outline-2">What each role can do</summary>
+      <dl className="space-y-2">{rows.flatMap(([,values])=>values).map(value=><div key={value}><dt className="font-bold">{roleName(value)}</dt><dd className="text-[#68645e]">{roleSummary(value)}</dd></div>)}</dl>
+    </details>
+  </section>
 }
 
 const overviewCard = 'min-w-0 rounded-[1.35rem] border border-white/10 bg-[#1d3042] bg-[linear-gradient(145deg,#263d50_0%,#172635_78%)] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,.08)] sm:p-5'
@@ -150,6 +179,17 @@ function AdminPanelForActor({user, role}) {
   const isStaff = isOwner || role === 'admin' || delegated
   const canRequestModeration=isOwner || (staffModerationEnabled && (role==='admin'||delegated))
 
+  const hasDrive=isOwner && import.meta.env.VITE_ARNITE_DRIVE_OAUTH_UI === 'true'
+  const hasTraffic=isOwner && import.meta.env.VITE_ARNITE_OWNER_TRAFFIC_SNAPSHOT_ENABLED === 'true'
+  const [section,setSection]=useState(()=>hasDrive && ['#drive-connected','#drive-unavailable'].includes(window.location.hash)?'drive':'overview')
+  const [visited,setVisited]=useState(()=>new Set([section]))
+  function chooseSection(next) {
+    setSection(next)
+    setVisited(previous=>new Set([...previous,next]))
+  }
+  const sections = [['overview','Admin overview'],['users','Users'], ...(hasDrive?[['drive','Private Google Drive authorization']]:[]), ...(hasTraffic?[['traffic','Website traffic']]:[]),
+    ...(isOwner?[['notifications','Notification activity'],['security','Site-wide account activity'],['network','Network blocks']]:[])]
+  const sectionStyle='flex min-h-11 min-w-0 items-center justify-center rounded-xl border border-black/15 bg-white/70 px-3 py-2 text-center text-sm font-semibold text-[#252421] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#806342] motion-safe:active:scale-[.97]'
   const [data, setData] = useState({ status: 'loading', users: [] })
   const [reload, setReload] = useState(0)
   const [controls, setControls] = useState(null)
@@ -248,34 +288,18 @@ function AdminPanelForActor({user, role}) {
     )
   }
 
-  async function changeCoowner(target, promote, event) {
+  function changeCoowner(target, promote, event) {
     if (!coownerFeatureEnabled || !isOwner || target.uid === user.id || target.role !== (promote ? 'admin' : 'co_owner')) return
-    if (!window.confirm((promote ? 'Assign Co-owner to ' : 'Revoke Co-owner from ') + target.displayName + '? The original Owner remains protected.')) return
     staffTrigger.current=event.currentTarget
-    setBusyUid(target.uid); setMessage(''); setSuccess('')
-    try {
-      authResult(await supabase.rpc('arnite_set_coowner', { target:target.uid, expected_role:target.role, promote }))
-      setSuccess(promote ? 'Co-owner assigned.' : 'Co-owner revoked; Admin retained.')
-      refreshDirectory()
-    } catch(error) {
-      if(error?.code === 'PT428') setStaffReview({kind:'co_owner',target,promote})
-      else setMessage('Co-owner change rejected. Check the account eligibility and refresh.')
-    } finally { setBusyUid(null) }
+    setMessage(''); setSuccess('')
+    setStaffReview({kind:'co_owner',target,promote})
   }
 
-  async function changeManagingDirector(target, promote, event) {
+  function changeManagingDirector(target, promote, event) {
     if (!managingDirectorFeatureEnabled || !isOwner || target.uid === user.id || target.role !== (promote ? 'admin' : 'managing_director')) return
-    if (!window.confirm((promote ? 'Assign Managing Director to ' : 'Revoke Managing Director from ') + target.displayName + '? The original Owner remains protected.')) return
     staffTrigger.current=event.currentTarget
-    setBusyUid(target.uid); setMessage(''); setSuccess('')
-    try {
-      authResult(await supabase.rpc('arnite_set_managing_director', { target:target.uid, expected_role:target.role, promote }))
-      setSuccess(promote ? 'Managing Director assigned.' : 'Managing Director revoked; Admin retained.')
-      refreshDirectory()
-    } catch(error) {
-      if(error?.code === 'PT428') setStaffReview({kind:'managing_director',target,promote})
-      else setMessage('Managing Director change rejected. Check the account eligibility and refresh.')
-    } finally { setBusyUid(null) }
+    setMessage(''); setSuccess('')
+    setStaffReview({kind:'managing_director',target,promote})
   }
 
   async function setRole(uid, newRole) {
@@ -296,23 +320,27 @@ function AdminPanelForActor({user, role}) {
 
   return (
     <Shell wide title="Admin panel" subtitle={`Signed in as ${roleName(role).toLowerCase()} · ${user.email}`}>
-      <div className="mb-6 flex flex-wrap items-center gap-3 text-sm">
-        <Link href="/account" className="font-semibold text-[#806342] underline">Your account</Link>
-        {(isOwner || delegated) && <Link href="/site-editor" className="font-semibold text-[#806342] underline">Visual site editor</Link>}
-        {isOwner && <Link href="/push-editor" className="font-semibold text-[#806342] underline">Browser notification sender</Link>}
-        {isOwner && <Link href="/newsletter-admin" className="font-semibold text-[#806342] underline">Email campaign sender</Link>}
-        <Link href="/editor" className="font-semibold text-[#806342] underline">Blog editor</Link>
-        <button type="button" onClick={refreshDirectory} className="font-semibold text-[#806342] underline">Refresh</button>
+      <nav aria-label="Admin sections" className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+        {sections.map(([id,label])=><button key={id} type="button" aria-pressed={section===id} aria-controls={'admin-section-'+id} className={sectionStyle+' aria-pressed:border-[#253e54] aria-pressed:bg-[#253e54] aria-pressed:text-white'} onClick={()=>chooseSection(id)}>{label}</button>)}
+        <Link href="/account" className={sectionStyle}>Your account</Link>
+        {(isOwner || delegated) && <Link href="/site-editor" className={sectionStyle}>Visual site editor</Link>}
+        {isOwner && <Link href="/push-editor" className={sectionStyle}>Browser notification sender</Link>}
+        {isOwner && <Link href="/newsletter-admin" className={sectionStyle}>Email campaign sender</Link>}
+        <Link href="/editor" className={sectionStyle}>Blog editor</Link>
+      </nav>
+
+      {data.status === 'error' && <Alert>Couldn’t load users. Refresh to try again.</Alert>}
+      <div id="admin-section-overview" hidden={section!=='overview'}>
+        <AdminOverview data={data} role={role} />
+        <RoleHierarchy />
       </div>
-
-      <AdminOverview data={data} role={role} />
-
-      {isOwner && import.meta.env.VITE_ARNITE_OWNER_TRAFFIC_SNAPSHOT_ENABLED === 'true' && <TrafficAnalytics key={user.id} />}
-      {isOwner && <NotificationActivity key={reload} />}
-      {isOwner && <SecurityActivityList userId={user.id} siteWide />}
+      {hasDrive && <div id="admin-section-drive" hidden={section!=='drive'}>{visited.has('drive') && <DriveConnection key={user.id} ownerId={user.id} />}</div>}
+      {hasTraffic && <div id="admin-section-traffic" hidden={section!=='traffic'}>{visited.has('traffic') && <TrafficAnalytics key={user.id} />}</div>}
+      {isOwner && <div id="admin-section-notifications" hidden={section!=='notifications'}>{visited.has('notifications') && <NotificationActivity key={reload} />}</div>}
+      {isOwner && <div id="admin-section-security" hidden={section!=='security'}>{visited.has('security') && <SecurityActivityList userId={user.id} siteWide />}</div>}
 
       {isOwner && (
-        <section aria-labelledby="network-blocks" className="mt-8 rounded-2xl border border-black/10 bg-white p-5">
+        <div id="admin-section-network" hidden={section!=='network'}><section aria-labelledby="network-blocks" className="mt-8 rounded-2xl border border-black/10 bg-white p-5">
           <h2 id="network-blocks" className="text-lg font-black">Network blocks</h2>
           <p className="mt-2 max-w-prose text-sm leading-6">
             Block an address on Arnite through Vercel’s firewall. Vercel checks your access separately.
@@ -323,24 +351,18 @@ function AdminPanelForActor({user, role}) {
             className="mt-2 inline-flex min-h-11 items-center rounded-full border border-black/20 px-4 text-sm font-bold underline">
             Manage IP blocks in Vercel <span className="sr-only"> (opens in a new tab)</span>
           </a>
-        </section>
+        </section></div>
       )}
 
-      <h2 className="mt-12 text-xl font-black">Users</h2>
-      {activeGeneral && <p className="mt-2 rounded-xl border border-amber-700/20 bg-amber-50 p-3 text-sm">Ordinary member native controls: only Viewer and Commenter. Preissued JWTs may retain direct API access until expiry; pending or concurrent sign-ins may leave device access possible. A confirmed result verifies provider restriction and existing-session revocation transaction, not universal instant access denial.</p>}
+      <div id="admin-section-users" hidden={section!=='users'}>
+      <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-black">Users</h2><button type="button" onClick={refreshDirectory} className={sectionStyle}>Refresh</button></div>
+      {activeGeneral && <p className="mt-2 rounded-xl border border-amber-700/20 bg-amber-50 p-3 text-sm">{staffModerationEnabled?'Account controls are authorized by the server for your current role.':'Ordinary member native controls: only Viewer and Commenter.'} Preissued JWTs may retain direct API access until expiry; pending or concurrent sign-ins may leave device access possible. A confirmed result verifies provider restriction and existing-session revocation transaction, not universal instant access denial.</p>}
       {activeControls && <p className="mt-2 rounded-xl border border-amber-700/20 bg-amber-50 p-3 text-sm">Account controls are limited to three synthetic test accounts. Confirmed actions verify the provider restriction and existing-session revocation transaction. This does not guarantee that an in-flight sign-in left no concurrent device session. Unconfirmed actions need reconciliation.</p>}
       <p className="mt-2 text-sm text-[#68645e]">Only the owner can grant or revoke Writer. The owner account is locked.</p>
-      <details className="mt-4 max-w-2xl rounded-2xl border border-black/10 bg-white/60 p-4 text-sm">
-        <summary className="cursor-pointer font-semibold">What each role can do</summary>
-        <dl className="mt-3 space-y-2">
-          {['owner', ...(coownerFeatureEnabled ? ['co_owner'] : []), ...(managingDirectorFeatureEnabled ? ['managing_director'] : []), ...assignableRoles].map((value) => <div key={value}>
-            <dt className="font-bold">{roleName(value)}</dt><dd className="text-[#68645e]">{roleSummary(value)}</dd>
-          </div>)}
-        </dl>
-      </details>
+
       <div className="mt-4 space-y-4">
         <Alert>{message}</Alert>
-        {isOwner && staffReview && <StaffRoleReview actorId={user.id} review={staffReview} restoreFocus={staffTrigger}
+        {isOwner && staffReview && <StaffRoleReview key={staffReview.target.uid+':'+staffReview.kind+':'+staffReview.promote} actorId={user.id} review={staffReview} restoreFocus={staffTrigger}
           onCancel={() => setStaffReview(null)}
           onChanged={() => {
             const label=staffReview.kind==='co_owner'?'Co-owner':'Managing Director'
@@ -348,7 +370,7 @@ function AdminPanelForActor({user, role}) {
             setStaffReview(null); refreshDirectory()
           }} />}
         {success && <Alert kind="info">{success}</Alert>}
-        {tableStatus === 'error' && <Alert>Couldn’t load users. Refresh to try again.</Alert>}
+        {tableStatus === 'error' && data.status !== 'error' && <Alert>Couldn’t load users. Refresh to try again.</Alert>}
         <div className="grid gap-3 rounded-2xl border border-black/10 bg-white/60 p-4 sm:grid-cols-2">
           <label className="text-sm font-semibold">Filter by role
             <select aria-label="Filter by role" value={roleFilter} onChange={e => { setRoleFilter(e.target.value); setPage(0) }} className="mt-1 block min-h-11 w-full rounded-xl border border-black/15 bg-white px-3">
@@ -399,7 +421,7 @@ function AdminPanelForActor({user, role}) {
                     <td role="cell" className="px-3 py-3 text-[#68645e] [overflow-wrap:anywhere] max-md:col-span-2 max-md:row-start-2 max-md:min-w-0 max-md:p-0">{u.email}</td>
                     <td role="cell" className="whitespace-nowrap px-3 py-3 text-sm tabular-nums text-[#68645e] max-md:col-start-1 max-md:row-start-3 max-md:self-center max-md:p-0">{new Date(u.createdAt).toLocaleDateString('en-IN')}</td>
                     <td role="cell" className="px-3 py-3 max-md:col-start-2 max-md:row-start-1 max-md:justify-self-end max-md:p-0">
-                      <span className={'inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold '+(Object.hasOwn(PILL,u.role)?PILL[u.role]:PILL.user)}>{roleName(u.role)}</span>
+                      <span className={roleBadge(u.role)}>{roleName(u.role)}</span>
                       {restriction && <p className="mt-1 break-words text-xs text-amber-900">{restriction.status==='banned'?'Banned':restriction.status==='suspended'?'Suspended':'Review required'}</p>}
                     </td>
                     <td role="cell" className="px-3 py-3 text-right max-md:col-start-2 max-md:row-start-3 max-md:p-0">
@@ -439,7 +461,7 @@ function AdminPanelForActor({user, role}) {
           <button type="button" disabled={!hasNext || tableStatus!=='ready'} onClick={() => setPage(n => n+1)} className="min-h-11 rounded-full border border-black/20 px-4 text-sm font-semibold disabled:opacity-50">Next page</button>
         </div>
         {largeDirectory && <p className="text-xs text-[#68645e]">The overview above uses the latest 200 profiles. The directory filters and pages search all profiles your role is authorized to view.</p>}
-      </div>
+      </div></div>
     </Shell>
   )
 }
@@ -465,6 +487,7 @@ function MdModerationPanel({user}){
   const current=view?.key===key?view:null
   return <Shell title="Ordinary account moderation" subtitle="Viewer and Commenter accounts only. No staff directory or role changes.">
     <Link href="/account" className="text-sm font-semibold underline">Your account</Link>
+    <RoleHierarchy />
     <p className="mt-3 text-sm">Fresh native authenticator verification is required for each change. Existing access tokens may survive until expiry.</p>
     {!current&&<p role="status">Loading permitted accounts…</p>}
     {current?.error&&<Alert>Account moderation unavailable or not authorised.</Alert>}

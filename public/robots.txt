@@ -29,3 +29,4 @@ Disallow: /signup
 Disallow: /forgot
 Disallow: /browser-notifications
 Sitemap: https://www.arnite.me/sitemap.xml
+Sitemap: https://www.arnite.me/sitemap-images.xml
