@@ -106,7 +106,7 @@ async function makeAccount(admin, alias) {
 
 
 
-test('local GoTrue: pinned owner fresh proof, Co-owner native factor and protected ordinary delegation',{timeout:100000},async()=>{
+test('local GoTrue: pinned owner fresh proof, Co-owner native factor and protected ordinary delegation',{timeout:180000},async()=>{
  const keys=readIsolatedEnv(),admin=sessionClient(keys.admin)
  const owner=await makeAccount(admin,'co-owner-origin'), delegated=await makeAccount(admin,'co-delegate'), target=await makeAccount(admin,'co-target')
  const o=sessionClient(keys.anon), c=sessionClient(keys.anon)
@@ -133,7 +133,7 @@ test('local GoTrue: pinned owner fresh proof, Co-owner native factor and protect
  
  const grant=(client,promote=true)=>client.rpc('arnite_set_coowner',{target:delegated.id,expected_role:promote?'admin':'co_owner',promote})
  assert.equal((await grant(o)).error?.code,'PT428')
- await enrollAndVerify(o)
+ const primaryOwner=await enrollAndVerify(o,'Owner fixture primary')
  assert.equal((await grant(o)).error?.code,'42501','Target needs verified TOTP')
  await enrollAndVerify(c,'Primary fixture authenticator')
  assert.equal(staticResult(await status(o),'One factor readiness'),'needs_authenticators')
@@ -163,5 +163,40 @@ test('local GoTrue: pinned owner fresh proof, Co-owner native factor and protect
  assert.ok(Boolean((await change(c,target.id,'viewer')).error),'Deleted provider identity denied even with old signed token')
  sql(`update auth.users set deleted_at=null where id='${delegated.id}';`,'Restore synthetic user')
  staticResult(await grant(o,false),'Only creator revokes Co-owner to Admin')
+
+ // Caller explicitly turns on the synthetic-only extension, not a hosted flag.
+ if(process.env.ARNITE_TEST_OWNER_ENTRY==='true'){
+   const backupOwner=await enrollAndVerify(o,'Owner fixture independent backup');
+   assert.notEqual(primaryOwner.id,backupOwner.id,'Separate disposable factors');
+   sql(readFileSync('supabase/proposals/arnite_owner_entry_mfa.sql','utf8'),'Install dormant local Owner gate');
+   const entry=client=>client.rpc('arnite_owner_entry_status');
+   const directory=client=>client.from('arnite_profiles').select('id').eq('id',target.id);
+   const freshOwner=sessionClient(keys.anon);
+   const aal1=await signIn(freshOwner,owner);
+   assert.equal(staticResult(await entry(freshOwner),'Default off'),'disabled');
+   assert.equal(staticResult(await directory(freshOwner),'Default-off directory').length,1);
+   sql('update arnite_private.owner_entry_config set enabled=true','Activate only disposable local fence');
+   assert.equal(staticResult(await entry(freshOwner),'Owner password session needs TOTP'),'challenge');
+   assert.equal(staticResult(await directory(freshOwner),'AAL1 directory denied').length,0);
+   assert.equal(staticResult(await freshOwner.from('arnite_profiles').select('id').eq('id',owner.id),'Own bootstrap retained').length,1);
+   assert.equal(staticResult(await entry(c),'Other role not blanket locked'),'not-required');
+   // Independent backup may supply native proof after a fresh password sign-in.
+   await sleep(30000-Date.now()%30000+200);
+   staticResult(await freshOwner.auth.mfa.challengeAndVerify({factorId:backupOwner.id,code:otp(backupOwner.seed)}),'Native backup verification');
+   const verified=staticResult(await freshOwner.auth.getClaims(),'Signed verified claims')?.claims;
+   assert.equal(verified?.aal,'aal2');
+   assert.ok(uuid.test(verified?.session_id??''));
+   assert.equal(staticResult(await entry(freshOwner),'Verified signed session admitted'),'verified');
+   assert.equal(staticResult(await directory(freshOwner),'AAL2 directory admitted').length,1);
+   const stale=sessionClient(keys.anon,aal1.access_token);
+   assert.equal(staticResult(await entry(stale),'Stale token remains AAL1'),'challenge');
+   assert.equal(staticResult(await directory(stale),'Stale token cannot use directory').length,0);
+   sql(`delete from auth.sessions where id='${verified.session_id}'`,'Revoke synthetic AAL2 session');
+   const after=await entry(freshOwner);
+   assert.ok(after.error || after.data==='challenge','Revoked proof denied');
+   const retry=await directory(freshOwner);
+   assert.ok(retry.error || retry.data.length===0,'Revoked session cannot read directory');
+   sql('update arnite_private.owner_entry_config set enabled=false','Restore only local gate off');
+ }
  sql('update arnite_private.coowner_config set enabled=false','Restore disposable gate off')
 })
