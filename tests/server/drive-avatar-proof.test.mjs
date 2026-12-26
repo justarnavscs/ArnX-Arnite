@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {driveAvatarProofGate,runDriveAvatarProof} from '../../scripts/drive-avatar-hosted-proof.mjs'
+import {driveAvatarProofGate,runDriveAvatarProof,PROOF_TABLE_GRANT_SQL} from '../../scripts/drive-avatar-hosted-proof.mjs'
 import {PGlite} from '@electric-sql/pglite'
 import {readFile} from 'node:fs/promises'
 const now=Date.parse('2026-12-25T17:40:00Z'), id='00000000-0000-4000-8000-000000000001'
@@ -57,5 +57,20 @@ test('private synthetic journal restricts one slot, grants, deadlines and state 
   await assert.rejects(step('deleted','other-file-id'))
   assert.equal((await step('deleted','synthetic-file-id')).phase,'deleted')
   await assert.rejects(step('started','synthetic-file-id'))
+ }finally{await db.close()}
+})
+
+
+test('catalog OID proof checks denied schema without granting USAGE or data access',async()=>{
+ const db=new PGlite()
+ try{
+  await db.exec('create schema auth; create table auth.users(id uuid); create role restricted_proof; revoke all on schema auth from public,restricted_proof; set role restricted_proof')
+  await assert.rejects(db.query("select has_table_privilege(current_user,\'auth.users\',\'SELECT\')"))
+  assert.deepEqual((await db.query(PROOF_TABLE_GRANT_SQL,['auth','users'])).rows,[{granted:false}])
+  assert.equal((await db.query(PROOF_TABLE_GRANT_SQL,['auth','missing'])).rows.length,0)
+  await assert.rejects(db.query('select * from auth.users'))
+  await db.exec('reset role; grant select on auth.users to restricted_proof; set role restricted_proof')
+  assert.deepEqual((await db.query(PROOF_TABLE_GRANT_SQL,['auth','users'])).rows,[{granted:true}])
+  await assert.rejects(db.query('select * from auth.users'))
  }finally{await db.close()}
 })
