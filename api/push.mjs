@@ -97,8 +97,8 @@ export function pushHandler({ backend, settings, delivery, canaryGuard = false, 
       if (!settings.vapid) return reply(503, { error: 'Browser notifications are not enabled yet.' })
       const role = await backend.from('arnite_profiles').select('role').eq('id', actor).maybeSingle()
       if (role.error) throw role.error
-      const delegated = delegatedPush && role.data?.role === 'co_owner'
-      if (role.data?.role !== 'owner' && !delegated) return reply(403, { error: 'This account cannot send browser notifications.' })
+      const delegated = canaryGuard && delegatedPush && role.data?.role === 'co_owner'
+      if (role.data?.role !== 'owner' && !delegated) return reply(403, { error: delegatedPush && canaryGuard ? 'This account cannot send browser notifications.' : 'Only the site owner can send browser notifications.' })
       let proof = null
       if (delegated) {
         const signed = await backend.auth.getClaims(token)

@@ -9,6 +9,9 @@ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
 const sha=/^[0-9a-f]{40}$/u,iso=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/u
 const off=v=>v===undefined||v===''||v==='false'
 const ensure=ok=>{if(!ok)throw Error('Drive proof denied')}
+// Resolving a qualified name as a deliberately restricted role itself requires schema USAGE.
+// Catalog OIDs let us check actual table privileges without granting any schema access.
+export const PROOF_TABLE_GRANT_SQL="select pg_catalog.has_table_privilege(current_user,c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') as granted from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid=c.relnamespace where n.nspname=$1 and c.relname=$2"
 export function driveAvatarProofGate(env,now){
  if(off(env?.ARNITE_DRIVE_AVATAR_CANARY))return null
  const mode=env.ARNITE_DRIVE_AVATAR_CANARY_MODE,commit=env.ARNITE_DRIVE_AVATAR_CANARY_COMMIT,until=env.ARNITE_DRIVE_AVATAR_CANARY_UNTIL
@@ -41,7 +44,8 @@ async function openProof({cfg,id}){
  })
  const verify=async()=>guarded(async tx=>{
   for(const name of ['auth.users','public.arnite_profiles','arnite_private.avatar_files','arnite_private.drive_oauth_vault','arnite_private.avatar_drive_proof_slot']){
-    const [r]=await tx`select has_table_privilege(current_user,${name},'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') as granted`;ensure(r.granted===false)
+    const [schema,table]=name.split('.')
+    const rows=await tx.unsafe(PROOF_TABLE_GRANT_SQL,[schema,table]);ensure(rows.length===1&&rows[0].granted===false)
   }
   const [r]=await tx`select has_function_privilege(current_user,'arnite_private.avatar_drive_vault_read(text,text)','EXECUTE') as vault,
     has_function_privilege(current_user,'arnite_private.avatar_drive_proof_step(uuid,uuid,text,text,text,integer,text)','EXECUTE') as proof,

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
-import { coownerPushProof } from '../../api/push.mjs'
+import { coownerPushProof, pushHandler } from '../../api/push.mjs'
 const actor='00000000-0000-4000-8000-000000000001', sid='00000000-0000-4000-8000-000000000002', factor='00000000-0000-4000-8000-000000000003'
 const request='00000000-0000-4000-8000-000000000004',other='00000000-0000-4000-8000-000000000005'
 test('co-owner push accepts only fresh verified claims',()=>{
@@ -29,4 +29,27 @@ test('co-owner push claims enforce live session, global budget, and actor-bound 
  await assert.rejects(record(other));assert.equal((await record()).rows[0].ok,true);assert.equal((await record()).rows[0].ok,false)
  await db.exec('reset role');for(const r of ['anon','authenticated']) assert.equal((await db.query("select has_function_privilege($1,'public.arnite_claim_coowner_push(uuid,uuid,bigint,uuid)','EXECUTE') a",[r])).rows[0].a,false)
  }finally{await db.close()}
+})
+
+test('delegated API has no route to delivery without both flags, a current Co-owner and fresh signed claims',async()=>{
+ const now=Math.floor(Date.now()/1000)
+ const claims={sub:actor,role:'authenticated',aud:'authenticated',aal:'aal2',is_anonymous:false,session_id:sid,exp:now+300,amr:[{method:'totp',timestamp:now}]}
+ const run=async({role='co_owner',guard=true,enabled=true,proof=claims,allowed=true}={})=>{
+  const calls=[]
+  const backend={auth:{getUser:async()=>({data:{user:{id:actor}}}),getClaims:async(token)=>{assert.equal(token,'fixture-token');calls.push('claims');return {data:{claims:proof}}}},
+   from:()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{role}})})})}),
+   rpc:async(name,input)=>{calls.push({name,input});if(name==='arnite_canary_phase2_actor_allowed')return {data:allowed};if(name==='arnite_claim_coowner_push'||name==='arnite_claim_push_broadcast')return {data:[]};return {data:true}}
+  }
+  const req={method:'POST',headers:{origin:'https://www.arnite.me','content-type':'application/json',authorization:'Bearer fixture-token'},body:{action:'broadcast',requestId:request,kind:'update',title:'Synthetic fixture',body:'Never deliver this fixture'}}
+  const out={};const res={setHeader(){},status(n){out.status=n;return this},json(value){out.value=value}}
+  await pushHandler({backend,settings:{origin:'https://www.arnite.me',vapid:{}},delivery:()=>{throw Error('No network delivery allowed')},canaryGuard:guard,delegatedPush:enabled})(req,res)
+  return {out,calls}
+ }
+ for(const input of [{enabled:false},{guard:false},{role:'admin'},{role:'managing_director'},{role:'moderator'},{allowed:false},{proof:{...claims,aal:'aal1'}},{proof:{...claims,sub:other}},{proof:{...claims,amr:[]}}]){
+  const x=await run(input);assert.equal(x.out.status,403);assert.equal(x.calls.some(c=>c.name?.includes('claim')),false)
+ }
+ const ok=await run();assert.equal(ok.out.status,200);assert.equal(ok.out.value.attempted,0)
+ assert.ok(ok.calls.some(c=>c.name==='arnite_claim_coowner_push'&&c.input.actor===actor&&c.input.request_id===request&&c.input.session_ref===sid&&c.input.proof_at===now))
+ assert.ok(ok.calls.some(c=>c.name==='arnite_record_coowner_push'&&c.input.actor===actor&&c.input.request_id===request))
+ const own=await run({role:'owner',enabled:false});assert.equal(own.out.status,200);assert.ok(own.calls.some(c=>c.name==='arnite_claim_push_broadcast'));assert.equal(own.calls.includes('claims'),false)
 })
