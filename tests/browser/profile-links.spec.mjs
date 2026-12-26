@@ -42,7 +42,7 @@ test('selected work opens the Solo app and links to both editions on GitHub', as
   await expect(repo).toHaveAttribute('href', githubUrl)
   await expect(featured.getByText(/Team is self-hosted/)).toBeVisible()
   await expect(work.locator('a[href^="https://github.com/"]')).toHaveCount(1)
-  await expect(work.getByRole('link', { name: 'Read the JARVIS project notes' })).toHaveAttribute('href', '/projects/jarvis.html')
+  await expect(work.getByRole('link', { name: 'Read the JARVIS project notes' })).toHaveCount(0)
 
   await page.setViewportSize({ width: 768, height: 844 })
   await page.getByRole('button', { name: 'Open navigation' }).click()

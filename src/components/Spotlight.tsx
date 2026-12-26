@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
-import { ArrowUpRight, BookOpen, Bot, ChevronLeft, ChevronRight, Store } from 'lucide-react'
+import { ArrowUpRight, BookOpen, ChevronLeft, ChevronRight, Store } from 'lucide-react'
 import { featureDestination, featurePosition, featureSpring, featureVelocity, recordFeatureSample, type GestureSample } from './feature-motion'
 import './spotlight-motion.css'
 
@@ -30,7 +30,6 @@ export function Spotlight({ value }: { value: (key: string) => string }) {
   const refocus = useRef(false)
   const slides = [
     { title: value('shopx-trp'), type: 'Retail software', href: '#shopx-trp', Icon: Store },
-    { title: value('jarvis-i-robot'), type: 'Voice & robotics', href: value('projects-jarvis-html'), Icon: Bot },
     { title: value('book-title-rewire-your-mind-brain-wash'), type: 'From my bookshelf', href: '#writing', Icon: BookOpen },
   ]
   const last = slides.length - 1

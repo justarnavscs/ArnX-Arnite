@@ -5,7 +5,7 @@ import sharp from 'sharp'
 import { galleryHtml, imageSitemap, views } from '../../scripts/public-screenshot-gallery.mjs'
 
 test('only allowlisted public screens become first-party crawlable image references', () => {
-  assert.deepEqual(views.map(v=>v.route),['/','/books.html','/blog','/#projects','/projects/jarvis.html'])
+  assert.deepEqual(views.map(v=>v.route),['/','/books.html','/blog'])
   const html=galleryHtml()
   const xml=imageSitemap()
   assert.equal((html.match(/<img src=/g)||[]).length,views.length)
