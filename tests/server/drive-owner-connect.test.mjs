@@ -60,7 +60,7 @@ test('status endpoint default-off, then runtime returns only exact fresh owner a
  assert.equal(calls,3)
 })
 
-test('single Hobby function dispatches exact methods/paths, never route query or arbitrary action',()=>{
- assert.equal(driveRoute('POST','/api/drive-oauth/start'),'start');assert.equal(driveRoute('POST','/api/drive-oauth/status'),'status');assert.equal(driveRoute('GET','/api/drive-oauth/callback?code=fake&state=fake'),'callback')
- for(const [method,url] of [['GET','/api/drive-oauth/status'],['GET','/api/drive-oauth/start'],['POST','/api/drive-oauth/callback?code=fake'],['POST','/api/drive-oauth/start?action=status'],['POST','/api/drive-oauth/unknown'],['POST','/api/drive-oauth/start/'],['GET','/api/drive-oauth/%63allback?code=fake'],['GET','https://www.arnite.me/api/drive-oauth/callback?code=fake'],['GET','/api/drive-oauth/callback'],['GET','/api/drive-oauth/callback?'+ 'a'.repeat(8192)]])assert.equal(driveRoute(method,url),null)
+test('single Hobby function dispatches exact paths and matching platform action only',()=>{
+ assert.equal(driveRoute('POST','/api/drive-oauth/start'),'start');assert.equal(driveRoute('POST','/api/drive-oauth/status'),'status');assert.equal(driveRoute('POST','/api/drive-oauth/status?action=status'),'status');assert.equal(driveRoute('POST','/api/drive-oauth/start?action=start'),'start');assert.equal(driveRoute('GET','/api/drive-oauth/callback?code=fake&state=fake'),'callback')
+ for(const [method,url] of [['GET','/api/drive-oauth/status'],['GET','/api/drive-oauth/start'],['POST','/api/drive-oauth/callback?code=fake'],['POST','/api/drive-oauth/start?action=status'],['POST','/api/drive-oauth/status?action=status&action=status'],['POST','/api/drive-oauth/status?action=status&extra=1'],['POST','/api/drive-oauth/status?other=1'],['POST','/api/drive-oauth/unknown'],['POST','/api/drive-oauth/start/'],['GET','/api/drive-oauth/%63allback?code=fake'],['GET','https://www.arnite.me/api/drive-oauth/callback?code=fake'],['GET','/api/drive-oauth/callback'],['GET','/api/drive-oauth/callback?'+ 'a'.repeat(8192)]])assert.equal(driveRoute(method,url),null)
 })
