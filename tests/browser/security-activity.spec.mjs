@@ -68,6 +68,7 @@ test('owner dashboard displays only a reference and distinguishes no records fro
   await page.goto('/signin')
   await signIn(page)
   await page.goto('/admin')
+  await page.getByRole('button',{name:'Site-wide account activity',exact:true}).click()
   const section = page.getByRole('region', { name: 'Site-wide account activity' })
   await expect(section.getByText('abc123123abc')).toBeVisible()
   await expect(section.getByText('private actor')).toHaveCount(0)
