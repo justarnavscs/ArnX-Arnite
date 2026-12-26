@@ -74,7 +74,9 @@ a:focus-visible,button:focus-visible,summary:focus-visible {outline:3px solid #2
 .portal:not(.studio) main>section,.app-shell main>div.mt-8,.app-shell article:not(.studio article) {
   background:#f6f9fc;border:1px solid #d9e6ed;box-shadow:0 6px 22px #0f28410d;border-radius:28px
 }
-#faq article,#projects article {padding:clamp(20px,3vw,38px)}
+#faq article {padding:clamp(20px,3vw,38px)}
+.studio main>section#projects {padding-block:clamp(44px,5vw,72px)}
+#projects .selected-work-card {padding:clamp(16px,2vw,24px)}
 :is(.studio,.portal) [class*="text-[#"]:is([class*="text-[#806342"],[class*="text-[#98764e"],[class*="text-[#a49b8e"]) {color:var(--accent)}
 :is(.studio,.portal) :is([class*="text-[#68645e"],[class*="text-[#4f4a43"],[class*="text-[#4a433a"]) {color:var(--muted)}
 :is(.studio,.portal) [class*="bg-[#252421"],.studio footer,.solid-btn {background:var(--navy);color:white}

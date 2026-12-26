@@ -170,30 +170,45 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
           </div>
         </section>
 
-        <section id="projects" className="mx-auto max-w-7xl scroll-mt-24 px-6 py-24">
+        <section id="projects" aria-labelledby="selected-work-heading" className="mx-auto max-w-7xl scroll-mt-24 px-6">
           <p className="text-xs font-bold uppercase tracking-[.25em] text-[#98764e]">{text("04-projects")}</p>
-          <h2 className="mt-5 text-4xl font-black tracking-tight sm:text-5xl">{text("selected")}{" "}<span className="font-serif font-medium italic text-[#98764e]">{text("work")}</span></h2>
-          <article id="shopx-trp" aria-labelledby="shopx-title" className="mt-8 scroll-mt-24 rounded-[2rem] border border-black/10 bg-white/50 p-5 sm:mt-10 sm:p-10">
-            <div className="flex flex-col items-start justify-between gap-5 md:flex-row md:items-center md:gap-8">
-              <div className="max-w-xl">
-                <p className="text-xs font-bold uppercase tracking-[.18em] text-[#806342]">{text("featured-repository")}</p>
-                <h3 id="shopx-title" className="mt-3 text-2xl font-black sm:text-3xl">{text("shopx-trp")}</h3>
-                <p className="mt-3 text-sm leading-7 text-[#68645e]">{text("open-source-retail-billing-inventory-and-bookkee")}</p>
-                <a href="/videos/shopx-trp.html" className="mt-1 inline-flex min-h-11 items-center rounded-md text-sm font-bold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#806342]">Watch the offline checkout demo</a>
+          <h2 id="selected-work-heading" className="mt-3 text-4xl font-black tracking-tight sm:text-5xl">{text("selected")}{" "}<span className="font-serif font-medium italic text-[#98764e]">{text("work")}</span></h2>
+          <div className="mt-6 grid items-stretch gap-4 md:grid-cols-2 md:gap-5">
+            <article id="shopx-trp" aria-labelledby="shopx-title" className="selected-work-card flex min-w-0 scroll-mt-24 flex-col">
+              <figure className="m-0">
+                <div className="flex aspect-video max-h-[250px] items-center justify-center overflow-hidden rounded-2xl bg-[#0d2420]">
+                  <img src="/videos/shopx-trp-solo-thumbnail.jpg" width="1280" height="720" loading="lazy" decoding="async" className="h-full w-full object-contain" alt="ShopX TRP Solo offline checkout demo showing its retail workspace with sample data."/>
+                </div>
+                <figcaption className="mt-2 text-xs leading-5 text-[#68645e]">Offline checkout walkthrough · sample data</figcaption>
+              </figure>
+              <div className="mt-4">
+                <p className="text-xs font-bold uppercase tracking-[.15em] text-[#806342]">{text("featured-repository")}</p>
+                <h3 id="shopx-title" className="mt-2 text-2xl font-black sm:text-3xl">{text("shopx-trp")}</h3>
+                <p className="mt-2 text-sm leading-6 text-[#68645e]">{text("open-source-retail-billing-inventory-and-bookkee")}</p>
               </div>
-              <div className="flex w-full flex-wrap gap-2 md:w-auto md:shrink-0 md:flex-col">
-                <a href={value("https-shopx-trp-vercel-app")} className="inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-full bg-[#252421] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#6d5438] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#806342] sm:px-6">{text("open-solo-web-app")}{" "}<ArrowUpRight aria-hidden="true" size={16} className="shrink-0" /></a>
-                <a href={value("https-github-com-justarnavscs-shopx-trp-choose-y")} className="inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-full border border-black/20 px-4 py-3 text-sm font-bold text-[#252421] transition hover:border-[#806342] hover:text-[#6d5438] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#806342] sm:px-6">{text("view-shopx-trp-on-github")}{" "}<ArrowUpRight aria-hidden="true" size={16} className="shrink-0" /></a>
+              <div className="mt-auto pt-4 flex flex-wrap gap-2">
+                <a href={value("https-shopx-trp-vercel-app")} className="inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-full bg-[#252421] px-4 py-2.5 text-sm font-bold text-white transition focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#806342]">{text("open-solo-web-app")}{" "}<ArrowUpRight aria-hidden="true" size={16} className="shrink-0"/></a>
+                <a href="/videos/shopx-trp.html" className="inline-flex min-h-11 max-w-full items-center justify-center rounded-full border border-black/20 px-4 py-2.5 text-sm font-bold transition hover:border-[#806342] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#806342]">Watch the offline checkout demo</a>
+                <a href={value("https-github-com-justarnavscs-shopx-trp-choose-y")} className="inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-full border border-black/20 px-4 py-2.5 text-sm font-bold transition hover:border-[#806342] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#806342]">{text("view-shopx-trp-on-github")}{" "}<ArrowUpRight aria-hidden="true" size={16} className="shrink-0"/></a>
               </div>
-            </div>
-          </article>
-          <article className="mt-6 flex flex-col items-start justify-between gap-2 px-2 sm:flex-row sm:items-center sm:gap-6 sm:px-5">
-            <div>
-              <h3 className="text-lg font-extrabold">{text("jarvis-i-robot")}</h3>
-              <p className="mt-1 text-sm leading-6 text-[#68645e]">{text("a-humanoid-robotics-collaboration-with-voice-int")}</p>
-            </div>
-            <a href={value("projects-jarvis-html")} className="inline-flex min-h-11 shrink-0 items-center gap-2 text-sm font-bold text-[#806342] underline decoration-[#b89b72] underline-offset-4 hover:text-[#252421] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#806342]">{text("read-the-jarvis-project-notes")}{" "}<ArrowUpRight aria-hidden="true" size={14} className="shrink-0" /></a>
-          </article>
+            </article>
+            <article id="jarvis" aria-labelledby="jarvis-title" className="selected-work-card flex min-w-0 scroll-mt-24 flex-col">
+              <figure className="m-0">
+                <div className="flex aspect-video max-h-[250px] items-center justify-center overflow-hidden rounded-2xl bg-[#dae8f5]">
+                  <img src="/screenshots/arnav-agarwal-project-jarvis.webp" width="1348" height="926" loading="lazy" decoding="async" className="h-full w-full object-contain" alt="Published Project JARVIS robotics notes describing the humanoid robot and its voice and light interface."/>
+                </div>
+                <figcaption className="mt-2 text-xs leading-5 text-[#68645e]">Published project notes · robotics case study</figcaption>
+              </figure>
+              <div className="mt-4">
+                <p className="text-xs font-bold uppercase tracking-[.15em] text-[#806342]">Robotics collaboration</p>
+                <h3 id="jarvis-title" className="mt-2 text-2xl font-black sm:text-3xl">{text("jarvis-i-robot")}</h3>
+                <p className="mt-2 text-sm leading-6 text-[#68645e]">{text("a-humanoid-robotics-collaboration-with-voice-int")}</p>
+              </div>
+              <div className="mt-auto pt-4 flex flex-wrap gap-2">
+                <a href={value("projects-jarvis-html")} className="inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-full bg-[#252421] px-4 py-2.5 text-sm font-bold text-white transition focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#806342]">{text("read-the-jarvis-project-notes")}{" "}<ArrowUpRight aria-hidden="true" size={16} className="shrink-0"/></a>
+              </div>
+            </article>
+          </div>
         </section>
 
         <section id="writing" className="scroll-mt-24 border-y border-black/10 bg-[#ece7df] py-24">
