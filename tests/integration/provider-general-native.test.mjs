@@ -23,6 +23,10 @@ function readIsolatedEnv() {
   }
   const api = read('API_URL')
   assert.ok(api===source || api==='http://localhost:54321','Expect only the disposable loopback API')
+  if(process.env.ARNITE_PROVIDER_NATIVE_RUNTIME==='true') {
+    const dbUrl=new URL(read('DB_URL'))
+    assert.ok(['postgres:','postgresql:'].includes(dbUrl.protocol)&&['127.0.0.1','localhost'].includes(dbUrl.hostname)&&dbUrl.port==='54322'&&dbUrl.pathname==='/postgres'&&dbUrl.username==='postgres'&&dbUrl.password==='postgres'&&!dbUrl.search&&!dbUrl.hash,'Expect only the disposable native loopback DB')
+  }
   const anon = read('ANON_KEY') || read('PUBLISHABLE_KEY')
   const admin = read('SERVICE_ROLE_KEY') || read('SECRET_KEY')
   assert.ok(Boolean(anon && admin && anon!==admin),'Local API and Admin credentials are present')
@@ -44,10 +48,14 @@ function sessionClient(key, accessToken) {
 }
 
 function sql(statement, label) {
-  // Use the exact disposable container, never a hosted URL. Discard output
-  // because a database diagnostic could contain fixture token material.
-  const r = spawnSync('docker',['exec','-i',dbContainer,'psql','--no-psqlrc','-v','ON_ERROR_STOP=1','-U','postgres','-d','postgres'],
-    {input:statement,stdio:['pipe','ignore','ignore'],timeout:12000})
+  // Only the exact disposable provider. Never accept a hosted URL. Child output
+  // is discarded because database diagnostics can contain fixture token material.
+  let r
+  if(process.env.ARNITE_PROVIDER_NATIVE_RUNTIME==='true') {
+    readIsolatedEnv() // re-validate both loopback endpoints before every SQL call
+    const nativeSql=`import postgres from 'postgres'; import {readFileSync} from 'node:fs'; const db=postgres({host:'127.0.0.1',port:54322,database:'postgres',username:'postgres',password:'postgres',ssl:false,prepare:false,max:1,connect_timeout:3,onnotice:()=>{}}); try { await db.unsafe(readFileSync(0,'utf8'),[],{simple:true}) } finally { await db.end({timeout:1}) }`
+    r=spawnSync(process.execPath,['--input-type=module','-e',nativeSql],{input:statement,stdio:['pipe','ignore','ignore'],timeout:12000,env:{PATH:process.env.PATH,NODE_ENV:'test'}})
+  } else r=spawnSync('docker',['exec','-i',dbContainer,'psql','--no-psqlrc','-v','ON_ERROR_STOP=1','-U','postgres','-d','postgres'],{input:statement,stdio:['pipe','ignore','ignore'],timeout:12000})
   assert.equal(r.status,0,label)
 }
 

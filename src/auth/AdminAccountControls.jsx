@@ -4,6 +4,7 @@ import { authResult, supabase } from '../lib/supabase'
 import { ownerAuthenticatorMessage, readOwnerAuthenticator } from './owner-authenticator.js'
 import { Alert, Button, Field } from './ui'
 import { accountControlRequest } from './account-control-client.js'
+import { canShowDirectAccountModeration } from './roles.js'
 
 
 export function RecheckCode({ userId, onVerified, onCancel }) {
@@ -97,7 +98,7 @@ export default function AdminAccountControls({ actor, actorRole, target, restric
   const pending = useRef(false)
   const operationId = useRef(null)
   const restoreFocus = useRef(null)
-  if ((actorRole!=='owner' && !(mode==='general' && serverAuthorized && ['admin','co_owner','managing_director'].includes(actorRole) && import.meta.env.VITE_ARNITE_STAFF_MODERATION_ENABLED==='true')) || target.uid===actor.id || target.role==='owner' || (mode==='general'&&!['viewer','commenter'].includes(target.role)&&!(serverAuthorized && import.meta.env.VITE_ARNITE_STAFF_MODERATION_ENABLED==='true'))) return null
+  if (target.uid===actor.id || target.role==='owner' || (mode==='canary' ? actorRole!=='owner' : !serverAuthorized || !canShowDirectAccountModeration(actorRole,target.role))) return null
   async function apply(event) {
     event.preventDefault()
     if (pending.current || challenge) return

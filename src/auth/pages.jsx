@@ -21,6 +21,7 @@ import { useAuthCaptcha } from './useAuthCaptcha'
 import { passwordProblem } from './passwords'
 import AccountCardPreview from './AccountCardPreview'
 import AccountAvatar from './AccountAvatar'
+import DirectoryReadinessProof from './DirectoryReadinessProof'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 function AccountModes({ registration = false }) {
@@ -400,10 +401,12 @@ export function Account() {
       <AccountSettings />
       <div className="mt-6 space-y-4">
         {staff && <AdminHoldButton />}
+        {role==='owner' && import.meta.env.VITE_ARNITE_STAFF_DIRECTORY_READINESS_PROOF_UI === 'true' && <DirectoryReadinessProof key={user.id} />}
         {isManagingDirector(role) && <section aria-label="Managing Director workspace" className="space-y-3 rounded-2xl border border-black/10 bg-white/65 p-4">
           <h2 className="font-bold">Managing Director workspace</h2>
           <p className="text-sm">Verify your authenticator before using editorial tools.</p>
-        {import.meta.env.VITE_ARNITE_STAFF_MODERATION_ENABLED==='true' && <Link href="/admin" className="block min-h-11 text-sm font-semibold underline">Ordinary account moderation</Link>}
+          {import.meta.env.VITE_ARNITE_STAFF_DIRECTORY_ENABLED === 'true' && <Link href="/admin" className="block min-h-11 text-sm font-semibold underline">Admin panel · user directory</Link>}
+          {import.meta.env.VITE_ARNITE_STAFF_DIRECTORY_ENABLED !== 'true' && import.meta.env.VITE_ARNITE_STAFF_MODERATION_ENABLED === 'true' && <Link href="/admin" className="block min-h-11 text-sm font-semibold underline">Ordinary account moderation</Link>}
           <Link href="/editor" className="block min-h-11 text-sm font-semibold underline">Blog editor</Link>
           <Link href="/blog" className="block min-h-11 text-sm font-semibold underline">Find comments to moderate</Link>
           <Link href="/site-editor" className="block min-h-11 text-sm font-semibold underline">Visual site editor</Link>

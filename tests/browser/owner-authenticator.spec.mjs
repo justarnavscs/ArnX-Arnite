@@ -682,3 +682,34 @@ test.describe('Staff moderation opt-in',()=>{
  }
 
 })
+
+
+test('MD combined directory preserves read access and separate ordinary moderation only',async({page})=>{
+ test.skip(process.env.ARNITE_TEST_STAFF_MODERATION!=='true'||process.env.ARNITE_TEST_STAFF_DIRECTORY!=='true','Dedicated combined opt-in build')
+ await page.setViewportSize({width:360,height:800})
+ const member='5cc40c89-e769-4106-9126-b21ec457d7a3',staff='5cc40c89-e769-4106-9126-b21ec457d7a4'
+ await mockOwnerAuth(page,{role:'managing_director',alreadyEnrolled:true})
+ const rows=[{id:member,display_name:'Fixture member',email:'member@example.test',role:'commenter',last_sign_in_at:null},{id:staff,display_name:'Fixture staff',email:'staff@example.test',role:'admin',last_sign_in_at:null}]
+ await page.route('**/rpc/arnite_staff_directory_ready',route=>route.fulfill({json:true}))
+ await page.route('**/rpc/arnite_staff_directory_page',route=>route.fulfill({json:rows}))
+ let actions=0,canaryCalls=0,projections=0
+ await page.route('**/api/account-controls',route=>{canaryCalls++;return route.abort()})
+ await page.route('**/api/general-account-controls',route=>{
+  const body=route.request().postDataJSON()
+  if(body.targets){projections++;return route.fulfill({json:{enabled:true,scope:'native-provider-and-existing-session-revocation',allowed_ids:[member,staff],restrictions:[]}})}
+  actions++;return route.fulfill({status:503,json:{error:'Not confirmed'}})
+ })
+ await logIn(page);await page.goto('/admin')
+ await expect(page.getByRole('region',{name:'Role hierarchy'})).toBeVisible()
+ await page.getByRole('button',{name:'Users',exact:true}).click()
+ await expect(page.getByText('Fixture staff',{exact:true})).toBeVisible()
+ await page.getByRole('button',{name:'Manage Fixture member'}).click()
+ const ordinary=page.getByRole('region',{name:'Moderate Fixture member'})
+ await expect(ordinary).toBeVisible()
+ await expect(page.getByRole('button',{name:'Manage Fixture staff'})).toHaveCount(0)
+ await expect(page.getByRole('combobox',{name:/Role for Fixture/})).toHaveCount(0)
+ await expect(page.getByRole('button',{name:'Assign Co-owner'})).toHaveCount(0)
+ await ordinary.getByRole('button',{name:'Suspend',exact:true}).click()
+ await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click()
+ expect(actions).toBe(0);expect(canaryCalls).toBe(0);expect(projections).toBeGreaterThan(0)
+})

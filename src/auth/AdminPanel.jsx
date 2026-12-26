@@ -9,11 +9,11 @@ import DriveConnection from '../admin/DriveConnection'
 import { SecurityActivityList } from './SecurityActivity'
 import { authResult, supabase } from '../lib/supabase'
 import { useAuth } from './authContext'
-import { assignableRoles, roleName, roleSummary, coownerFeatureEnabled, isCoowner, managingDirectorFeatureEnabled } from './roles'
+import { assignableRoles, roleName, roleSummary, coownerFeatureEnabled, isCoowner, isManagingDirector, managingDirectorFeatureEnabled, staffModerationFeatureEnabled, canShowDirectAccountModeration } from './roles'
 import { Alert, Shell } from './ui'
 
 const PAGE_SIZE = 25
-const staffModerationEnabled=import.meta.env.VITE_ARNITE_STAFF_MODERATION_ENABLED==='true'
+const staffDirectoryEnabled = import.meta.env.VITE_ARNITE_STAFF_DIRECTORY_ENABLED === 'true'
 const DIRECTORY_FIELDS = 'id, email, display_name, created_at, role'
 const DIRECTORY_SORT = Object.freeze({
   newest: ['created_at', false],
@@ -23,12 +23,24 @@ const DIRECTORY_SORT = Object.freeze({
   emailAsc: ['email', true],
 })
 const mapDirectoryRow = (row) => ({
-  uid: row.id, email: row.email, displayName: row.display_name, createdAt: row.created_at, role: row.role,
+  uid: row.id, email: row.email, displayName: row.display_name, createdAt: row.created_at, lastSignInAt: row.last_sign_in_at, role: row.role,
 })
 const fieldFor = (filter, term) => filter==='email' || (filter==='auto' && term.includes('@')) ? 'email' : 'display_name'
 const rowValue = (row, column) => (column==='created_at' ? row.createdAt : column==='display_name' ? row.displayName : row.email) || ''
 
+async function readProtectedDirectory({ roleFilter='all', sort='newest', pageOffset=0, pageLimit=200, term='', searchField='auto', signal }) {
+  let query=supabase.rpc('arnite_staff_directory_page',{role_filter:roleFilter,sort_key:sort,search_term:term,search_field:searchField,page_offset:pageOffset,page_limit:pageLimit})
+  if (signal) query=query.abortSignal(signal)
+  const values=authResult(await query)
+  if (!Array.isArray(values)) throw new Error('Directory unavailable')
+  return values.map(mapDirectoryRow)
+}
+
 async function fetchDirectoryPage({ roleFilter, sort, page, term, searchField, signal }) {
+  if(staffDirectoryEnabled) {
+    const rows=await readProtectedDirectory({roleFilter,sort,pageOffset:page*PAGE_SIZE,pageLimit:PAGE_SIZE+1,term,searchField,signal})
+    return {status:'ready',rows:rows.slice(0,PAGE_SIZE),hasNext:rows.length>PAGE_SIZE}
+  }
   const [column, ascending] = DIRECTORY_SORT[sort]
   let query = supabase.from('arnite_profiles').select(DIRECTORY_FIELDS)
     .order(column, { ascending }).order('id', { ascending: true })
@@ -46,14 +58,19 @@ async function fetchDirectoryPage({ roleFilter, sort, page, term, searchField, s
 
 async function fetchDirectory() {
   try {
+    if(staffDirectoryEnabled) {
+      const ready=authResult(await supabase.rpc('arnite_staff_directory_ready'))
+      if (ready!==true) throw new Error('Directory not ready')
+      return {status:'ready',users:await readProtectedDirectory({})}
+    }
     const rows = authResult(await supabase.from('arnite_profiles')
       .select(DIRECTORY_FIELDS).order('created_at', { ascending: false }).order('id', { ascending: true }).limit(200))
     return {
       status: 'ready',
       users: rows.map(mapDirectoryRow),
     }
-  } catch {
-    return { status: 'error', users: [] }
+  } catch(error) {
+    return { status:error?.code==='PT428'?'mfa':'error', users: [] }
   }
 }
 
@@ -116,7 +133,7 @@ function AdminOverview({ data, role }) {
           <h2 id="admin-overview" className="mt-1 text-2xl font-semibold tracking-tight">Admin overview</h2>
         </div>
         <span role="status" className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-[#c8d4e0]">
-          {ready ? 'Latest loaded directory' : data.status === 'error' ? 'Directory unavailable' : 'Loading directory…'}
+          {ready ? 'Latest loaded directory' : data.status === 'error' || data.status==='mfa' ? 'Directory unavailable' : 'Loading directory…'}
         </span>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -176,8 +193,10 @@ export default function AdminPanel() {
 function AdminPanelForActor({user, role}) {
   const isOwner = role === 'owner'
   const delegated = isCoowner(role)
-  const isStaff = isOwner || role === 'admin' || delegated
-  const canRequestModeration=isOwner || (staffModerationEnabled && (role==='admin'||delegated))
+  const canMutateRoles = isOwner || role === 'admin' || delegated
+  const director = staffDirectoryEnabled && isManagingDirector(role)
+  const isStaff = canMutateRoles || director
+  const canRequestModeration = isOwner || (staffModerationFeatureEnabled && (role==='admin' || delegated || director))
 
   const hasDrive=isOwner && import.meta.env.VITE_ARNITE_DRIVE_OAUTH_UI === 'true'
   const hasTraffic=isOwner && import.meta.env.VITE_ARNITE_OWNER_TRAFFIC_SNAPSHOT_ENABLED === 'true'
@@ -217,7 +236,7 @@ function AdminPanelForActor({user, role}) {
   const term = search.trim().slice(0,80)
   // Once the existing sample is full, query the entire authorized directory
   // in bounded pages rather than silently excluding older matching accounts.
-  const largeDirectory = data.status==='ready' && data.users.length>=200
+  const largeDirectory = data.status==='ready' && (staffDirectoryEnabled || data.users.length>=200)
   const requestKey = JSON.stringify([reload, roleFilter, sort, page, term, searchField])
   useEffect(() => {
     if (!isStaff || !largeDirectory) return undefined
@@ -225,8 +244,8 @@ function AdminPanelForActor({user, role}) {
     const timer = setTimeout(() => {
       void fetchDirectoryPage({ roleFilter, sort, page, term, searchField, signal:controller.signal }).then(next => {
         if (!controller.signal.aborted) setServerPage({ ...next, key:requestKey })
-      }).catch(() => {
-        if (!controller.signal.aborted) setServerPage({ key:requestKey, status:'error', rows:[], hasNext:false })
+      }).catch(error => {
+        if (!controller.signal.aborted) setServerPage({ key:requestKey, status:error?.code==='PT428'?'mfa':'error', rows:[], hasNext:false })
       })
     }, term ? 250 : 0)
     return () => { clearTimeout(timer); controller.abort() }
@@ -279,10 +298,10 @@ function AdminPanelForActor({user, role}) {
     setReload(n => n + 1)
   }
 
-  if (!isStaff && role==='managing_director' && managingDirectorFeatureEnabled && staffModerationEnabled) return <MdModerationPanel user={user} />
+  if (!isStaff && isManagingDirector(role) && staffModerationFeatureEnabled) return <MdModerationPanel user={user} />
   if (!isStaff) {
     return (
-      <Shell title="Not authorised" subtitle="This area is only available to the site owner and admins.">
+      <Shell title="Not authorised" subtitle="This area is restricted to authorised staff.">
         <Link href="/account" className="text-sm font-semibold text-[#806342] underline">Back to your account</Link>
       </Shell>
     )
@@ -303,7 +322,7 @@ function AdminPanelForActor({user, role}) {
   }
 
   async function setRole(uid, newRole) {
-    if (!isStaff || uid === user.id || !assignableRoles.includes(newRole) || (!isOwner && !delegated && newRole === 'writer')) return
+    if (!canMutateRoles || uid === user.id || !assignableRoles.includes(newRole) || (!isOwner && !delegated && newRole === 'writer')) return
     setBusyUid(uid)
     setMessage('')
     setSuccess('')
@@ -323,13 +342,14 @@ function AdminPanelForActor({user, role}) {
       <nav aria-label="Admin sections" className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
         {sections.map(([id,label])=><button key={id} type="button" aria-pressed={section===id} aria-controls={'admin-section-'+id} className={sectionStyle+' aria-pressed:border-[#253e54] aria-pressed:bg-[#253e54] aria-pressed:text-white'} onClick={()=>chooseSection(id)}>{label}</button>)}
         <Link href="/account" className={sectionStyle}>Your account</Link>
-        {(isOwner || delegated) && <Link href="/site-editor" className={sectionStyle}>Visual site editor</Link>}
+        {(isOwner || delegated || director) && <Link href="/site-editor" className={sectionStyle}>Visual site editor</Link>}
         {isOwner && <Link href="/push-editor" className={sectionStyle}>Browser notification sender</Link>}
         {isOwner && <Link href="/newsletter-admin" className={sectionStyle}>Email campaign sender</Link>}
         <Link href="/editor" className={sectionStyle}>Blog editor</Link>
       </nav>
 
       {data.status === 'error' && <Alert>Couldn’t load users. Refresh to try again.</Alert>}
+      {data.status === 'mfa' && <Alert>Verify your authenticator in <Link href="/account">Your account</Link>, then return and refresh to unlock the staff directory.</Alert>}
       <div id="admin-section-overview" hidden={section!=='overview'}>
         <AdminOverview data={data} role={role} />
         <RoleHierarchy />
@@ -356,9 +376,9 @@ function AdminPanelForActor({user, role}) {
 
       <div id="admin-section-users" hidden={section!=='users'}>
       <div className="flex items-center justify-between gap-3"><h2 className="text-xl font-black">Users</h2><button type="button" onClick={refreshDirectory} className={sectionStyle}>Refresh</button></div>
-      {activeGeneral && <p className="mt-2 rounded-xl border border-amber-700/20 bg-amber-50 p-3 text-sm">{staffModerationEnabled?'Account controls are authorized by the server for your current role.':'Ordinary member native controls: only Viewer and Commenter.'} Preissued JWTs may retain direct API access until expiry; pending or concurrent sign-ins may leave device access possible. A confirmed result verifies provider restriction and existing-session revocation transaction, not universal instant access denial.</p>}
+      {activeGeneral && <p className="mt-2 rounded-xl border border-amber-700/20 bg-amber-50 p-3 text-sm">{staffModerationFeatureEnabled?'Account controls are authorized by the server for your current role.':'Ordinary member native controls: only Viewer and Commenter.'} Preissued JWTs may retain direct API access until expiry; pending or concurrent sign-ins may leave device access possible. A confirmed result verifies provider restriction and existing-session revocation transaction, not universal instant access denial.</p>}
       {activeControls && <p className="mt-2 rounded-xl border border-amber-700/20 bg-amber-50 p-3 text-sm">Account controls are limited to three synthetic test accounts. Confirmed actions verify the provider restriction and existing-session revocation transaction. This does not guarantee that an in-flight sign-in left no concurrent device session. Unconfirmed actions need reconciliation.</p>}
-      <p className="mt-2 text-sm text-[#68645e]">Only the owner can grant or revoke Writer. The owner account is locked.</p>
+      <p className="mt-2 text-sm text-[#68645e]">{director?'Directory access does not grant staff role changes. Only separately authorised account moderation may be available.':'Only the owner can grant or revoke Writer. The owner account is locked.'}</p>
 
       <div className="mt-4 space-y-4">
         <Alert>{message}</Alert>
@@ -371,6 +391,7 @@ function AdminPanelForActor({user, role}) {
           }} />}
         {success && <Alert kind="info">{success}</Alert>}
         {tableStatus === 'error' && data.status !== 'error' && <Alert>Couldn’t load users. Refresh to try again.</Alert>}
+        {tableStatus === 'mfa' && data.status !== 'mfa' && <Alert>Verify your authenticator in <Link href="/account">Your account</Link>, then return and refresh.</Alert>}
         <div className="grid gap-3 rounded-2xl border border-black/10 bg-white/60 p-4 sm:grid-cols-2">
           <label className="text-sm font-semibold">Filter by role
             <select aria-label="Filter by role" value={roleFilter} onChange={e => { setRoleFilter(e.target.value); setPage(0) }} className="mt-1 block min-h-11 w-full rounded-xl border border-black/15 bg-white px-3">
@@ -380,7 +401,7 @@ function AdminPanelForActor({user, role}) {
           </label>
           <label className="text-sm font-semibold">Sort users
             <select aria-label="Sort users" value={sort} onChange={e => { setSort(e.target.value); setPage(0) }} className="mt-1 block min-h-11 w-full rounded-xl border border-black/15 bg-white px-3">
-              <option value="newest">Newest first</option><option value="oldest">Oldest first</option>
+              <option value="newest">{staffDirectoryEnabled?'Latest sign-in first':'Newest first'}</option><option value="oldest">{staffDirectoryEnabled?'Oldest sign-in first':'Oldest first'}</option>
               <option value="nameAsc">Name A–Z</option><option value="nameDesc">Name Z–A</option><option value="emailAsc">Email A–Z</option>
             </select>
           </label>
@@ -395,12 +416,12 @@ function AdminPanelForActor({user, role}) {
           </label>
           <button type="button" className="min-h-11 text-left text-sm font-semibold underline" onClick={() => { setRoleFilter('all'); setSort('newest'); setSearch(''); setSearchField('auto'); setPage(0) }}>Clear filters</button>
         </div>
-        <p role="status" className="text-sm text-[#68645e]">{tableStatus==='loading' ? 'Loading directory page…' : tableStatus==='error' ? 'Directory unavailable.' : `Page ${page+1} · ${rows.length} users shown`}</p>
+        <p role="status" className="text-sm text-[#68645e]">{tableStatus==='loading' ? 'Loading directory page…' : tableStatus==='error' || tableStatus==='mfa' ? 'Directory unavailable.' : `Page ${page+1} · ${rows.length} users shown`}</p>
         <div role="region" aria-label="Scrollable user directory" tabIndex={0} className="w-full min-w-0 max-w-full rounded-2xl border border-black/10 bg-white/60 focus-visible:outline-2 focus-visible:outline-[#806342]">
           <table role="table" className="w-full table-fixed text-left text-sm max-md:block">
             <colgroup className="max-md:hidden"><col className="w-[21%]" /><col className="w-[29%]" /><col className="w-[14%]" /><col className="w-[20%]" /><col className="w-[16%]" /></colgroup>
             <thead className="border-b border-black/10 text-xs uppercase tracking-[.12em] text-[#806342] max-md:sr-only">
-              <tr role="row"><th scope="col" className="px-3 py-3">Name</th><th scope="col" className="px-3 py-3">Email</th><th scope="col" className="whitespace-nowrap px-3 py-3">Joined</th><th scope="col" className="whitespace-nowrap px-3 py-3">Role</th><th scope="col" className="whitespace-nowrap px-3 py-3 text-right">Manage</th></tr>
+              <tr role="row"><th scope="col" className="px-3 py-3">Name</th><th scope="col" className="px-3 py-3">Email</th><th scope="col" className="whitespace-nowrap px-3 py-3">{staffDirectoryEnabled?'Last sign-in':'Joined'}</th><th scope="col" className="whitespace-nowrap px-3 py-3">Role</th><th scope="col" className="whitespace-nowrap px-3 py-3 text-right">Manage</th></tr>
             </thead>
             <tbody role="rowgroup" className="max-md:block">
               {tableStatus === 'loading' && <tr><td className="px-4 py-6 text-[#68645e]" colSpan={5}>Loading…</td></tr>}
@@ -408,9 +429,9 @@ function AdminPanelForActor({user, role}) {
               {rows.map((u) => {
                 const canCoowner=coownerFeatureEnabled && isOwner && u.uid!==user.id && ['admin','co_owner'].includes(u.role)
                 const canMd=managingDirectorFeatureEnabled && isOwner && u.uid!==user.id && ['admin','managing_director'].includes(u.role)
-                const canRole=u.uid!==user.id && u.role!=='owner' && assignableRoles.includes(u.role) && (isOwner || delegated || !['admin','writer'].includes(u.role))
+                const canRole=canMutateRoles && u.uid!==user.id && u.role!=='owner' && assignableRoles.includes(u.role) && (isOwner || delegated || !['admin','writer'].includes(u.role))
                 const canary=activeControls?.allowed_ids.includes(u.uid)
-                const canModerate=(canary || (activeGeneral?.allowed_ids.includes(u.uid)&&(staffModerationEnabled||['viewer','commenter'].includes(u.role)))) && u.uid!==user.id && u.role!=='owner'
+                const canModerate=(canary || (activeGeneral?.allowed_ids.includes(u.uid)&&canShowDirectAccountModeration(role,u.role))) && u.uid!==user.id && u.role!=='owner'
                 const restriction=canModerate?(canary?activeControls:activeGeneral).restrictions.find(item=>item.id===u.uid):null
                 const canManage=canCoowner || canMd || canRole || canModerate
                 const opened=canManage && managedUid===u.uid
@@ -419,7 +440,7 @@ function AdminPanelForActor({user, role}) {
                   <tr role="row" className="border-b border-black/5 last:border-0 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-3 max-md:gap-y-1 max-md:px-3 max-md:py-3">
                     <td role="cell" className="px-3 py-3 font-semibold [overflow-wrap:anywhere] max-md:col-start-1 max-md:row-start-1 max-md:min-w-0 max-md:p-0">{u.displayName}</td>
                     <td role="cell" className="px-3 py-3 text-[#68645e] [overflow-wrap:anywhere] max-md:col-span-2 max-md:row-start-2 max-md:min-w-0 max-md:p-0">{u.email}</td>
-                    <td role="cell" className="whitespace-nowrap px-3 py-3 text-sm tabular-nums text-[#68645e] max-md:col-start-1 max-md:row-start-3 max-md:self-center max-md:p-0">{new Date(u.createdAt).toLocaleDateString('en-IN')}</td>
+                    <td role="cell" className="whitespace-nowrap px-3 py-3 text-sm tabular-nums text-[#68645e] max-md:col-start-1 max-md:row-start-3 max-md:self-center max-md:p-0">{staffDirectoryEnabled ? (u.lastSignInAt ? new Date(u.lastSignInAt).toLocaleDateString('en-IN') : 'Never signed in') : new Date(u.createdAt).toLocaleDateString('en-IN')}</td>
                     <td role="cell" className="px-3 py-3 max-md:col-start-2 max-md:row-start-1 max-md:justify-self-end max-md:p-0">
                       <span className={roleBadge(u.role)}>{roleName(u.role)}</span>
                       {restriction && <p className="mt-1 break-words text-xs text-amber-900">{restriction.status==='banned'?'Banned':restriction.status==='suspended'?'Suspended':'Review required'}</p>}
@@ -460,7 +481,7 @@ function AdminPanelForActor({user, role}) {
           <button type="button" disabled={page===0 || tableStatus==='loading'} onClick={() => setPage(n => n-1)} className="min-h-11 rounded-full border border-black/20 px-4 text-sm font-semibold disabled:opacity-50">Previous page</button>
           <button type="button" disabled={!hasNext || tableStatus!=='ready'} onClick={() => setPage(n => n+1)} className="min-h-11 rounded-full border border-black/20 px-4 text-sm font-semibold disabled:opacity-50">Next page</button>
         </div>
-        {largeDirectory && <p className="text-xs text-[#68645e]">The overview above uses the latest 200 profiles. The directory filters and pages search all profiles your role is authorized to view.</p>}
+        {largeDirectory && <p className="text-xs text-[#68645e]">The overview above uses up to 200 profiles. The directory filters and pages search all profiles your role is authorized to view.</p>}
       </div></div>
     </Shell>
   )
