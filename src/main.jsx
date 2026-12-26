@@ -30,7 +30,14 @@ const app = (
   </StrictMode>
 )
 
-if (container.hasChildNodes()) hydrateRoot(container, app)
+if (location.pathname === '/admin/drive-picker') {
+  // Full document boundary with narrowly scoped Picker headers; never SPA-navigate into/out of it.
+  const root = createRoot(container)
+  if (import.meta.env.VITE_ARNITE_DRIVE_PICKER_UI === 'true') {
+    import('./admin/DrivePickerPage.jsx').then(({default: Page}) => root.render(<StrictMode><Page/></StrictMode>))
+      .catch(() => root.render(<p role="status">Folder selection unavailable. <a href="/admin">Return to admin</a></p>))
+  } else root.render(<p role="status">Folder selection is disabled. <a href="/admin">Return to admin</a></p>)
+} else if (container.hasChildNodes()) hydrateRoot(container, app)
 else createRoot(container).render(app)
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {

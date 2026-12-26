@@ -75,6 +75,7 @@ export default function DriveConnection({ownerId}){
    {state==='session'&&<Link className="inline-flex min-h-11 items-center font-semibold underline" href="/account">Your account</Link>}
    <Button variant="secondary" disabled={busy} onClick={()=>void run('status')}>Check authorization</Button>
    {state==='not-connected'&&proof&&<Button disabled={busy} onClick={()=>void run('start',proof)}>Connect Google Drive</Button>}
+   {state==='authorization-saved'&&proof&&import.meta.env.VITE_ARNITE_DRIVE_PICKER_UI==='true'&&<a href="/admin/drive-picker" className="inline-flex min-h-11 items-center rounded-full bg-[#252421] px-5 font-bold text-white">Choose private Drive folders</a>}
   </div>}
  </section>
 }

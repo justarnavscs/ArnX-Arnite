@@ -15,7 +15,7 @@ export function driveRoute(method,url){
  if(typeof url!=='string'||url.length>8192)return null
  // Vercel can append its dynamic segment as a same-name query on POST.
  // Never accept a mismatching action, another query, or a noncanonical path.
- if(method==='POST')for(const verb of ['start','status']){
+ if(method==='POST')for(const verb of ['start','status','picker']){
   const path='/api/drive-oauth/'+verb
   if(url===path||url===path+'?action='+verb)return verb
  }
@@ -27,6 +27,7 @@ export default async function handler(request,response){
  // No provider configuration is read for unrecognized paths or methods.
  const route=driveRoute(request.method,request.url)
  if(!route){console.warn('Drive OAuth: rejected route shape');return unavailable(request,response)}
+ if(route==='picker'&&process.env.ARNITE_DRIVE_PICKER_ENABLED!=='true')return unavailable(request,response)
  let configured
  try{configured=(await import('../../server/drive-oauth-config.mjs')).configuredDriveRuntime()}catch{return unavailable(request,response)}
  if(!configured){console.warn('Drive OAuth: runtime unavailable');return unavailable(request,response)}
