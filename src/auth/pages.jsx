@@ -403,6 +403,7 @@ export function Account() {
         {isManagingDirector(role) && <section aria-label="Managing Director workspace" className="space-y-3 rounded-2xl border border-black/10 bg-white/65 p-4">
           <h2 className="font-bold">Managing Director workspace</h2>
           <p className="text-sm">Verify your authenticator before using editorial tools.</p>
+          {import.meta.env.VITE_ARNITE_STAFF_DIRECTORY_ENABLED === 'true' && <Link href="/admin" className="block min-h-11 text-sm font-semibold underline">Admin panel · user directory</Link>}
           <Link href="/editor" className="block min-h-11 text-sm font-semibold underline">Blog editor</Link>
           <Link href="/blog" className="block min-h-11 text-sm font-semibold underline">Find comments to moderate</Link>
           <Link href="/site-editor" className="block min-h-11 text-sm font-semibold underline">Visual site editor</Link>
