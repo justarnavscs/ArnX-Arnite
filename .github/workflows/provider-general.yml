@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   provider:
-    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'codex/arnite-general-native-moderation-review')
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'codex/arnite-general-native-moderation-review' || github.head_ref == 'codex/arnite-general-ingress-guard')
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:

@@ -10,7 +10,7 @@ function proofOf(claims,actor,now){
  const proof=Math.max(-Infinity,...(Array.isArray(claims.amr)?claims.amr:[]).filter(x=>x?.method==='totp'&&Number.isSafeInteger(x.timestamp)).map(x=>x.timestamp))
  return proof>=now-300&&proof<=now+10?proof:null
 }
-export function generalNativeHandler({backend,now=()=>Math.floor(Date.now()/1000)}){
+export function generalNativeHandler({backend,admit,now=()=>Math.floor(Date.now()/1000)}){
  return async(token,input)=>{
   let prepared=false
   try{
@@ -21,12 +21,16 @@ export function generalNativeHandler({backend,now=()=>Math.floor(Date.now()/1000
    const status=targets=>backend.rpc('arnite_general_moderation_status',{actor,session_ref:claims.session_id,targets})
    if(input&&Object.keys(input).join(',')==='targets'&&Array.isArray(input.targets)){
      if(input.targets.length>50||input.targets.some(id=>typeof id!=='string'||!UUID.test(id)))return send(400,{error:'Invalid request.'})
+     const denied=await admit?.({actor,session:claims.session_id,kind:'read'})
+     if(denied)return denied
      const r=await status([...new Set(input.targets)]);if(r.error)return reject(r.error)
      const v=r.data
      if(v?.enabled!==true||v.scope!==scope||!Array.isArray(v.allowed_ids)||!v.allowed_ids.every(id=>UUID.test(id)&&input.targets.includes(id))||!Array.isArray(v.restrictions))return send(503,{error:'Account status unavailable.'})
      return send(200,v)
    }
    if(!input||Object.keys(input).sort().join(',')!=='action,hours,requestId,target'||!UUID.test(input.target??'')||!UUID.test(input.requestId??'')||!['banned','suspended','cleared'].includes(input.action)||(input.action==='suspended'?(!Number.isSafeInteger(input.hours)||input.hours<1||input.hours>720):input.hours!==null))return send(400,{error:'Invalid account action.'})
+   const denied=await admit?.({actor,session:claims.session_id,kind:'write'})
+   if(denied)return denied
    const proof=proofOf(claims,actor,now())
    if(proof===null)return send(428,{error:'Fresh authenticator verification required.'})
    const pre=await status([input.target])

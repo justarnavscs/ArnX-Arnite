@@ -6,6 +6,7 @@ import test from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { createClient } from '@supabase/supabase-js'
 import { generalAccountControlsHandler } from '../../api/general-account-controls.mjs'
+import { createGeneralIngressAdmission } from '../../server/general-ingress-rate.mjs'
 
 const source = 'http://127.0.0.1:54321'
 const dbContainer = 'supabase_db_arnite_auth_ci'
@@ -114,7 +115,7 @@ async function assertDeniedProfile(key, session, subject, label) {
   assert.ok(response.ok && Array.isArray(value) && value.length===0,label)
 }
 
-test('general native ordinary-member moderation, explicit JWT and concurrent promotion boundaries', {timeout:130000},async()=>{
+test('general native ordinary-member moderation, explicit JWT and concurrent promotion boundaries', {timeout:180000},async()=>{
  const keys=readIsolatedEnv(),admin=sessionClient(keys.admin)
  const creator=await makeAccount(admin,'owner'),member=await makeAccount(admin,'member'),racer=await makeAccount(admin,'race'),pendingMember=await makeAccount(admin,'pending'),normal=await makeAccount(admin,'normal'),elevated=await makeAccount(admin,'elevated')
  const oc=sessionClient(keys.anon),mc=sessionClient(keys.anon),nc=sessionClient(keys.anon)
@@ -182,4 +183,52 @@ test('general native ordinary-member moderation, explicit JWT and concurrent pro
  assert.ok((await oc.rpc('arnite_set_role',{target:pendingMember.id,new_role:'moderator'})).error,'Confirmed active target still cannot be promoted')
  await confirmed(pendingMember.id,'cleared')
  assert.ok(!(await oc.rpc('arnite_set_role',{target:pendingMember.id,new_role:'moderator'})).error,'Promotion allowed after verified clear')
+
+ // New ingress guard uses actual GoTrue-signed live sessions and the same
+ // original-owner assertion; no actual provider mutation is involved here.
+ const ownerClaims=staticResult(await admin.auth.getClaims(proof.session.access_token),'Guard owner claims').claims
+ const ordinaryClaims=staticResult(await admin.auth.getClaims(oldNormal.access_token),'Guard ordinary claims').claims
+ const network='a'.repeat(64),network2='b'.repeat(64),network3='c'.repeat(64)
+ const rateArgs=(actor,session_ref,network_key,operation_kind='write')=>({actor,session_ref,network_key,operation_kind})
+ const rate=(claims,key=network,kind='write')=>admin.rpc('arnite_general_ingress_rate_admit',rateArgs(claims.sub,claims.session_id,key,kind))
+ assert.ok((await sessionClient(keys.anon).rpc('arnite_general_ingress_rate_admit',rateArgs(creator.id,ownerClaims.session_id,network))).error,'Anon cannot invoke the service guard')
+ assert.ok((await oc.rpc('arnite_general_ingress_rate_admit',rateArgs(creator.id,ownerClaims.session_id,network))).error,'Authenticated direct RPC cannot invoke service guard')
+ assert.equal((await rate(ordinaryClaims)).error?.code,'42501','Ordinary live session cannot create privileged counters')
+ assert.equal((await admin.rpc('arnite_general_ingress_rate_admit',rateArgs(creator.id,randomUUID(),network))).error?.code,'42501','Unknown session cannot create counters')
+ sql("do $$ begin if exists(select 1 from arnite_private.general_ingress_rate_windows) or has_table_privilege('service_role','arnite_private.general_ingress_rate_windows','insert') or has_table_privilege('authenticated','arnite_private.general_ingress_rate_windows','select') then raise exception 'Counter scope'; end if; end $$;",'Invalid sessions caused no writes and direct ledger ACL is closed')
+ const second=await signIn(sessionClient(keys.anon),creator),third=await signIn(sessionClient(keys.anon),creator)
+ const secondClaims=staticResult(await admin.auth.getClaims(second.access_token),'Second live owner session').claims
+ const thirdClaims=staticResult(await admin.auth.getClaims(third.access_token),'Third live owner session').claims
+ assert.notEqual(secondClaims.session_id,ownerClaims.session_id)
+ // All concurrency checks must fall in the same real minute; never inject a
+ // time parameter into the production RPC. The runner is disposable.
+ const windowLeft=60000-Date.now()%60000
+ if(windowLeft<20000)await sleep(windowLeft+150)
+ async function countAllowed(c,key,n){
+   const results=await Promise.all(Array.from({length:n},()=>rate(c,key)))
+   for(const r of results)assert.equal(r.error,null,'All counter decisions return actual booleans')
+   return results.filter(r=>r.data===true).length
+ }
+ assert.equal(await countAllowed(ownerClaims,network,13),12,'Concurrent same-session cap is atomic')
+ assert.equal(await countAllowed(secondClaims,network,9),8,'Shared network cap spans verified sessions')
+ assert.equal(await countAllowed(secondClaims,network2,5),4,'New network cannot reset the same session budget')
+ assert.equal((await rate(thirdClaims,network3)).data,false,'New session and network cannot reset the account budget')
+ assert.equal((await rate(thirdClaims,network3,'read')).data,true,'Read budget is separate')
+ sql("update arnite_private.general_ingress_rate_windows set window_minute=window_minute-1;",'Expire only isolated synthetic counter windows')
+ assert.equal((await rate(ownerClaims,network)).data,true,'Expired counters are pruned and next window resets safely')
+ sql("do $$ begin if (select count(*) from arnite_private.general_ingress_rate_windows)<>3 then raise exception 'Prune failed'; end if; end $$;",'Only the current synthetic three-dimension windows remain')
+ const guardedRoute=generalAccountControlsHandler({backend:admin,origin,
+   ingressAdmission:createGeneralIngressAdmission({backend:admin,secret:'d'.repeat(64)})})
+ async function guarded(session,headers){
+   let status,data
+   await guardedRoute({method:'POST',body:{targets:[member.id]},headers:{origin,'sec-fetch-site':'same-origin','content-type':'application/json',
+    authorization:'Bearer '+session.access_token,...headers}},{setHeader(){},status(n){status=n;return this},json(v){data=v}})
+   return {status,data}
+ }
+ const headers={'x-forwarded-for':'192.0.2.44','x-vercel-forwarded-for':'192.0.2.44'}
+ assert.equal((await guarded(proof.session,headers)).status,200,'Real signed owner enters guarded HTTP status path')
+ assert.equal((await guarded(proof.session,{'x-forwarded-for':'192.0.2.44','x-vercel-forwarded-for':'198.51.100.10'})).status,503,'Mismatched edge values fail closed')
+ assert.equal((await guarded(oldNormal,headers)).status,403,'Nonowner HTTP request denied before counter writes')
+ sql(`delete from auth.sessions where id='${thirdClaims.session_id}' and user_id='${creator.id}';`,'Revoke one exact disposable owner session only')
+ assert.equal((await rate(thirdClaims,network3)).error?.code,'42501','Retained signed token cannot authorize counters after session revocation')
 })
