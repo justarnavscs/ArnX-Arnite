@@ -68,7 +68,7 @@ const PILL = {
   user: 'bg-black/5 text-[#68645e]',
 }
 
-const roleBadge = value => 'inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold '+(Object.hasOwn(PILL,value)?PILL[value]:PILL.user)
+const roleBadge = value => 'inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold '+(Object.hasOwn(PILL,value)?PILL[value]:PILL.user)
 
 function RoleHierarchy() {
   const rows = [
@@ -326,6 +326,7 @@ function AdminPanelForActor({user, role}) {
         <Link href="/editor" className={sectionStyle}>Blog editor</Link>
       </nav>
 
+      {data.status === 'error' && <Alert>Couldn’t load users. Refresh to try again.</Alert>}
       <div id="admin-section-overview" hidden={section!=='overview'}>
         <AdminOverview data={data} role={role} />
         <RoleHierarchy />
@@ -366,7 +367,7 @@ function AdminPanelForActor({user, role}) {
             setStaffReview(null); refreshDirectory()
           }} />}
         {success && <Alert kind="info">{success}</Alert>}
-        {tableStatus === 'error' && <Alert>Couldn’t load users. Refresh to try again.</Alert>}
+        {tableStatus === 'error' && data.status !== 'error' && <Alert>Couldn’t load users. Refresh to try again.</Alert>}
         <div className="grid gap-3 rounded-2xl border border-black/10 bg-white/60 p-4 sm:grid-cols-2">
           <label className="text-sm font-semibold">Filter by role
             <select aria-label="Filter by role" value={roleFilter} onChange={e => { setRoleFilter(e.target.value); setPage(0) }} className="mt-1 block min-h-11 w-full rounded-xl border border-black/15 bg-white px-3">
