@@ -19,6 +19,7 @@ export function avatarRuntimeConfig(env, purpose, now = Date.now()) {
   if(!worker)return null
   // An explicit Drive selection can never fall through to Blob writes.
   if(mode==='blob'&&env.ARNITE_DRIVE_AVATAR_PRIMARY==='true')return null
+  const blobCapacityV3=mode==='blob'&&env.ARNITE_AVATAR_BLOB_CAPACITY_V3==='true'
   let stageActor = null
   if (purpose === 'operation') {
     if (env.ARNITE_ACCOUNT_AVATARS !== 'true') return null
@@ -32,7 +33,7 @@ export function avatarRuntimeConfig(env, purpose, now = Date.now()) {
           (!absent(env.VITE_ARNITE_ACCOUNT_AVATARS) && env.VITE_ARNITE_ACCOUNT_AVATARS !== 'false') ||
           !Number.isSafeInteger(now) || !Number.isFinite(expires) || expires<=now || expires-now>20*60*1000) return null
       stageActor = actor
-    } else if (pilotSpecified || env.VITE_ARNITE_ACCOUNT_AVATARS !== 'true') return null
+    } else if (pilotSpecified || env.VITE_ARNITE_ACCOUNT_AVATARS !== 'true' || (mode==='blob'&&!blobCapacityV3)) return null
   }
   if (purpose === 'cleanup' && env.ARNITE_AVATAR_CLEANUP_ENABLED !== 'true') return null
   const key = env.VITE_SUPABASE_PUBLISHABLE_KEY
@@ -40,6 +41,6 @@ export function avatarRuntimeConfig(env, purpose, now = Date.now()) {
   if (env.ARNITE_AVATAR_ORIGIN !== ARNITE_ORIGIN || typeof key !== 'string' || !publishableKey.test(key) ||
       !normalizeStore(storeId) || normalizeStore(storeId) !== normalizeStore(env.BLOB_STORE_ID) ||
       env.BLOB_READ_WRITE_TOKEN || env.VERCEL_BLOB_API_URL || env.NEXT_PUBLIC_VERCEL_BLOB_API_URL) return null
-  return { origin: ARNITE_ORIGIN, url: new URL(env.VITE_SUPABASE_URL).href, key, storeId, worker, stageActor, mode, drive,
+  return { origin: ARNITE_ORIGIN, url: new URL(env.VITE_SUPABASE_URL).href, key, storeId, worker, stageActor, mode, drive, blobCapacityV3,
     legacyBlob:mode==='drive'&&env.ARNITE_DRIVE_AVATAR_LEGACY_BLOB==='true' }
 }

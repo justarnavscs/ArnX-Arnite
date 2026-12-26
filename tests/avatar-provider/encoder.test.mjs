@@ -74,7 +74,7 @@ test('private Blob adapter rejects public/mismatched metadata, and bounds return
 
 test('hosted OIDC setup relies on trusted runtime and SDK request context, never on a stored token', () => {
   const base={
-    ARNITE_ACCOUNT_AVATARS:'true',VITE_ARNITE_ACCOUNT_AVATARS:'true',VERCEL:'1',VERCEL_ENV:'production',
+    ARNITE_ACCOUNT_AVATARS:'true',VITE_ARNITE_ACCOUNT_AVATARS:'true',ARNITE_AVATAR_BLOB_CAPACITY_V3:'true',VERCEL:'1',VERCEL_ENV:'production',
     VITE_SUPABASE_URL:'https://abcdefghijklmnopqrst.supabase.co/',
     ARNITE_AVATAR_SCOPED_WORKER:'true', VITE_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture_only_not_a_real_key_000',
     ARNITE_AVATAR_POOLER_HOST:'aws-0-ap-northeast-1.pooler.supabase.com', ARNITE_AVATAR_WORKER_PASSWORD:'x'.repeat(40),
@@ -116,4 +116,29 @@ test('cleanup provider is separately production-gated; disabled upload does not 
   assert.equal(cleanupProviderFromEnv({...base,ARNITE_AVATAR_CLEANUP_ENABLED:'false'}),null)
   assert.equal(cleanupProviderFromEnv({...base,VERCEL_ENV:'preview'}),null)
   assert.equal(cleanupProviderFromEnv({...base,BLOB_READ_WRITE_TOKEN:'no'}),null)
+})
+
+test('500 KB Blob mode retains natural small sizes and strips metadata without forced upscaling',async()=>{
+ const input=await sharp({create:{width:32,height:19,channels:3,background:'#315578'}}).png().toBuffer()
+ const actual=await encodeProfilePhoto(input,'png',500_000),meta=await sharp(actual).metadata()
+ assert.equal(meta.width,19);assert.equal(meta.height,19);assert.equal(meta.format,'webp')
+ assert.ok(actual.length<=500_000);assert.equal(meta.exif,undefined);assert.equal(meta.xmp,undefined)
+ const old=await encodeProfilePhoto(input,'png'),legacy=await sharp(old).metadata()
+ assert.equal(legacy.width,256);assert.equal(legacy.height,256);assert.ok(old.length<=50_000)
+})
+
+test('private Blob v3 adapter strictly caps data at 500000 bytes and remains private/immutable',async()=>{
+ const key='avatars/v1/00000000-0000-4000-8000-000000000001.webp',storeId='store_Testabc1234'
+ const url='https://testabc1234.private.blob.vercel-storage.com/'+key
+ const meta={pathname:key,url,contentType:'image/webp'}
+ let put=0
+ const storage=makePrivateAvatarStorage(storeId,{
+  put:async(path,bytes,opts)=>{put++;assert.equal(path,key);assert.equal(bytes.length,500000);assert.equal(opts.access,'private');assert.equal(opts.allowOverwrite,false);return meta},
+  get:async()=>({statusCode:200,blob:{...meta,size:500001},stream:new Response(new Uint8Array([1])).body}),
+  del:async()=>{}
+ },500000)
+ await storage.put(key,Buffer.alloc(500000))
+ await assert.rejects(storage.put(key,Buffer.alloc(500001)))
+ await assert.rejects(storage.read(key))
+ assert.equal(put,1)
 })

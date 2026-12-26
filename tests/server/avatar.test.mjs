@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { avatarHandler, MAX_SOURCE, MAX_OUTPUT, avatarObjectKey, parseInput } from '../../server/avatars/handler.mjs'
+import { avatarHandler, MAX_SOURCE, MAX_OUTPUT, MAX_BLOB_OUTPUT, avatarObjectKey, parseInput } from '../../server/avatars/handler.mjs'
 import { validateRasterContainer, validateWebpOutput } from '../../server/avatars/raster.mjs'
 
 const account = 'a91398cb-cf96-4846-a64f-e5d63fdf3043'
@@ -228,4 +228,18 @@ test('processing failures remain charged reservations and never write partial pi
   assert.ok(!JSON.stringify(out.result).includes('private-decoder-sentinel'))
   assert.deepEqual(calls,['verify','start','cancel'])
   assert.deepEqual(events,['replace-processing-rejected'])
+})
+
+test('500 KB Blob route refuses legacy ticket before encoding or storage and admits exact v3 reservation',async()=>{
+ const missing=setup({outputLimit:MAX_BLOB_OUTPUT})
+ assert.equal((await send(missing.handler,request(upload))).code,503)
+ assert.deepEqual(missing.calls,['verify','start','cancel'])
+ const events=[]
+ const valid=setup({outputLimit:MAX_BLOB_OUTPUT,operation:async(_principal,action)=>{events.push(action);return ['start','read_check'].includes(action)?{object:file,reservedBytes:500000}:{previous:old}}})
+ assert.equal((await send(valid.handler,request(upload))).code,200)
+ assert.deepEqual(events,['start','finish','read_check'])
+ assert.ok(valid.calls.includes('put'))
+ const oversize=setup({outputLimit:MAX_BLOB_OUTPUT,operation:async(_p,a)=>a==='start'?{object:file,reservedBytes:500000}:{},encode:async()=>Buffer.alloc(500001)})
+ assert.equal((await send(oversize.handler,request(upload))).code,422)
+ assert.ok(!oversize.calls.includes('put'))
 })

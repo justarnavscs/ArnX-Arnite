@@ -11,3 +11,9 @@ export function avatarUiMode({general,pilot,until},role,now) {
   return Number.isSafeInteger(now) && Number.isFinite(expires) && expires>now &&
     expires-now<=20*60*1000 ? 'pilot' : null
 }
+
+// Reject an oversized or malformed response before assigning a private data URL.
+export function validAvatarImageResponse(saved){
+ return typeof saved==='string'&&saved.length>0&&saved.length<=666668&&saved.length%4===0&&/^[A-Za-z0-9+/]+={0,2}$/u.test(saved)&&
+   saved.length/4*3-(saved.endsWith('==')?2:saved.endsWith('=')?1:0)<=500000
+}

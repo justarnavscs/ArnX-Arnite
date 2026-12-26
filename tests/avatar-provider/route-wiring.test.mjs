@@ -6,7 +6,7 @@ import { providerFromEnv, cleanupProviderFromEnv, makeScopedPostgresQuery } from
 
 const fixture = {
   VERCEL:'1', VERCEL_ENV:'production', ARNITE_ACCOUNT_AVATARS:'true',
-  VITE_ARNITE_ACCOUNT_AVATARS:'true', ARNITE_AVATAR_CLEANUP_ENABLED:'true',
+  VITE_ARNITE_ACCOUNT_AVATARS:'true', ARNITE_AVATAR_CLEANUP_ENABLED:'true', ARNITE_AVATAR_BLOB_CAPACITY_V3:'true',
   ARNITE_AVATAR_ORIGIN:'https://www.arnite.me', VITE_SUPABASE_URL:'https://abcdefghijklmnopqrst.supabase.co',
   ARNITE_AVATAR_SCOPED_WORKER:'true', VITE_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture_only_not_a_real_key_000',
   ARNITE_AVATAR_POOLER_HOST:'aws-0-ap-northeast-1.pooler.supabase.com', ARNITE_AVATAR_WORKER_PASSWORD:'x'.repeat(40),
@@ -34,7 +34,7 @@ test('default, malformed, wrong-typed, nonproduction and mismatched avatar setti
   let loads=0
   const load=async()=>{ loads++; throw Error('Provider must not load') }
   const no = [
-    {}, {...fixture,ARNITE_ACCOUNT_AVATARS:undefined},
+    {}, {...fixture,ARNITE_ACCOUNT_AVATARS:undefined}, {...fixture,ARNITE_AVATAR_BLOB_CAPACITY_V3:'false'},
     {...fixture,ARNITE_ACCOUNT_AVATARS:'TRUE'}, {...fixture,VITE_ARNITE_ACCOUNT_AVATARS:'false'},
     {...fixture,VERCEL:'0'}, {...fixture,VERCEL_ENV:'preview'}, {...fixture,VERCEL_ENV:'development'},
     {...fixture,VERCEL_TARGET_ENV:'staging'}, {...fixture,ARNITE_AVATAR_ORIGIN:undefined},
