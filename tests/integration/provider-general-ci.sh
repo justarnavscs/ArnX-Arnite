@@ -40,14 +40,17 @@ cp supabase/migrations/20261211005443_arnite_accounts.sql \
   supabase/migrations/20261222004000_arnite_least_privilege_roles.sql "$work/supabase/migrations/"
 cp docs/rollouts/arnite-general-native-moderation.sql "$work/supabase/migrations/20261224070100_general_native.sql"
 cp docs/rollouts/arnite-general-native-promotion-guard.sql "$work/supabase/migrations/20261224070200_general_guard.sql"
-# The provider-only fixture excludes the storage service; create only a disposable RLS surface
-# when the image has not initialized storage.objects. Production requires the real table.
+# The native runtime may bootstrap a real storage relation even with Storage API
+# excluded. Start the native baseline before installing the exact staff proposal,
+# then inspect its actual ownership/RLS. Keep Docker fixture setup compatible.
+if [[ "$native" != true ]]; then
 cat > "$work/supabase/migrations/20261224070250_storage_fixture.sql" <<'STORAGE_FIXTURE'
 create schema if not exists storage;
 create table if not exists storage.objects(id uuid primary key);
 alter table storage.objects enable row level security;
 STORAGE_FIXTURE
 cp docs/rollouts/arnite-staff-moderation.sql "$work/supabase/migrations/20261224070300_staff_native.sql"
+fi
 python3 - "$work/supabase/config.jsonc" "$overrides" <<'PATCH_CONFIG'
 import json, pathlib, re, sys, tomllib
 p = pathlib.Path(sys.argv[1])
@@ -142,6 +145,76 @@ print('Verified native provider runtime; exact CLI pin 3.7.0.')
 VERIFY_RUNTIME
   # Artifact download verification is native CLI's own checksum path. Do not print
   # stack JSON, connection credentials, test seeds, or raw logs.
+  # Install the exact proposal against this disposable baseline only. Check every
+  # provider-owned relation rather than changing ownership/grants to force success.
+  node --input-type=module - "$tmp/connection.env" <<'VERIFY_NATIVE_STORAGE_AND_PROPOSAL'
+import {readFileSync} from 'node:fs'
+import postgres from 'postgres'
+const env=readFileSync(process.argv[2],'utf8').split(/\r?\n/)
+function read(key) {
+  const value=env.find(line=>line.startsWith(key+'='))?.slice(key.length+1)||''
+  return value.replace(/^"(.*)"$/u,'$1').replace(/^'(.*)'$/u,'$1')
+}
+const api=read('API_URL'),url=new URL(read('DB_URL'))
+if (!['http://127.0.0.1:54321','http://localhost:54321'].includes(api)||
+    !['postgres:','postgresql:'].includes(url.protocol)||
+    !['127.0.0.1','localhost'].includes(url.hostname)||url.port!=='54322'||
+    url.pathname!=='/postgres'||url.username!=='postgres'||url.password!=='postgres'||url.search||url.hash)
+  throw Error('Expected exact disposable loopback provider endpoints')
+const db=postgres({host:'127.0.0.1',port:54322,database:'postgres',username:'postgres',password:'postgres',ssl:false,prepare:false,max:1,connect_timeout:3,onnotice:()=>{}})
+const catalog=async()=>db`select r.rolname::text as table_owner,current_user::text as current_role,c.relrowsecurity,
+  pg_has_role(current_user,c.relowner,'MEMBER') as member,
+  pg_has_role(current_user,c.relowner,'USAGE') as inherits_owner,
+  (select rolsuper from pg_roles where rolname=current_user) as superuser
+  from pg_class c join pg_namespace n on n.oid=c.relnamespace join pg_roles r on r.oid=c.relowner
+  where n.nspname='storage' and c.relname='objects'`
+const roleName=value=>typeof value==='string'&&/^[a-z_][a-z0-9_]{0,62}$/.test(value)?value:'unknown'
+let stage='catalog'
+try {
+  let rows=await catalog()
+  if (rows.length===0) {
+    stage='absent storage fixture creation'
+    await db.unsafe("create schema if not exists storage;create table storage.objects(id uuid primary key);alter table storage.objects enable row level security",[],{simple:true})
+    rows=await catalog()
+    console.log('Created absent disposable storage fixture with RLS.')
+  } else console.log('Existing native storage relation retained; no ownership or grants modified.')
+  if (rows.length!==1) throw Error('Expected one storage relation')
+  const row=rows[0]
+  console.log('Disposable storage catalog:',JSON.stringify({
+    table_owner:roleName(row.table_owner),current_role:roleName(row.current_role),
+    rls:row.relrowsecurity===true,member:row.member===true,inherits_owner:row.inherits_owner===true,superuser:row.superuser===true,
+  }))
+  if (row.relrowsecurity!==true) throw Error('Provider storage RLS missing; refusing to modify it')
+  // Execute the unchanged source under the native provider's postgres role.
+  // PostgreSQL authorizes each DDL statement; any denial aborts the transaction.
+  stage='exact staff proposal'
+  const proposal=readFileSync('docs/rollouts/arnite-staff-moderation.sql','utf8')
+  await db.unsafe(proposal,[],{simple:true})
+  stage='storage RLS policy readback'
+  const policy=await db`select polpermissive,polcmd,polroles=array[(select oid from pg_roles where rolname='authenticated')] as role_exact,
+    pg_get_expr(polqual,polrelid) as using_expr,pg_get_expr(polwithcheck,polrelid) as check_expr
+    from pg_policy where polrelid='storage.objects'::regclass and polname='arnite_staff_restriction_fence'`
+  if (policy.length!==1||policy[0].polpermissive!==false||policy[0].polcmd!=='*'||policy[0].role_exact!==true||
+      !policy[0].using_expr?.includes('staff_account_access')||!policy[0].check_expr?.includes('staff_account_access'))
+    throw Error('Expected exact restrictive storage policy')
+  console.log('Exact stored restrictive storage policy confirmed.')
+  await db`notify pgrst, 'reload schema'`
+} catch (e) {
+  const code=typeof e?.code==='string'&&/^[A-Z0-9]{5}$/.test(e.code)?e.code:'unavailable'
+  const message=String(e?.message||'')
+  const category=/must be owner of (?:table|relation) objects/i.test(message)?'storage.objects ownership denied':
+    /permission denied for (?:table|schema|relation)/i.test(message)?'object permission denied':'operation failed'
+  console.error('Disposable native migration failed:',stage,'SQLSTATE',code,category)
+  // Map a database error cursor only to the unchanged, public static proposal.
+  const position=Number(e?.position)
+  if(stage==='exact staff proposal'&&Number.isSafeInteger(position)&&position>0){
+    const source=readFileSync('docs/rollouts/arnite-staff-moderation.sql','utf8')
+    const line=source.slice(0,position-1).split('\n').length
+    console.error('Exact staff proposal source line:',line)
+  }
+  process.exitCode=1
+} finally {await db.end({timeout:1})}
+VERIFY_NATIVE_STORAGE_AND_PROPOSAL
 else
   (
     cd "$work"
