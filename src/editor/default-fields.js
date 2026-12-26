@@ -536,8 +536,8 @@ export const homeFields = {
     "kind": "text"
   },
   "social-profile-label-instagram-studio-arnet": {
-    "label": "Social profile label: Instagram — Studio Arnet",
-    "value": "Instagram — Studio Arnet",
+    "label": "Social profile label: Instagram — The Studio ArnX",
+    "value": "Instagram — The Studio ArnX",
     "kind": "text"
   },
   "social-profile-label-instagram-personal": {
@@ -561,8 +561,8 @@ export const homeFields = {
     "kind": "url"
   },
   "social-profile-destination-instagram-studio-arne": {
-    "label": "Social profile destination: Instagram — Studio Arnet",
-    "value": "https://www.instagram.com/studio.arnet/",
+    "label": "Social profile destination: Instagram — The Studio ArnX",
+    "value": "https://www.instagram.com/thestudioarnx/",
     "kind": "url"
   },
   "social-profile-destination-instagram-personal": {
@@ -571,7 +571,7 @@ export const homeFields = {
     "kind": "url"
   },
   "compact-social-label-instagram-studio-arnet": {
-    "label": "Compact social label: Instagram — Studio Arnet",
+    "label": "Compact social label: Instagram — The Studio ArnX",
     "value": "Studio Instagram",
     "kind": "text"
   },
