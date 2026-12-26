@@ -25,11 +25,11 @@ try {
   await page.goto('/')
   await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, {timeout:12000})
   await page.getByRole('button',{name:'Next feature'}).click()
-  assert.match(await page.locator('.spotlight').innerText(), /JARVIS/)
+  assert.match(await page.locator('.spotlight').innerText(), /Rewire Your Mind/)
   const apk = await context.request.get('/downloads/Arnite.apk')
   assert.equal(apk.headers()['content-type'],'application/vnd.android.package-archive')
   assert.equal(createHash('sha256').update(await apk.body()).digest('hex'), (await readFile('public/downloads/Arnite.apk.sha256','utf8')).split(' ')[0])
-  for (const path of ['/settings','/install','/privacy','/terms','/projects/jarvis.html']) {
+  for (const path of ['/settings','/install','/privacy','/terms']) {
     await page.goto(path)
     await page.locator('h1').first().waitFor()
   }
@@ -62,7 +62,7 @@ try {
   await context.setOffline(true)
   await page.goto('/')
   await page.getByRole('button',{name:'Next feature'}).click()
-  assert.match(await page.locator('.spotlight').innerText(), /JARVIS/)
+  assert.match(await page.locator('.spotlight').innerText(), /Rewire Your Mind/)
   assert.deepEqual(errors,[])
   console.log('Verified hydration, navigation, security headers, APK digest and offline shell')
 } finally {

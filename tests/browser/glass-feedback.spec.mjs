@@ -116,7 +116,7 @@ test('narrow Android viewport has no page-level horizontal spill across public e
   try {
     const page = await context.newPage()
     for (const route of ['/', '/settings', '/install', '/signin', '/signup', '/forgot', '/verify',
-      '/browser-notifications', '/notifications', '/privacy', '/terms', '/blog', '/projects/jarvis.html']) {
+      '/browser-notifications', '/notifications', '/privacy', '/terms', '/blog']) {
       const response = await page.goto(route)
       expect(response?.ok(), route).toBe(true)
       await expect(page.locator('h1').first(), route).toBeVisible()

@@ -10,7 +10,7 @@ test('appearance settings persist, reset independently and never request ads by 
   await expect(page.locator('head meta[name="google-adsense-account"]')).toHaveCount(1)
   await expect(page.locator('head script[src*="googlesyndication.com"]')).toHaveCount(0)
   await page.getByRole('button', { name: 'Next feature' }).click()
-  await expect(page.locator('.spotlight')).toContainText('JARVIS')
+  await expect(page.locator('.spotlight')).toContainText('Rewire Your Mind')
   await page.getByRole('link', {name:'Settings',exact:true}).first().click()
   const toggle = label => page.getByRole('switch',{name:label})
   for (const name of ['Reduce motion','Reduce transparency','Larger text','Higher contrast']) await toggle(name).click()

@@ -1,5 +1,4 @@
 export const SITE_URL = 'https://www.arnite.me';
-export const JARVIS_PROJECT_URL = 'https://arnx.me';
 
 export const SOCIAL_LINKS = [
   { name: 'LinkedIn', href: 'https://in.linkedin.com/in/arnav-agarwal-a19611400' },

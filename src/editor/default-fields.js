@@ -285,26 +285,6 @@ export const homeFields = {
     "value": "View ShopX TRP on GitHub",
     "kind": "text"
   },
-  "jarvis-i-robot": {
-    "label": "JARVIS I Robot",
-    "value": "JARVIS I Robot",
-    "kind": "text"
-  },
-  "a-humanoid-robotics-collaboration-with-voice-int": {
-    "label": "A humanoid robotics collaboration with voice interaction.",
-    "value": "A humanoid robotics collaboration with voice interaction.",
-    "kind": "text"
-  },
-  "projects-jarvis-html": {
-    "label": "Link: /projects/jarvis.html",
-    "value": "/projects/jarvis.html",
-    "kind": "url"
-  },
-  "read-the-jarvis-project-notes": {
-    "label": "Read the JARVIS project notes",
-    "value": "Read the JARVIS project notes",
-    "kind": "text"
-  },
   "05-writing": {
     "label": "05 / Writing",
     "value": "05 / Writing",
@@ -400,34 +380,9 @@ export const homeFields = {
     "value": "What are Arnav’s notable projects?",
     "kind": "text"
   },
-  "project-jarvis-is-a-humanoid-robotics-project-wi": {
-    "label": "Project JARVIS is a humanoid robotics project with voice interaction. Read the",
-    "value": "Project JARVIS is a humanoid robotics project with voice interaction. Read the",
-    "kind": "text"
-  },
-  "project-notes": {
-    "label": "project notes",
-    "value": "project notes",
-    "kind": "text"
-  },
-  "or-visit": {
-    "label": "or visit",
-    "value": "or visit",
-    "kind": "text"
-  },
-  "https-arnx-me": {
-    "label": "Link: https://arnx.me",
-    "value": "https://arnx.me",
-    "kind": "url"
-  },
-  "arnx-me": {
-    "label": "arnx.me",
-    "value": "arnx.me",
-    "kind": "text"
-  },
-  "arnav-s-writing-catalogue-also-lists-ten-book-ti": {
-    "label": ". Arnav’s writing catalogue also lists ten book titles in the Writing section below.",
-    "value": ". Arnav’s writing catalogue also lists ten book titles in the Writing section below.",
+  "notable-projects-answer": {
+    "label": "Arnav builds ShopX TRP, an open-source retail workspace, and writes books on technology and other subjects.",
+    "value": "Arnav builds ShopX TRP, an open-source retail workspace, and writes books on technology and other subjects.",
     "kind": "text"
   },
   "where-can-i-find-arnav-and-the-studio-arnx-onlin": {
@@ -725,9 +680,4 @@ export const homeFields = {
     "value": "https://play.google.com/store/books/details/Arnav_Agarwal_The_Synch_Protocol?id=TL3AEQAAQBAJ",
     "kind": "url"
   },
-  "jarvis-project-website": {
-    "label": "JARVIS project website",
-    "value": "https://arnx.me",
-    "kind": "url"
-  }
 }

@@ -173,7 +173,7 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
         <section id="projects" aria-labelledby="selected-work-heading" className="mx-auto max-w-7xl scroll-mt-24 px-6">
           <p className="text-xs font-bold uppercase tracking-[.25em] text-[#98764e]">{text("04-projects")}</p>
           <h2 id="selected-work-heading" className="mt-3 text-4xl font-black tracking-tight sm:text-5xl">{text("selected")}{" "}<span className="font-serif font-medium italic text-[#98764e]">{text("work")}</span></h2>
-          <div className="mt-6 grid items-stretch gap-4 md:grid-cols-2 md:gap-5">
+          <div className="mt-6 max-w-3xl">
             <article id="shopx-trp" aria-labelledby="shopx-title" className="selected-work-card flex min-w-0 scroll-mt-24 flex-col">
               <figure className="m-0">
                 <div className="flex aspect-video max-h-[250px] items-center justify-center overflow-hidden rounded-2xl bg-[#0d2420]">
@@ -190,22 +190,6 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
                 <a href={value("https-shopx-trp-vercel-app")} className="inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-full bg-[#252421] px-4 py-2.5 text-sm font-bold text-white transition focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#806342]">{text("open-solo-web-app")}{" "}<ArrowUpRight aria-hidden="true" size={16} className="shrink-0"/></a>
                 <a href="/videos/shopx-trp.html" className="inline-flex min-h-11 max-w-full items-center justify-center rounded-full border border-black/20 px-4 py-2.5 text-sm font-bold transition hover:border-[#806342] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#806342]">Watch the offline checkout demo</a>
                 <a href={value("https-github-com-justarnavscs-shopx-trp-choose-y")} className="inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-full border border-black/20 px-4 py-2.5 text-sm font-bold transition hover:border-[#806342] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#806342]">{text("view-shopx-trp-on-github")}{" "}<ArrowUpRight aria-hidden="true" size={16} className="shrink-0"/></a>
-              </div>
-            </article>
-            <article id="jarvis" aria-labelledby="jarvis-title" className="selected-work-card flex min-w-0 scroll-mt-24 flex-col">
-              <figure className="m-0">
-                <div className="flex aspect-video max-h-[250px] items-center justify-center overflow-hidden rounded-2xl bg-[#dae8f5]">
-                  <img src="/screenshots/arnav-agarwal-project-jarvis.webp" width="1348" height="926" loading="lazy" decoding="async" className="h-full w-full object-contain" alt="Published Project JARVIS robotics notes describing the humanoid robot and its voice and light interface."/>
-                </div>
-                <figcaption className="mt-2 text-xs leading-5 text-[#68645e]">Published project notes · robotics case study</figcaption>
-              </figure>
-              <div className="mt-4">
-                <p className="text-xs font-bold uppercase tracking-[.15em] text-[#806342]">Robotics collaboration</p>
-                <h3 id="jarvis-title" className="mt-2 text-2xl font-black sm:text-3xl">{text("jarvis-i-robot")}</h3>
-                <p className="mt-2 text-sm leading-6 text-[#68645e]">{text("a-humanoid-robotics-collaboration-with-voice-int")}</p>
-              </div>
-              <div className="mt-auto pt-4 flex flex-wrap gap-2">
-                <a href={value("projects-jarvis-html")} className="inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-full bg-[#252421] px-4 py-2.5 text-sm font-bold text-white transition focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#806342]">{text("read-the-jarvis-project-notes")}{" "}<ArrowUpRight aria-hidden="true" size={16} className="shrink-0"/></a>
               </div>
             </article>
           </div>
@@ -239,7 +223,7 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
               <article><h3 className="text-lg font-extrabold">{text("when-and-why-was-the-studio-arnx-founded")}</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">{text("the-studio-arnx-was-created-by-arnav-as-a-home-f")}</p></article>
               <article><h3 className="text-lg font-extrabold">{text("what-does-the-studio-arnx-create-or-offer")}</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">{text("this-portfolio-highlights-programming-and-softwa")}</p></article>
               <article><h3 className="text-lg font-extrabold">{text("who-is-the-studio-arnx-for")}</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">{text("the-site-is-for-people-interested-in-arnav-s-wor")}</p></article>
-              <article><h3 className="text-lg font-extrabold">{text("what-are-arnav-s-notable-projects")}</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">{text("project-jarvis-is-a-humanoid-robotics-project-wi")}{" "}<a className="font-bold text-[#806342] underline" href={value("projects-jarvis-html")}>{text("project-notes")}</a>{" "}{text("or-visit")}{" "}<a className="font-bold text-[#806342] underline" href={value("https-arnx-me")} target="_blank" rel="noopener noreferrer">{text("arnx-me")}</a>{text("arnav-s-writing-catalogue-also-lists-ten-book-ti")}</p></article>
+              <article><h3 className="text-lg font-extrabold">{text("what-are-arnav-s-notable-projects")}</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">{text("notable-projects-answer")}</p></article>
               <article><h3 className="text-lg font-extrabold">{text("where-can-i-find-arnav-and-the-studio-arnx-onlin")}</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">{text("the-portfolio-is-at")}{" "}<a className="font-bold text-[#806342] underline" href={value("https-www-arnite-me")}>{text("arnite-me")}</a>{text("other-public-profiles-are-linked-below-and-in-th")}</p></article>
               <article><h3 className="text-lg font-extrabold">{text("how-can-i-contact-or-collaborate-with-arnav")}</h3><p className="mt-2 text-sm leading-7 text-[#68645e]">{text("for-project-discussions-or-collaboration-use-the")}</p></article>
             </div>
@@ -260,7 +244,7 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
 
       <footer className="relative z-10 border-t border-black/10 bg-[#252421] px-6 py-10 text-white">
         <div className="mx-auto flex max-w-7xl flex-col justify-between gap-5 sm:flex-row sm:items-center">
-          <div><p className="text-sm font-black uppercase tracking-[.2em]">{text("the-studio-arnx")}</p><p className="mt-2 text-xs text-white/55">{text("logic-in-every-layer-2")}</p><div className="mt-4 flex flex-wrap gap-4">{socialFields.map((social) => <a key={social.name} href={value(social.href)} target="_blank" rel="noopener noreferrer" className="text-xs text-white/70 transition hover:text-white">{text(social.name)}</a>)}<a href={value("jarvis-project-website")} target="_blank" rel="noopener noreferrer" className="text-xs text-white/70 transition hover:text-white">{text("jarvis-i-robot")}</a></div></div>
+          <div><p className="text-sm font-black uppercase tracking-[.2em]">{text("the-studio-arnx")}</p><p className="mt-2 text-xs text-white/55">{text("logic-in-every-layer-2")}</p><div className="mt-4 flex flex-wrap gap-4">{socialFields.map((social) => <a key={social.name} href={value(social.href)} target="_blank" rel="noopener noreferrer" className="text-xs text-white/70 transition hover:text-white">{text(social.name)}</a>)}</div></div>
           <div className="space-y-1 text-xs text-white/70">
             <nav aria-label="Site policies" className="flex flex-wrap gap-3">
               <a className="inline-flex min-h-11 items-center underline" href="#expertise">{text('expertise')}</a>
