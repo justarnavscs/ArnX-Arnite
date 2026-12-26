@@ -32,6 +32,7 @@ async function mock(page,role){
 test('Co-owner dashboard has ordinary roles and draft editor, never native owner tools or promotion',async({page})=>{
  const calls=await mock(page,'co_owner')
  await page.goto('/admin')
+ await page.getByRole('button',{name:'Users',exact:true}).click()
  await expect(page.getByRole('heading',{name:'Admin panel'})).toBeVisible()
  await page.getByRole('button',{name:'Manage Target Admin'}).click()
  await expect(page.getByRole('combobox',{name:'Role for Target Admin'})).toBeVisible()
@@ -49,6 +50,7 @@ test('Co-owner dashboard has ordinary roles and draft editor, never native owner
 test('only owner sees separate deliberate Co-owner assignment and rejected fresh proof is not success',async({page})=>{
  const calls=await mock(page,'owner')
  await page.goto('/admin')
+ await page.getByRole('button',{name:'Users',exact:true}).click()
  await page.getByRole('button',{name:'Manage Target Admin'}).click()
  const action=page.getByRole('button',{name:'Assign Co-owner'})
  await expect(action).toBeVisible()
