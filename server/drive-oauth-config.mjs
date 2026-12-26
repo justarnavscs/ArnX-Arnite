@@ -72,6 +72,16 @@ export function driveGatewayConfig(env){
    connection:{application_name:'arnite-drive-gateway',statement_timeout:'3000',lock_timeout:'2000'}}}
  }catch{return null}
 }
+// Picker browser settings are delivered only to a fresh, confirmed original Owner.
+export function drivePickerConfig(env,clientId){
+ if(env?.ARNITE_DRIVE_PICKER_ENABLED!=='true')return null
+ const appId=env.ARNITE_DRIVE_PICKER_PROJECT_NUMBER,developerKey=env.ARNITE_DRIVE_PICKER_BROWSER_KEY
+ const rootId=env.ARNITE_DRIVE_AVATAR_ROOT_ID,folderId=env.ARNITE_DRIVE_AVATAR_FOLDER_ID
+ if(typeof appId!=='string'||!/^[0-9]{6,20}$/.test(appId)||typeof clientId!=='string'||!clientId.startsWith(appId+'-')||
+  !/^[-A-Za-z0-9]{1,180}\.apps\.googleusercontent\.com$/.test(clientId)||typeof developerKey!=='string'||!/^AIza[-A-Za-z0-9_]{35}$/.test(developerKey)||
+  typeof rootId!=='string'||typeof folderId!=='string'||!/^[-A-Za-z0-9_]{10,200}$/.test(rootId)||!/^[-A-Za-z0-9_]{10,200}$/.test(folderId)||rootId===folderId)return null
+ return {appId,developerKey,rootId,folderId,clientId,loginHint:'arnitestorage@gmail.com'}
+}
 export function configuredDriveRuntime(env=process.env){
  if(env.VERCEL_ENV!=='production'||env.ARNITE_DRIVE_OAUTH_ENABLED!=='true'||env.ARNITE_DRIVE_OAUTH_HOSTED_PROOF!=='true')return null
  try{
@@ -85,7 +95,7 @@ export function configuredDriveRuntime(env=process.env){
     if(new URL(resource instanceof Request?resource.url:resource).origin!==provider.origin)deny()
     return fetch(resource,{...init,redirect:'error',signal:init?.signal?AbortSignal.any([init.signal,AbortSignal.timeout(5000)]):AbortSignal.timeout(5000)})
   }}})
-  const runtime=createDriveRuntime({clientId,stateKey,vaultKey,keyVersion,gateway:makeGateway(sql),verifyStartOwner:verifyStartOwnerWith(backend),exchange:createGoogleCodeExchange({clientId,clientSecret}),verifyGoogle:createGoogleRs256Verifier({clientId}),revokeRefresh})
+  const runtime=createDriveRuntime({clientId,pickerConfig:drivePickerConfig(env,clientId),stateKey,vaultKey,keyVersion,gateway:makeGateway(sql),verifyStartOwner:verifyStartOwnerWith(backend),exchange:createGoogleCodeExchange({clientId,clientSecret}),verifyGoogle:createGoogleRs256Verifier({clientId}),revokeRefresh})
   return {runtime,close:()=>sql.end({timeout:1})}
  }catch{return null}
 }

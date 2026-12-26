@@ -1,7 +1,7 @@
 // Default-off server-side Google Drive enrollment. No refresh access/read path or real data export.
 import {randomBytes,createHash,createCipheriv,createDecipheriv} from 'node:crypto'
 import {ORIGIN,REDIRECT,DRIVE} from '../proposals/drive-oauth-protocol.mjs'
-const START='/api/drive-oauth/start', STATUS='/api/drive-oauth/status', CALLBACK=new URL(REDIRECT).pathname
+const START='/api/drive-oauth/start', STATUS='/api/drive-oauth/status', PICKER='/api/drive-oauth/picker', CALLBACK=new URL(REDIRECT).pathname
 const COOKIE='__Secure-arnite-drive-binder', UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u
 const TOKEN=/^[A-Za-z0-9_-]{43}$/u, hash=s=>createHash('sha256').update(s).digest('base64url'),random=()=>randomBytes(32).toString('base64url')
 const deny=()=>{throw Error('Drive authorization denied')}
@@ -38,7 +38,7 @@ function exactScope(s){
  if(!values.has('openid')||!values.has(DRIVE)||(!values.has('email')&&!values.has(email))||[...values].some(x=>![DRIVE,email,'openid','email'].includes(x)))deny()
 }
 function stateAad(digest,browser,owner,session){return JSON.stringify(['drive-state-v1',digest,browser,owner,session])}
-export function createDriveRuntime({clientId,stateKey,vaultKey,keyVersion,gateway,verifyStartOwner,exchange,verifyGoogle,revokeRefresh,clock=Date.now}){
+export function createDriveRuntime({clientId,stateKey,vaultKey,keyVersion,gateway,verifyStartOwner,exchange,verifyGoogle,revokeRefresh,pickerConfig=null,clock=Date.now}){
  if(!Buffer.isBuffer(stateKey)||stateKey.length!==32||!Buffer.isBuffer(vaultKey)||vaultKey.length!==32||stateKey.equals(vaultKey)||!Number.isSafeInteger(keyVersion)||keyVersion<1||typeof clientId!=='string'||!/^[-A-Za-z0-9]+\.apps\.googleusercontent\.com$/.test(clientId))deny()
  return {
   async status(req,res){
@@ -50,6 +50,17 @@ export function createDriveRuntime({clientId,stateKey,vaultKey,keyVersion,gatewa
     const status=await gateway.status(p)
     if(!['not-connected','pending','authorization-saved'].includes(status))deny()
     json(res,200,{status})
+   }catch{json(res,403,{error:'Unavailable'})}
+  },
+  async picker(req,res){
+   common(res)
+   try{
+    if(!pickerConfig||req.method!=='POST'||req.url!==PICKER||req.headers?.origin!==ORIGIN||req.headers?.['sec-fetch-site']!=='same-origin')deny()
+    const p=await verifyStartOwner(req),now=Math.floor(clock()/1000)
+    if(!UUID.test(p?.owner??'')||!UUID.test(p?.session??'')||!Number.isSafeInteger(p?.proofAt)||p.proofAt<now-285||p.proofAt>now+10)deny()
+    // Existing gateway independently checks the pinned original Owner and exact session.
+    if(await gateway.status(p)!=='authorization-saved')deny()
+    json(res,200,{picker:pickerConfig})
    }catch{json(res,403,{error:'Unavailable'})}
   },
   async start(req,res){

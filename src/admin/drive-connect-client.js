@@ -1,4 +1,5 @@
 // Browser helper: no token storage, no provider error echo, no arbitrary redirect.
+import {validPickerConfig} from './drive-picker.js'
 const origin='https://www.arnite.me'
 const callback=origin+'/api/drive-oauth/callback'
 const drive='https://www.googleapis.com/auth/drive.file'
@@ -32,7 +33,7 @@ export function driveCallbackHint(hash){
  return hash==='#drive-connected'||hash==='#drive-unavailable'
 }
 export async function requestDrive(auth,owner,verb,{sessionId,transport=globalThis.fetch,signal,now=()=>Math.floor(Date.now()/1000)}={}){
- if(!uuid.test(owner??'')||!['status','start'].includes(verb)||typeof transport!=='function')throw unavailable('session')
+ if(!uuid.test(owner??'')||!['status','start','picker'].includes(verb)||typeof transport!=='function')throw unavailable('session')
  const initial=await auth.getSession(),session=initial.data?.session,token=session?.access_token
  if(initial.error||session?.user?.id!==owner||typeof token!=='string'||!/^[A-Za-z0-9_.-]{1,18000}$/u.test(token))throw unavailable('session')
  const signed=await auth.getClaims(token),claims=signed.data?.claims
@@ -51,6 +52,10 @@ export async function requestDrive(auth,owner,verb,{sessionId,transport=globalTh
  if(verb==='status'){
   if(!exact(result,['status'])||!['not-connected','pending','authorization-saved'].includes(result.status))throw unavailable('unavailable')
   return {status:result.status,sessionId:claims.session_id}
+ }
+ if(verb==='picker'){
+  if(!exact(result,['picker'])||!validPickerConfig(result.picker))throw unavailable('unavailable')
+  return {picker:result.picker,sessionId:claims.session_id}
  }
  const location=exact(result,['authorize'])&&verifiedGoogleLocation(result.authorize)
  if(!location)throw unavailable('unavailable')
