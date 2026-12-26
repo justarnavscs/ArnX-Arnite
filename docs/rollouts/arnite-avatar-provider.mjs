@@ -7,7 +7,7 @@ import postgres from 'postgres'
 import { makeScopedAvatarLedger } from './arnite-avatar-scoped-ledger.mjs'
 import { avatarRuntimeConfig } from '../../server/avatars/config.mjs'
 import { validateRasterContainer, MAX_PIXELS } from '../../server/avatars/raster.mjs'
-import { avatarHandler, avatarPilotReporter, MAX_OUTPUT } from '../../server/avatars/handler.mjs'
+import { avatarHandler, avatarPilotReporter, MAX_OUTPUT, MAX_BLOB_OUTPUT } from '../../server/avatars/handler.mjs'
 import { runAvatarCleanup } from '../../server/avatars/cleanup.mjs'
 import { makePrivateDriveAvatarStorage } from '../../server/avatars/drive-storage.mjs'
 import { makeDriveAvatarToken } from '../../server/avatars/drive-token.mjs'
@@ -17,17 +17,19 @@ const ABORT_MS = 4000
 const rasterTypes = new Set(['jpeg', 'png', 'webp'])
 const decode = { limitInputPixels: MAX_PIXELS, failOn: 'warning', sequentialRead: true }
 
-export async function encodeProfilePhoto(input, type) {
+export async function encodeProfilePhoto(input, type, outputLimit=MAX_OUTPUT) {
+  if(![MAX_OUTPUT,MAX_BLOB_OUTPUT].includes(outputLimit))return null
   const extension = type === 'jpeg' ? 'jpg' : type
   if (!rasterTypes.has(type) || validateRasterContainer(input,extension,'image/'+type) !== type) return null
   const metadata = await sharp(input, decode).metadata()
   if (metadata.format !== type || !metadata.width || !metadata.height ||
       metadata.width * metadata.height > decode.limitInputPixels || (metadata.pages || 1) !== 1 ||
       (metadata.delay?.length || 0) > 1 || metadata.loop != null) return null
+  const size=outputLimit===MAX_BLOB_OUTPUT?Math.min(256,metadata.width,metadata.height):256
   for (const quality of [78, 56, 36]) {
-    const image = await sharp(input, decode).rotate().resize(256, 256, { fit: 'cover' })
+    const image = await sharp(input, decode).rotate().resize(size, size, { fit: 'cover', ...(outputLimit===MAX_BLOB_OUTPUT?{withoutEnlargement:true}:{}) })
       .webp({ quality, alphaQuality: quality, effort: 3 }).timeout({ seconds: 1 }).toBuffer()
-    if (image.length <= MAX_OUTPUT) return image
+    if (image.length <= outputLimit) return image
   }
   return null
 }
@@ -37,8 +39,8 @@ export async function encodeProfilePhoto(input, type) {
 const storageKey = /^avatars\/v1\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/u
 const normalizedStoreId = value => typeof value === 'string' && /^(?:store_)?[a-z0-9]{8,64}$/iu.test(value) ? value.replace(/^store_/u,'') : null
 
-export function makePrivateAvatarStorage(storeId, sdk = { put: blobPut, get: blobGet, del: blobDel }) {
-  if (!normalizedStoreId(storeId)) throw new TypeError('Invalid store')
+export function makePrivateAvatarStorage(storeId, sdk = { put: blobPut, get: blobGet, del: blobDel }, outputLimit=MAX_OUTPUT) {
+  if (![MAX_OUTPUT,MAX_BLOB_OUTPUT].includes(outputLimit)||!normalizedStoreId(storeId)) throw new TypeError('Invalid store')
   const expectedHost = normalizedStoreId(storeId).toLowerCase() + '.private.blob.vercel-storage.com'
   const scopedKey = key => {
     if (typeof key !== 'string' || !storageKey.test(key)) throw new TypeError('Invalid photo key')
@@ -55,7 +57,7 @@ export function makePrivateAvatarStorage(storeId, sdk = { put: blobPut, get: blo
   return {
     put: async (key, image) => {
       scopedKey(key)
-      if (!Buffer.isBuffer(image) || !(image.length > 0 && image.length <= MAX_OUTPUT)) throw new Error('Invalid photo size')
+      if (!Buffer.isBuffer(image) || !(image.length > 0 && image.length <= outputLimit)) throw new Error('Invalid photo size')
       const output = await sdk.put(key, image, {
         ...options(), access: 'private', contentType: 'image/webp', addRandomSuffix: false,
         allowOverwrite: false, multipart: false, cacheControlMaxAge: 60,
@@ -68,7 +70,7 @@ export function makePrivateAvatarStorage(storeId, sdk = { put: blobPut, get: blo
       if (!out) return null
       const stream = out.stream
       if (out.statusCode !== 200 || !matches(out.blob,key) || !Number.isSafeInteger(out.blob.size) ||
-          !(out.blob.size > 0 && out.blob.size <= MAX_OUTPUT) || !stream) {
+          !(out.blob.size > 0 && out.blob.size <= outputLimit) || !stream) {
         await stream?.cancel().catch(() => {})
         throw new Error('Unexpected photo response')
       }
@@ -81,7 +83,7 @@ export function makePrivateAvatarStorage(storeId, sdk = { put: blobPut, get: blo
           if (next.done) break
           if (!(next.value instanceof Uint8Array)) throw new Error('Invalid photo bytes')
           size += next.value.byteLength
-          if (size > MAX_OUTPUT || size > out.blob.size) throw new Error('Invalid photo size')
+          if (size > outputLimit || size > out.blob.size) throw new Error('Invalid photo size')
           chunks.push(Buffer.from(next.value))
         }
         if (size !== out.blob.size) throw new Error('Incomplete photo')
@@ -129,7 +131,7 @@ function configuredProvider(env, purpose) {
   const config = avatarRuntimeConfig(env,purpose)
   if (!config) return null
   try {
-    const { origin, url, key, storeId, worker, stageActor, mode, drive, legacyBlob } = config
+    const { origin, url, key, storeId, worker, stageActor, mode, drive, legacyBlob, blobCapacityV3 } = config
     const backend = createClient(url, key, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       global: { fetch: (resource, init) => fetch(resource, {
@@ -145,6 +147,7 @@ function configuredProvider(env, purpose) {
       pooled={worker,mode,query:makeScopedPostgresQuery(worker,postgres,mode)}
       workerPools.set(env,pooled)
     }
+    const outputLimit=blobCapacityV3?MAX_BLOB_OUTPUT:MAX_OUTPUT
     let storage,ledgerQuery=pooled.query
     if(mode==='drive'){
       const gateway=makeDriveAvatarGateway(pooled.query,drive)
@@ -154,7 +157,7 @@ function configuredProvider(env, purpose) {
       storage=makePrivateDriveAvatarStorage({rootId:drive.rootId,folderId:drive.folderId,getAccessToken:obtain,
         mapping:gateway.mapping,legacyRead:legacy?.read,legacyRemove:legacy?.remove})
       ledgerQuery=gateway.ledgerQuery
-    }else storage=makePrivateAvatarStorage(storeId)
+    }else storage=makePrivateAvatarStorage(storeId,undefined,outputLimit)
     const report=avatarPilotReporter(stageActor)
     const ledger=makeScopedAvatarLedger({auth:backend.auth,query:ledgerQuery,report})
     const cleanupIo = {
@@ -175,7 +178,8 @@ function configuredProvider(env, purpose) {
         return !stageActor || principal?.actor===stageActor ? principal : null
       },
       operation: ledger.operation,
-      encode: encodeProfilePhoto,
+      outputLimit,
+      encode: (input,type)=>encodeProfilePhoto(input,type,outputLimit),
       put: storage.put,
       read: storage.read,
     }

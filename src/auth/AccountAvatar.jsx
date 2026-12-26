@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Alert, Button } from './ui'
-import { avatarUiMode } from './avatar-access.js'
+import { avatarUiMode, validAvatarImageResponse } from './avatar-access.js'
 
 const FILE_LIMIT = 1_000_000
-const DISPLAY_LIMIT = 66_668
 const settings = {
   general: import.meta.env.VITE_ARNITE_ACCOUNT_AVATARS,
   pilot: import.meta.env.VITE_ARNITE_AVATAR_OWNER_PILOT,
@@ -52,7 +51,7 @@ async function requestAvatar(userId, action, image, signal) {
   }
   const { image: saved, photoPresent, temporarilyUnavailable } = await response.json()
   if (saved === null) return { src: null, present: photoPresent === true, unavailable: temporarilyUnavailable === true }
-  if (typeof saved !== 'string' || saved.length > DISPLAY_LIMIT || !/^[A-Za-z0-9+/]+={0,2}$/u.test(saved)) {
+  if (!validAvatarImageResponse(saved)) {
     throw new Error('Photo temporarily unavailable.')
   }
   return { src: 'data:image/webp;base64,' + saved, present: true, unavailable: false }
@@ -142,7 +141,7 @@ function PrivateAvatarControls({ userId, name, pilot }) {
       </div>
       <div>
         <label htmlFor="account-avatar-file" className="block font-semibold">Choose a private profile photo</label>
-        <p id="account-avatar-hint" className="mb-1 text-sm">JPEG, PNG or WebP up to 1 MB. Only the resized photo is kept. Upload attempts are limited; removal is separate.</p>
+        <p id="account-avatar-hint" className="mb-1 text-sm">JPEG, PNG or WebP up to 1 MB. Only the resized photo is kept (up to 500 KB). Upload attempts are limited; removal is separate.</p>
         <input id="account-avatar-file" type="file" aria-describedby="account-avatar-hint" className="min-h-11 w-full max-w-64"
           accept="image/jpeg,image/png,image/webp" disabled={Boolean(busy) || !available} onChange={event => {
             const file = event.currentTarget.files?.[0]

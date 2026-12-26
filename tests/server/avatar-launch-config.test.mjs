@@ -28,7 +28,13 @@ test('stage gate only authorizes synthetic UUID before expiry and never falls ba
   assert.equal(avatarRuntimeConfig(fixture,'operation',Date.parse(fixture.ARNITE_AVATAR_STAGE_UNTIL)),null)
   const clear={...fixture,ARNITE_AVATAR_STAGE_ACCOUNT_ID:undefined,ARNITE_AVATAR_STAGE_UNTIL:undefined}
   assert.equal(avatarRuntimeConfig(clear,'operation',now),null)
-  assert.equal(avatarRuntimeConfig({...clear,VITE_ARNITE_ACCOUNT_AVATARS:'true'},'operation',now).stageActor,null)
+  // General private Blob requires explicit capacity-v3 readiness; legacy pilot stays isolated.
+  assert.equal(avatarRuntimeConfig({...clear,VITE_ARNITE_ACCOUNT_AVATARS:'true'},'operation',now),null)
+  assert.equal(avatarRuntimeConfig({...clear,VITE_ARNITE_ACCOUNT_AVATARS:'true',ARNITE_AVATAR_BLOB_CAPACITY_V3:'false'},'operation',now),null)
+  const ready=avatarRuntimeConfig({...clear,VITE_ARNITE_ACCOUNT_AVATARS:'true',ARNITE_AVATAR_BLOB_CAPACITY_V3:'true'},'operation',now)
+  assert.equal(ready.stageActor,null)
+  assert.equal(ready.blobCapacityV3,true)
+  assert.equal(avatarRuntimeConfig(fixture,'operation',now).blobCapacityV3,false)
   assert.equal(avatarRuntimeConfig({...fixture,ARNITE_ACCOUNT_AVATARS:'false'},'cleanup',now),null)
   assert.equal(avatarRuntimeConfig({...fixture,ARNITE_ACCOUNT_AVATARS:'false',ARNITE_AVATAR_CLEANUP_ENABLED:'true'},'cleanup',now).stageActor,null)
 })

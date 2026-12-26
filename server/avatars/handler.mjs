@@ -14,7 +14,8 @@ export function avatarPilotReporter(stageActor,log=console.warn) {
 }
 
 export const MAX_SOURCE = 1_000_000
-export const MAX_OUTPUT = 50_000
+export const MAX_OUTPUT = 50_000 // Legacy/Drive mode remains pinned.
+export const MAX_BLOB_OUTPUT = 500_000
 const MAX_JSON = 1_334_000
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u
 const allowed = new Set(['read', 'replace', 'remove'])
@@ -42,10 +43,10 @@ export function avatarObjectKey(id) {
   return 'avatars/v1/' + id + '.webp'
 }
 
-function approvedWebp(bytes) {
-  return Buffer.isBuffer(bytes) && bytes.length >= 20 && bytes.length <= MAX_OUTPUT &&
+function approvedWebp(bytes, outputLimit) {
+  return Buffer.isBuffer(bytes) && bytes.length >= 20 && bytes.length <= outputLimit &&
     bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP' &&
-    bytes.readUInt32LE(4) === bytes.length - 8 && validateWebpOutput(bytes)
+    bytes.readUInt32LE(4) === bytes.length - 8 && validateWebpOutput(bytes,outputLimit)
 }
 
 function isUuid(value) { return typeof value === 'string' && uuid.test(value) }
@@ -68,8 +69,8 @@ function avatarLimit(error) {
   return { reason:'unknown',seconds:null,error:'Too many photo changes. Please try again later.' }
 }
 
-export function avatarHandler({ origin, identity, operation, encode, put, read, cleanup, report = () => {} } = {}) {
-  const active = Boolean(origin && identity && operation && encode && put && read && cleanup)
+export function avatarHandler({ origin, identity, operation, encode, put, read, cleanup, outputLimit=MAX_OUTPUT, report = () => {} } = {}) {
+  const active = Boolean(origin && identity && operation && encode && put && read && cleanup && [MAX_OUTPUT,MAX_BLOB_OUTPUT].includes(outputLimit))
   return async function avatarRoute(req, res) {
     res.setHeader('Cache-Control', 'private, no-store, max-age=0')
     res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -113,7 +114,7 @@ export function avatarHandler({ origin, identity, operation, encode, put, read, 
         // A removed/replaced/blocked account must not receive stale bytes.
         const current = await operation(principal, 'read_check')
         if (current.object !== result.object) return reply(409, { error: 'Photo changed in another tab. Reload before retrying.' })
-        return approvedWebp(image)
+        return approvedWebp(image,outputLimit)
           ? reply(200, { image: image.toString('base64') })
           : reply(200, { image: null, photoPresent: true, temporarilyUnavailable: true })
       }
@@ -128,12 +129,14 @@ export function avatarHandler({ origin, identity, operation, encode, put, read, 
       const ticket = await operation(principal, 'start')
       reserved = ticket.object
       const key = avatarObjectKey(reserved)
+      // Never accept a 500 KB write if the authoritative v3 migration has not reserved it.
+      if(outputLimit===MAX_BLOB_OUTPUT && ticket.reservedBytes!==MAX_BLOB_OUTPUT) throw new Error('Photo reservation unavailable')
       let image
       try {
         const format = validateRasterContainer(input.input, input.extension, input.mime)
         image = format ? await encode(input.input, format) : null
       } catch { image = null }
-      if (!approvedWebp(image)) {
+      if (!approvedWebp(image,outputLimit)) {
         report('replace-processing-rejected')
         await operation(principal, 'cancel', reserved)
         return reply(422, { error: 'This photo could not be processed. Export a still JPEG, PNG or WebP no larger than 1 MB and try again.' })

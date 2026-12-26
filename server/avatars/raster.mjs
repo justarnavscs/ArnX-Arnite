@@ -96,7 +96,7 @@ function webp(b, output = false) {
   }
   return images === 1 && cursor === b.length && frame &&
     (!canvas || canvas[0] === frame[0] && canvas[1] === frame[1]) &&
-    (!output || frame[0] === 256 && frame[1] === 256)
+    (!output || (frame[0] === frame[1] && (output==='small' ? frame[0]<=256 : frame[0]===256)))
 }
 export function validateRasterContainer(input, extension, mime) {
   if (!Buffer.isBuffer(input) || input.length > 1_000_000 || input.length < 12) return null
@@ -107,4 +107,4 @@ export function validateRasterContainer(input, extension, mime) {
 }
 
 // Private storage accepts only the encoder's 256px raster, never metadata-bearing bytes.
-export const validateWebpOutput = input => Buffer.isBuffer(input) && input.length <= 50_000 && Boolean(webp(input,true))
+export const validateWebpOutput = (input,maximum=50_000) => [50_000,500_000].includes(maximum) && Buffer.isBuffer(input) && input.length <= maximum && Boolean(webp(input,maximum===500_000?'small':true))

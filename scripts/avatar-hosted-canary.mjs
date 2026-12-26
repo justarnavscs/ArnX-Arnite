@@ -7,7 +7,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 const sha = /^[0-9a-f]{40}$/u
 const isoUtc = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/u
 const workerRole = 'arnite_avatar_worker'
-const configuredFlags = ['ARNITE_ACCOUNT_AVATARS','VITE_ARNITE_ACCOUNT_AVATARS','ARNITE_AVATAR_CLEANUP_ENABLED','ARNITE_AVATAR_SCOPED_WORKER']
+const configuredFlags = ['ARNITE_ACCOUNT_AVATARS','VITE_ARNITE_ACCOUNT_AVATARS','ARNITE_AVATAR_CLEANUP_ENABLED','ARNITE_AVATAR_SCOPED_WORKER','ARNITE_AVATAR_BLOB_CAPACITY_V3']
 const operationSql = 'select public.arnite_avatar_operation($1::uuid,$2::uuid,$3::text,$4::uuid) as obj'
 const cleanupSql = 'select public.arnite_avatar_cleanup($1::text,$2::uuid,$3::uuid) as obj'
 
@@ -27,7 +27,7 @@ export function hostedAvatarCanaryConfig(env, now) {
   // Explicit build-only test mode. The live process environment and all
   // runtime gates remain untouched; reuse the exact production config checks.
   const config=avatarRuntimeConfig({...env,ARNITE_AVATAR_SCOPED_WORKER:'true',
-    ARNITE_ACCOUNT_AVATARS:'true',VITE_ARNITE_ACCOUNT_AVATARS:'true'},'operation')
+    ARNITE_ACCOUNT_AVATARS:'true',VITE_ARNITE_ACCOUNT_AVATARS:'true',ARNITE_AVATAR_BLOB_CAPACITY_V3:'true'},'operation')
   ensure(config)
   return {config,id,expires}
 }
@@ -40,7 +40,7 @@ async function openRealDependencies(config) {
   // Use the exact tested avatar driver's TLS and bounded connection options.
   const query=sdk.makeScopedPostgresQuery(config.worker, options=>{ sql=postgres(options); return sql })
   if (!sql) throw new Error('Missing canary driver')
-  const storage=sdk.makePrivateAvatarStorage(config.storeId)
+  const storage=sdk.makePrivateAvatarStorage(config.storeId,undefined,500_000)
   const host=config.storeId.replace(/^store_/u,'').toLowerCase()+'.private.blob.vercel-storage.com'
   return {
     identity:()=>sql.unsafe('select current_user::text as worker',[]),
@@ -50,7 +50,7 @@ async function openRealDependencies(config) {
     query,
     encode:async()=>{
       const input=await sharp({create:{width:2,height:2,channels:3,background:'#315578'}}).png().toBuffer()
-      return sdk.encodeProfilePhoto(input,'png')
+      return sdk.encodeProfilePhoto(input,'png',500_000)
     },
     storage,
     anonymousDenied:async key=>{
@@ -91,7 +91,7 @@ export async function runHostedAvatarCanary({env=process.env,now=Date.now,open=o
     }
     phase='sharp'
     const image=await deps.encode()
-    ensure(Buffer.isBuffer(image) && image.length>0 && image.length<=50_000)
+    ensure(Buffer.isBuffer(image) && image.length>0 && image.length<=500_000)
     phase='private-blob'
     ensure(now()<gate.expires)
     // Put may time out after a successful write. Always attempt cleanup of

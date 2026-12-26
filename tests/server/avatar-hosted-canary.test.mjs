@@ -48,7 +48,7 @@ test('canary default no-op uses no provider and rejects other builds and flags',
     {...fixture,ARNITE_AVATAR_HOSTED_CANARY_UNTIL:'2026-12-25T00:00:00Z'},
     {...fixture,ARNITE_AVATAR_HOSTED_CANARY_UNTIL:'2026-12-25T01:00:00Z'},
     {...fixture,ARNITE_AVATAR_HOSTED_CANARY_COMMIT:'b'.repeat(40)}, {...fixture,ARNITE_AVATAR_HOSTED_CANARY_OBJECT:'bad'},
-    {...fixture,ARNITE_ACCOUNT_AVATARS:'true'}, {...fixture,VITE_ARNITE_ACCOUNT_AVATARS:'true'},
+    {...fixture,ARNITE_ACCOUNT_AVATARS:'true'}, {...fixture,VITE_ARNITE_ACCOUNT_AVATARS:'true'}, {...fixture,ARNITE_AVATAR_BLOB_CAPACITY_V3:'true'},
     {...fixture,ARNITE_AVATAR_CLEANUP_ENABLED:'true'}, {...fixture,ARNITE_AVATAR_SCOPED_WORKER:'true'},
     {...fixture,ARNITE_AVATAR_SUPABASE_SERVICE_KEY:'never-use-this'}, {...fixture,BLOB_READ_WRITE_TOKEN:'never-use-this'},
   ]
