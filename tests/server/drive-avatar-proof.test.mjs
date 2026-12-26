@@ -74,3 +74,10 @@ test('catalog OID proof checks denied schema without granting USAGE or data acce
   await assert.rejects(db.query('select * from auth.users'))
  }finally{await db.close()}
 })
+
+test('proof stage reports only the fixed allowlist, never provider diagnostic text',async()=>{
+ const log=[]
+ const deps={verify:async()=>{},storage:{probe:async stage=>{stage('root metadata');stage('secret provider error');throw Error('private token')}},close:async()=>{}}
+ const ok=await runDriveAvatarProof({env:{...env,ARNITE_DRIVE_AVATAR_CANARY_MODE:'check',ARNITE_DRIVE_AVATAR_CANARY_OBJECT:''},now:()=>now,open:async()=>deps,log:m=>log.push(m)})
+ assert.equal(ok,false);assert.deepEqual(log,['Drive avatar proof: failed phase root metadata'])
+})

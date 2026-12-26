@@ -70,12 +70,14 @@ export function makePrivateDriveAvatarStorage({rootId,folderId,getAccessToken,ma
   if(value.nextPageToken||!Array.isArray(value.permissions)||value.permissions.length!==1||
      value.permissions[0].type!=='user'||value.permissions[0].role!=='owner'||value.permissions[0].emailAddress!==OWNER||value.permissions[0].deleted===true)deny()
  }
- async function folders(req,privacy=true){
+ async function folders(req,privacy=true,stage=()=>{}){
+  stage('root metadata')
   const root=await metadata(req,rootId)
   if(!accountOwns(root,rootId)||root.name!=='arnite.me'||root.mimeType!==FOLDER)deny()
+  stage('child metadata')
   const folder=await metadata(req,folderId)
   if(!accountOwns(folder,folderId)||folder.name!=='Profile Photos'||folder.mimeType!==FOLDER||!exactParent(folder,rootId))deny()
-  if(privacy){await privateAcl(req,rootId);await privateAcl(req,folderId)}
+  if(privacy){stage('root ACL');await privateAcl(req,rootId);stage('child ACL');await privateAcl(req,folderId)}
  }
  async function capacity(req,image){
   const about=await json(await req('/drive/v3/about?fields='+encodeURIComponent('user(emailAddress,me),storageQuota(limit,usage)')))
@@ -103,7 +105,7 @@ export function makePrivateDriveAvatarStorage({rootId,folderId,getAccessToken,ma
  }
  return {
   // Read-only readiness; never lists files, downloads content, or creates a grant.
-  async probe(){const req=await context();await folders(req);await capacity(req,{length:MAX_OUTPUT});return true},
+  async probe(stage=()=>{}){stage('token');const req=await context();await folders(req,true,stage);stage('quota');await capacity(req,{length:MAX_OUTPUT});return true},
   async put(key,image){
    const object=objectId(key)
    if(!validImage(image))deny()

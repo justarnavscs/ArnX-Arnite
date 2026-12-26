@@ -89,7 +89,7 @@ export async function runDriveAvatarProof({env=process.env,now=Date.now,open=ope
    phase='cleanup';const row=await deps.reclaim();ensure(row?.object===gate.id)
    await deps.storage.remove(key);ensure((await deps.mapping.lookup(gate.id)).phase==='deleted');passed=true
   }else{
-   phase='folder authorization';ensure(await deps.storage.probe())
+   phase='folder authorization';ensure(await deps.storage.probe(stage=>{if(['token','root metadata','child metadata','root ACL','child ACL','quota'].includes(stage))phase=stage}))
    if(gate.mode==='check'){passed=true}
    else{
     phase='synthetic slot';const row=await deps.claim()
