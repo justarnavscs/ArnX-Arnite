@@ -17,7 +17,7 @@ jobs:
       - run: npm ci
       - run: node --test tests/server/coowner.test.mjs
   native:
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'codex/arnite-coowner-guarded'
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'codex/arnite-coowner-guarded' || github.head_ref == 'codex/arnite-owner-entry-mfa')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -29,4 +29,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: node --test tests/server/owner-entry.test.mjs
       - run: bash tests/integration/provider-coowner-ci.sh
+        env:
+          ARNITE_TEST_OWNER_ENTRY: ${{ github.head_ref == 'codex/arnite-owner-entry-mfa' && 'true' || 'false' }}
