@@ -3,6 +3,7 @@ import { authResult, exchangeCallback, supabase } from '../lib/supabase'
 import { AuthContext } from './authContext'
 import { ACCOUNT_POLICY_VERSION } from '../config/account-policy'
 import { createIdentityReadGuard } from './identity-read-guard.mjs'
+import { readOwnerEntry } from './owner-entry.js'
 
 export default function AuthProvider({ children }) {
   const [state, setState] = useState({ status: 'loading' })
@@ -27,6 +28,11 @@ export default function AuthProvider({ children }) {
         ])
         const row = authResult(profileResult)
         const acknowledged = Boolean(authResult(policyResult))
+        if (row.role === 'owner' && import.meta.env.VITE_ARNITE_OWNER_ENTRY_MFA_ENABLED === 'true') {
+          const assurance = await readOwnerEntry(supabase, user.id)
+          if (!guard.currentRead(ticket)) return
+          if (assurance === 'challenge') { apply({ status: 'owner-entry', user, role: row.role }); return }
+        }
         if (active) setState((previous) => active && guard.currentRead(ticket) ? ({
           status: 'ready', user, role: row.role, profile: { displayName: row.display_name },
           acknowledged: acknowledged || (previous.user?.id === user.id && previous.acknowledged) || false,
