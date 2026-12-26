@@ -14,6 +14,7 @@ import PermissionReminder from '../push/PermissionReminder'
 import { StaffIdleGate } from './StaffIdleSession'
 import { isIdleStaffRole } from './staff-idle.js'
 
+const OwnerSigninGate = lazy(() => import('./OwnerSigninGate'))
 const Blog = lazy(() => import('../blog/Blog'))
 const BlogEditor = lazy(() => import('../blog/BlogEditor'))
 const NewsletterAdmin = lazy(() => import('../newsletter/NewsletterAdmin'))
@@ -60,6 +61,7 @@ function Routes({ path }) {
     return <Redirect to="/signin" />
   }
   if (status === 'error') return <LoadError />
+  if (status === 'owner-entry') return <Suspense fallback={<Shell title="Verify your Owner sign-in">Loading…</Shell>}><OwnerSigninGate key={user.id} userId={user.id} /></Suspense>
   if (PUBLIC_PATHS.includes(path) && path !== '/forgot') return <Redirect to="/account" />
   const workspace = <PrivateWorkspace path={path} user={user} role={role} acknowledged={acknowledged} />
   return isIdleStaffRole(role)
