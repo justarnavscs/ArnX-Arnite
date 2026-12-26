@@ -76,7 +76,7 @@ async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, en
     if ((moderation || staffReview) && path.endsWith('/arnite_profiles') && !new URL(request.url()).searchParams.has('id')) {
       return route.fulfill({ json: [
         { id: ownerId, display_name: 'Fixture owner', email, role, created_at: '2026-12-16T00:00:00Z' },
-        { id: (moderation || staffReview).target, display_name: 'Fixture member', email: 'member@example.test', role: staffReview?.targetRole ?? 'commenter', created_at: '2026-12-16T00:00:00Z' },
+        { id: (moderation || staffReview).target, display_name: 'Fixture member', email: 'member@example.test', role: staffReview?.targetRole ?? moderation?.targetRole ?? 'commenter', created_at: '2026-12-16T00:00:00Z' },
       ] })
     }
     if(staffReview && path.endsWith('/arnite_staff_promotion_status')) {
@@ -622,4 +622,94 @@ test.describe('Drive owner connection',()=>{
   await expect(page.getByRole('heading',{name:'Admin panel',exact:true})).toBeVisible()
   await expect(region(page)).toHaveCount(0);expect(calls).toBe(0)
  })
+})
+
+test.describe('Staff moderation opt-in',()=>{
+ test.skip(process.env.ARNITE_TEST_STAFF_MODERATION!=='true','Dedicated opt-in build')
+ for(const role of ['admin','co_owner','managing_director']){
+  test(role+' receives only projected ordinary actions',async({page})=>{
+   await page.setViewportSize({width:360,height:800})
+   const target='5cc40c89-e769-4106-9126-b21ec457d7a3'
+   await mockOwnerAuth(page,{role,alreadyEnrolled:true,moderation:{enabled:false,target,requests:[]}})
+   let actions=0
+   await page.route('**/api/general-account-controls',async route=>{
+    const b=route.request().postDataJSON()
+    if(b.directory_page!==undefined)return route.fulfill({json:{enabled:true,scope:'native-provider-and-existing-session-revocation',rows:[{id:target,display_name:'Fixture member',email:'member@example.test',role:'commenter',created_at:'2026-12-14'}]}})
+    if(b.targets)return route.fulfill({json:{enabled:true,scope:'native-provider-and-existing-session-revocation',allowed_ids:[target],restrictions:[]}})
+    actions++;return route.fulfill({status:503,json:{error:'Not confirmed'}})
+   })
+   await logIn(page);await page.goto('/admin')
+   if(role!=='managing_director')await page.getByRole('button',{name:'Users',exact:true}).click()
+   await page.getByRole('button',{name:'Manage Fixture member'}).click()
+   await expect(page.getByRole('region',{name:'Moderate Fixture member'})).toBeVisible()
+   await expect(page.getByRole('region',{name:'Moderate Fixture owner'})).toHaveCount(0)
+   if(role==='managing_director'){
+    await expect(page.getByRole('region',{name:'Role hierarchy'})).toBeVisible()
+    await expect(page.getByRole('combobox',{name:'Role for Fixture member'})).toHaveCount(0)
+   }
+   await expect(page.getByRole('button',{name:'Assign Co-owner'})).toHaveCount(0)
+   await page.getByRole('region',{name:'Moderate Fixture member'}).getByRole('button',{name:'Ban',exact:true}).click()
+   await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click()
+   expect(actions).toBe(0)
+  })
+ }
+ for(const [role,targetRole,allowed] of [['owner','co_owner',true],['owner','admin',true],['owner','managing_director',true],['co_owner','admin',true],['co_owner','managing_director',true],['admin','admin',false],['admin','managing_director',false],['co_owner','co_owner',false]]){
+  test(role+' direct '+targetRole+' server projection '+allowed,async({page})=>{
+   await page.setViewportSize({width:360,height:800})
+   const target='5cc40c89-e769-4106-9126-b21ec457d7a3'
+   await mockOwnerAuth(page,{role,alreadyEnrolled:true,moderation:{enabled:false,target,targetRole,requests:[]}})
+   let actions=0
+   await page.route('**/api/general-account-controls',async route=>{
+    const b=route.request().postDataJSON()
+    if(b.targets)return route.fulfill({json:{enabled:true,scope:'native-provider-and-existing-session-revocation',allowed_ids:allowed?[target]:[],restrictions:[]}})
+    actions++;return route.fulfill({status:503,json:{error:'Not confirmed'}})
+   })
+   await logIn(page);await page.goto('/admin')
+   await page.getByRole('button',{name:'Users',exact:true}).click()
+   const manage=page.getByRole('button',{name:'Manage Fixture member'})
+   const section=page.getByRole('region',{name:'Moderate Fixture member'})
+   if(allowed){
+    await manage.click();await expect(section).toBeVisible()
+    await section.getByRole('button',{name:'Ban',exact:true}).click()
+    await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click()
+   }else{
+    await expect(page.getByText('Fixture member')).toBeVisible()
+    if(await manage.count())await manage.click()
+    await expect(section).toHaveCount(0)
+   }
+   expect(actions).toBe(0)
+  })
+ }
+
+})
+
+
+test('MD combined directory preserves read access and separate ordinary moderation only',async({page})=>{
+ test.skip(process.env.ARNITE_TEST_STAFF_MODERATION!=='true'||process.env.ARNITE_TEST_STAFF_DIRECTORY!=='true','Dedicated combined opt-in build')
+ await page.setViewportSize({width:360,height:800})
+ const member='5cc40c89-e769-4106-9126-b21ec457d7a3',staff='5cc40c89-e769-4106-9126-b21ec457d7a4'
+ await mockOwnerAuth(page,{role:'managing_director',alreadyEnrolled:true})
+ const rows=[{id:member,display_name:'Fixture member',email:'member@example.test',role:'commenter',last_sign_in_at:null},{id:staff,display_name:'Fixture staff',email:'staff@example.test',role:'admin',last_sign_in_at:null}]
+ await page.route('**/rpc/arnite_staff_directory_ready',route=>route.fulfill({json:true}))
+ await page.route('**/rpc/arnite_staff_directory_page',route=>route.fulfill({json:rows}))
+ let actions=0,canaryCalls=0,projections=0
+ await page.route('**/api/account-controls',route=>{canaryCalls++;return route.abort()})
+ await page.route('**/api/general-account-controls',route=>{
+  const body=route.request().postDataJSON()
+  if(body.targets){projections++;return route.fulfill({json:{enabled:true,scope:'native-provider-and-existing-session-revocation',allowed_ids:[member,staff],restrictions:[]}})}
+  actions++;return route.fulfill({status:503,json:{error:'Not confirmed'}})
+ })
+ await logIn(page);await page.goto('/admin')
+ await expect(page.getByRole('region',{name:'Role hierarchy'})).toBeVisible()
+ await page.getByRole('button',{name:'Users',exact:true}).click()
+ await expect(page.getByText('Fixture staff',{exact:true})).toBeVisible()
+ await page.getByRole('button',{name:'Manage Fixture member'}).click()
+ const ordinary=page.getByRole('region',{name:'Moderate Fixture member'})
+ await expect(ordinary).toBeVisible()
+ await expect(page.getByRole('button',{name:'Manage Fixture staff'})).toHaveCount(0)
+ await expect(page.getByRole('combobox',{name:/Role for Fixture/})).toHaveCount(0)
+ await expect(page.getByRole('button',{name:'Assign Co-owner'})).toHaveCount(0)
+ await ordinary.getByRole('button',{name:'Suspend',exact:true}).click()
+ await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click()
+ expect(actions).toBe(0);expect(canaryCalls).toBe(0);expect(projections).toBeGreaterThan(0)
 })
