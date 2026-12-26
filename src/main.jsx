@@ -9,6 +9,7 @@ import { listenForInstall } from './install'
 import { listenForGlassFeedback } from './glass-feedback'
 import { listenForTouchFeedback } from './touch-feedback'
 import App from './App.jsx'
+import RenderFailureBoundary, { reportRenderFailure } from './RenderFailureBoundary.js'
 
 applyPreferences(readPreferences())
 listenForInstall()
@@ -26,12 +27,18 @@ window.addEventListener('storage', () => applyPreferences(readPreferences()))
 const container = document.getElementById('root')
 const app = (
   <StrictMode>
-    <App />
+    <RenderFailureBoundary><App /></RenderFailureBoundary>
   </StrictMode>
 )
 
-if (container.hasChildNodes()) hydrateRoot(container, app)
-else createRoot(container).render(app)
+// React 19: do not print raw errors or component stacks in browser logs.
+const rootOptions = {
+  onCaughtError: reportRenderFailure,
+  onUncaughtError: reportRenderFailure,
+  onRecoverableError: reportRenderFailure,
+}
+if (container.hasChildNodes()) hydrateRoot(container, app, rootOptions)
+else createRoot(container, rootOptions).render(app)
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
