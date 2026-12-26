@@ -28,13 +28,24 @@ function decodedBody(req) {
 }
 
 function responseFor(error) {
+  if (error?.code === 'PT428') return [403, 'Verify a fresh authenticator in Your account before sending.']
   if (error?.code === 'PT429') return [429, 'Too many changes. Wait and try again.']
   if (error?.code === 'PT409') return [409, 'This action was already attempted or exceeded the subscription limit.']
   if (error?.code === '42501') return [403, 'This account cannot make the change.']
   return [503, 'The server could not confirm the change.']
 }
 
-export function pushHandler({ backend, settings, delivery, canaryGuard = false } = {}) {
+export function coownerPushProof(claims, actor, now = Math.floor(Date.now()/1000)) {
+  if (!claims || claims.sub !== actor || claims.role !== 'authenticated' ||
+      claims.aud !== 'authenticated' || claims.aal !== 'aal2' ||
+      claims.is_anonymous !== false || claims.client_id != null ||
+      !uuid.test(claims.session_id ?? '') || !Number.isSafeInteger(claims.exp) || claims.exp <= now) return null
+  const proof = Math.max(-Infinity, ...(Array.isArray(claims.amr) ? claims.amr : [])
+    .filter(x => x?.method === 'totp' && Number.isSafeInteger(x.timestamp)).map(x => x.timestamp))
+  return proof < now-300 || proof > now+10 ? null : { session_ref: claims.session_id, proof_at: proof }
+}
+
+export function pushHandler({ backend, settings, delivery, canaryGuard = false, delegatedPush = false } = {}) {
   return async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, max-age=0')
     res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -86,7 +97,14 @@ export function pushHandler({ backend, settings, delivery, canaryGuard = false }
       if (!settings.vapid) return reply(503, { error: 'Browser notifications are not enabled yet.' })
       const role = await backend.from('arnite_profiles').select('role').eq('id', actor).maybeSingle()
       if (role.error) throw role.error
-      if (role.data?.role !== 'owner') return reply(403, { error: 'Only the site owner can send browser notifications.' })
+      const delegated = canaryGuard && delegatedPush && role.data?.role === 'co_owner'
+      if (role.data?.role !== 'owner' && !delegated) return reply(403, { error: delegatedPush && canaryGuard ? 'This account cannot send browser notifications.' : 'Only the site owner can send browser notifications.' })
+      let proof = null
+      if (delegated) {
+        const signed = await backend.auth.getClaims(token)
+        proof = !signed.error && coownerPushProof(signed.data?.claims, actor)
+        if (!proof) return reply(403, { error: 'Verify a fresh authenticator in Your account before sending.' })
+      }
       let post
       if (input.kind === 'post') {
         if (typeof input.postId !== 'string' || !uuid.test(input.postId)) return reply(400, { error: 'Select a published article.' })
@@ -96,7 +114,7 @@ export function pushHandler({ backend, settings, delivery, canaryGuard = false }
       }
       const payload = composePayload(input, post)
       if (!payload) return reply(400, { error: 'Supply a short update or select a published article.' })
-      const claim = await backend.rpc('arnite_claim_push_broadcast', { actor, request_id: input.requestId })
+      const claim = await backend.rpc(delegated ? 'arnite_claim_coowner_push' : 'arnite_claim_push_broadcast', { actor, request_id: input.requestId, ...(delegated ? proof : {}) })
       if (claim.error?.code === 'PT429') {
         // The caller's own activity log provides the precise last claim time.
         res.setHeader('Retry-After', '300')
@@ -112,7 +130,7 @@ export function pushHandler({ backend, settings, delivery, canaryGuard = false }
       // This records observations only: never retry a send because logging failed.
       // Older deployments/migrations may not yet support this RPC.
       try {
-        const recorded = backend.rpc('arnite_record_push_activity', {
+        const recorded = backend.rpc(delegated ? 'arnite_record_coowner_push' : 'arnite_record_push_activity', {
           actor, request_id: input.requestId, attempted_count: totals.attempted,
           accepted_count: totals.accepted, expired_count: totals.expired,
           failed_count: totals.failed, cleanup_count: totals.cleanupFailures,
@@ -131,7 +149,7 @@ export function pushHandler({ backend, settings, delivery, canaryGuard = false }
 export function createConfiguredPushHandler(env = process.env) {
   const settings = loadSettings(env)
   const approved = configuredBrowserOrigin(settings.origin, env)
-  return pushHandler({ backend: makeBackend(env), settings: approved ? settings : { origin: '', vapid: undefined }, canaryGuard: env.ARNITE_CANARY_PHASE2_SERVICE_GUARD === 'true' })
+  return pushHandler({ backend: makeBackend(env), settings: approved ? settings : { origin: '', vapid: undefined }, canaryGuard: env.ARNITE_CANARY_PHASE2_SERVICE_GUARD === 'true', delegatedPush: env.ARNITE_COOWNER_PUSH_ENABLED === 'true' && env.ARNITE_CANARY_PHASE2_SERVICE_GUARD === 'true' })
 }
 
 export default createConfiguredPushHandler()
