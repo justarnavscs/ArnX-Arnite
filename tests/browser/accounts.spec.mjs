@@ -102,7 +102,7 @@ test('signup and password recovery send PKCE requests and process the callback',
   expect(recover.body.code_challenge).toBeTruthy()
 
   await page.goto('/reset?code=some-test-code')
-  await page.getByLabel('New password').fill('Replacement-password-123!')
+  await page.getByLabel('New password', { exact: true }).fill('Replacement-password-123!')
   await page.getByLabel('Confirm password').fill('Replacement-password-123!')
   const resetPassword = page.getByLabel('New password', { exact: true })
   await page.getByRole('button', { name: 'Show new password', exact: true }).click()
@@ -174,7 +174,7 @@ test('uses the original recovery link directly on Arnite', async ({ page }) => {
     'https://arnite-test.example/auth/v1/verify?token=test-recovery&type=recovery&redirect_to=http%3A%2F%2Flocalhost%3A3000',
   )
   await page.getByRole('button', { name: 'Verify reset', exact: true }).click()
-  await page.getByLabel('New password').fill('Replacement-password-123!')
+  await page.getByLabel('New password', { exact: true }).fill('Replacement-password-123!')
   await page.getByLabel('Confirm password').fill('Replacement-password-123!')
   await page.getByRole('button', { name: 'Update password' }).click()
   await expect(page).toHaveURL(/\/account$/)
@@ -219,7 +219,7 @@ test('a recovery code can reset the password before the account-policy gate', as
     'https://arnite-test.example/auth/v1/verify?token=test-recovery&type=recovery',
   )
   await page.getByRole('button', { name: 'Verify reset', exact: true }).click()
-  await page.getByLabel('New password').fill('New-test-password-123!')
+  await page.getByLabel('New password', { exact: true }).fill('New-test-password-123!')
   await page.getByLabel('Confirm password').fill('New-test-password-123!')
   await page.getByRole('button', { name: 'Update password' }).click()
   await expect(page.getByRole('heading', { name: 'Review the account policies' })).toBeVisible()
