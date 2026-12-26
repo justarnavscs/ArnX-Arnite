@@ -50,6 +50,19 @@ function sql(statement, label) {
   assert.equal(r.status,0,label)
 }
 
+// DDL is confined to the disposable container. PostgREST can return PGRST202
+// until its asynchronous schema cache reloads. Wait only on that exact code
+// and only for the first read after applying the local proposal.
+async function readAfterLocalDDL(read) {
+  sql("notify pgrst, 'reload schema';", 'Request local schema cache refresh')
+  let result = await read()
+  for (let i = 0; i < 12 && result?.error?.code === 'PGRST202'; i++) {
+    await sleep(500)
+    result = await read()
+  }
+  return result
+}
+
 function otp(secret) {
   // Native RFC 6238 over the Auth-issued test-only, in-memory TOTP seed.
   const normalized = typeof secret==='string' ? secret.toUpperCase().replace(/=+$/u,'') : ''
@@ -119,7 +132,7 @@ test('local GoTrue: pinned owner fresh proof, Co-owner native factor and protect
  sql(readFileSync('supabase/proposals/arnite_managing_director.sql','utf8'),'Install exact local MD proposal')
  sql(readFileSync('supabase/proposals/arnite_staff_promotion_status.sql','utf8'),'Install read-only staff eligibility proposal')
  const status=(client,kind='co_owner',target=delegated.id)=>client.rpc('arnite_staff_promotion_status',{target,kind})
- assert.equal(staticResult(await status(o),'Disabled Co-owner readiness'),'unavailable')
+ assert.equal(staticResult(await readAfterLocalDDL(()=>status(o)),'Disabled Co-owner readiness'),'unavailable')
  sql('update arnite_private.coowner_config set enabled=true','Enable disposable gate')
  assert.equal(staticResult(await status(o),'AAL1 original owner checks readiness without a role mutation'),'needs_authenticators')
  assert.equal(staticResult(await status(o,'managing_director'),'Disabled MD readiness'),'unavailable')
@@ -173,7 +186,7 @@ test('local GoTrue: pinned owner fresh proof, Co-owner native factor and protect
    const directory=client=>client.from('arnite_profiles').select('id').eq('id',target.id);
    const freshOwner=sessionClient(keys.anon);
    const aal1=await signIn(freshOwner,owner);
-   assert.equal(staticResult(await entry(freshOwner),'Default off'),'disabled');
+   assert.equal(staticResult(await readAfterLocalDDL(()=>entry(freshOwner)),'Default off'),'disabled');
    assert.equal(staticResult(await directory(freshOwner),'Default-off directory').length,1);
    sql('update arnite_private.owner_entry_config set enabled=true','Activate only disposable local fence');
    assert.equal(staticResult(await entry(freshOwner),'Owner password session needs TOTP'),'challenge');
