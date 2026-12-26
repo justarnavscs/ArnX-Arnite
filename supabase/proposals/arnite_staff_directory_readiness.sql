@@ -46,7 +46,7 @@ GRANT EXECUTE ON FUNCTION public.arnite_staff_directory_ready() TO authenticated
 
 CREATE FUNCTION arnite_private.staff_directory_page(role_filter text, sort_key text, search_term text, search_field text, page_offset integer, page_limit integer)
 RETURNS TABLE(id uuid,email text,display_name text,role text,last_sign_in_at timestamptz)
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
 BEGIN
   PERFORM arnite_private.staff_directory_ready();
   IF role_filter IS NULL OR role_filter NOT IN ('all','owner','co_owner','managing_director','admin','writer','moderator','commenter','viewer')
@@ -68,14 +68,14 @@ BEGIN
       CASE WHEN sort_key='nameDesc' THEN p.display_name END DESC NULLS LAST,
       CASE WHEN sort_key='emailAsc' THEN p.email END ASC NULLS LAST,
       p.id ASC LIMIT page_limit OFFSET page_offset;
-END $;
+END $$;
 REVOKE ALL ON FUNCTION arnite_private.staff_directory_page(text,text,text,text,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION arnite_private.staff_directory_page(text,text,text,text,integer,integer) TO authenticated;
 CREATE FUNCTION public.arnite_staff_directory_page(role_filter text,sort_key text,search_term text,search_field text,page_offset integer,page_limit integer)
 RETURNS TABLE(id uuid,email text,display_name text,role text,last_sign_in_at timestamptz)
-LANGUAGE sql STABLE SET search_path='' AS $
+LANGUAGE sql STABLE SET search_path='' AS $$
  SELECT * FROM arnite_private.staff_directory_page(role_filter,sort_key,search_term,search_field,page_offset,page_limit)
-$;
+$$;
 REVOKE ALL ON FUNCTION public.arnite_staff_directory_page(text,text,text,text,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.arnite_staff_directory_page(text,text,text,text,integer,integer) TO authenticated;
 COMMIT;
