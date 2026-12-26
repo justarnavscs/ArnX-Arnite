@@ -51,7 +51,7 @@ alter table storage.objects enable row level security;
 STORAGE_FIXTURE
 cp docs/rollouts/arnite-staff-moderation.sql "$work/supabase/migrations/20261224070300_staff_native.sql"
 fi
-python3 - "$work/supabase/config.jsonc" "$overrides" <<'PATCH_CONFIG'
+python3 - "$work/supabase/config.jsonc" "$overrides" "$native" <<'PATCH_CONFIG'
 import json, pathlib, re, sys, tomllib
 p = pathlib.Path(sys.argv[1])
 text = p.read_text()
@@ -70,6 +70,10 @@ def merge(target, patch):
         else:
             target[key] = value
 merge(defaults, overrides)
+# This disposable native provider uses the actual Storage service and its own
+# schema migrations; there are no seeded buckets, objects, or uploads.
+if sys.argv[3] == "true":
+    defaults.setdefault("storage", {})["enabled"] = True
 p.write_text(json.dumps(defaults, indent=2) + "\n")
 PATCH_CONFIG
 node --input-type=module - "$work/supabase/provider-signing-keys.json" <<'KEYGEN'
@@ -89,8 +93,8 @@ clean_up() {
 }
 trap clean_up EXIT
 if [[ "$native" == true ]]; then
-  start_args=(start --runtime native --eager --exclude realtime,storage,functions,studio,analytics,pooler)
-  echo 'Starting Supabase CLI 3.7.0 verified native local services'
+  start_args=(start --runtime native --eager --exclude realtime,functions,studio,analytics,pooler)
+  echo 'Starting Supabase CLI 3.7.0 verified native local services including Storage'
 else
   start_args=(start --exclude realtime,storage-api,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor)
   echo 'Starting Supabase CLI 3.7.0 local services'
@@ -141,7 +145,10 @@ import json, pathlib, sys
 status = json.loads(pathlib.Path(sys.argv[1]).read_text())
 if status.get('runtime') != 'native':
     raise SystemExit('Expected verified native provider runtime.')
-print('Verified native provider runtime; exact CLI pin 3.7.0.')
+storage = [service for service in status.get('services', []) if service.get('service') == 'storage']
+if len(storage) != 1 or storage[0].get('state') != 'running' or storage[0].get('health') != 'healthy':
+    raise SystemExit('Expected actual running healthy native Storage service.')
+print('Verified native provider and Storage runtime; exact CLI pin 3.7.0.')
 VERIFY_RUNTIME
   # Artifact download verification is native CLI's own checksum path. Do not print
   # stack JSON, connection credentials, test seeds, or raw logs.
@@ -171,14 +178,9 @@ const catalog=async()=>db`select r.rolname::text as table_owner,current_user::te
 const roleName=value=>typeof value==='string'&&/^[a-z_][a-z0-9_]{0,62}$/.test(value)?value:'unknown'
 let stage='catalog'
 try {
-  let rows=await catalog()
-  if (rows.length===0) {
-    stage='absent storage fixture creation'
-    await db.unsafe("create schema if not exists storage;create table storage.objects(id uuid primary key);alter table storage.objects enable row level security",[],{simple:true})
-    rows=await catalog()
-    console.log('Created absent disposable storage fixture with RLS.')
-  } else console.log('Existing native storage relation retained; no ownership or grants modified.')
-  if (rows.length!==1) throw Error('Expected one storage relation')
+  const rows=await catalog()
+  if (rows.length!==1) throw Error('Actual native Storage service did not initialize storage.objects')
+  console.log('Actual native storage relation retained; no ownership or grants modified.')
   const row=rows[0]
   console.log('Disposable storage catalog:',JSON.stringify({
     table_owner:roleName(row.table_owner),current_role:roleName(row.current_role),
