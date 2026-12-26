@@ -16,6 +16,7 @@ async function mock(page,role){
    {id:owner,role:'owner',display_name:'Protected Creator',email:'creator@example.invalid',created_at:'2026-12-14T00:00:00Z'}
   ]})
   if(p.endsWith('/arnite_set_managing_director')){calls.push(req.postDataJSON());return route.fulfill({status:428,json:{code:'PT428',message:'verify'}})}
+  if(p.endsWith('/arnite_staff_promotion_status')){expect(req.postDataJSON()).toEqual({target,kind:'managing_director'});return route.fulfill({json:'eligible'})}
   if(p.endsWith('/arnite_owner_notification_activity'))return route.fulfill({json:[]})
   if(p.endsWith('/arnite_posts'))return route.fulfill({json:[]})
   if(p.endsWith('/arnite_site_versions'))return route.fulfill({json:[{stage:'draft',revision:1,content:{}},{stage:'published',revision:0,content:{}}]})
@@ -53,18 +54,19 @@ test('Owner only can assign MD with distinct confirmation and no false success',
  test.skip(process.env.ARNITE_TEST_MD_OFF === 'true','Enabled build checks')
  const calls=await mock(page,'owner')
  await page.goto('/admin')
+ await page.getByRole('button',{name:'Manage Target Admin'}).click()
  const action=page.getByRole('button',{name:'Assign Managing Director'})
  await expect(action).toBeVisible()
- page.once('dialog',dialog=>dialog.accept())
  await action.click()
  await expect(page.getByText(/Verify a fresh owner authenticator/)).toBeVisible()
- expect(calls).toEqual([{target,expected_role:'admin',promote:true}])
+ expect(calls).toEqual([])
 })
 test('Co-owner cannot promote Managing Director and MD is not in ordinary role selector',async({page})=>{
  test.skip(process.env.ARNITE_TEST_MD_OFF === 'true','Enabled build checks')
  const calls=await mock(page,'co_owner')
  await page.goto('/admin')
  await expect(page.getByRole('heading',{name:'Admin panel'})).toBeVisible()
+ await page.getByRole('button',{name:'Manage Target Admin'}).click()
  await expect(page.getByRole('button',{name:'Assign Managing Director'})).toHaveCount(0)
  await expect(page.getByRole('combobox',{name:'Role for Target Admin'}).getByRole('option',{name:'Managing Director'})).toHaveCount(0)
  expect(calls).toEqual([])

@@ -78,3 +78,43 @@ test('unsupported, signed, and cross-origin cover URLs stay out of no-JS markup'
     assert.match(result.html, /www\.arnite\.me\/logo\.png/)
   }
 })
+
+test('first visit during upstream failure has a static retry page with public navigation only', async () => {
+  for (const request of [
+    async () => Response.json([{ ...post, title:'must-not-leak' }], { status:503 }),
+    async () => { throw new Error('upstream private diagnostic') },
+    async () => new Response('{bad-json', { status:200 }),
+  ]) {
+    for (const path of ['/blog', '/blog/' + id]) {
+      const out = { headers:{} }
+      await articleHandler({ env, request, shell })({ url:path, method:'GET' }, {
+        setHeader(k,v) { out.headers[k] = v }, status(n) { out.status = n; return this },
+        end() {}, send(html) { out.html = html },
+      })
+      assert.equal(out.status,503)
+      assert.equal(out.headers['Retry-After'],'60')
+      assert.match(out.headers['Cache-Control'],/no-store/)
+      assert.match(out.headers['Content-Security-Policy'],/script-src 'none'/)
+      assert.equal(out.headers['X-Arnite-Public-Reading'],undefined)
+      assert.match(out.html,/Blog temporarily unavailable/)
+      assert.match(out.html,/href="\/books\.html"/)
+      assert.match(out.html,/href="\/"/)
+      assert.ok(out.html.includes('href="' + path + '">Try again'))
+      assert.doesNotMatch(out.html,/<script|<form|id="root"|must-not-leak|upstream private diagnostic|arnite-public-reading|sb_publishable_fixture/)
+    }
+  }
+  const missing = await run('/blog/' + id, [])
+  assert.equal(missing.status,404)
+  assert.equal(missing.headers['X-Robots-Tag'],'noindex')
+  assert.doesNotMatch(missing.html,/Blog temporarily unavailable/)
+})
+test('missing shell also degrades safely; HEAD does not send a response body', async () => {
+  const out={headers:{}}
+  const response={setHeader(k,v) { out.headers[k]=v },status(n) { out.status=n;return this },
+    end(){out.ended=true},send(html){out.html=html}}
+  await articleHandler({ env, shell:async()=>{throw new Error('shell missing')}, request:async()=>{throw new Error('unexpected request')} })({url:'/blog',method:'HEAD'},response)
+  assert.equal(out.status,503)
+  assert.equal(out.ended,true)
+  assert.equal(out.html,undefined)
+  assert.equal(out.headers['X-Arnite-Public-Reading'],undefined)
+})

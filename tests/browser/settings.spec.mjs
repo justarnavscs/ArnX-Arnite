@@ -4,7 +4,11 @@ test('appearance settings persist, reset independently and never request ads by 
   const outbound = []
   await page.route('https://**', route => { outbound.push(route.request().url()); return route.abort() })
   await page.setViewportSize({width: 320, height: 760})
-  await page.goto('/')
+  const response = await page.goto('/')
+  expect(response.status()).toBe(200)
+  expect(await response.text()).toMatch(/<meta name="google-adsense-account" content="ca-pub-3910529261266907"\s*\/?\s*>/)
+  await expect(page.locator('head meta[name="google-adsense-account"]')).toHaveCount(1)
+  await expect(page.locator('head script[src*="googlesyndication.com"]')).toHaveCount(0)
   await page.getByRole('button', { name: 'Next feature' }).click()
   await expect(page.locator('.spotlight')).toContainText('JARVIS')
   await page.getByRole('link', {name:'Settings',exact:true}).first().click()

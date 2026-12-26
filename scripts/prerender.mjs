@@ -28,6 +28,12 @@ await fs.writeFile(htmlPath, updated, 'utf8');
 await fs.rm(path.join(root, 'dist-server'), { recursive: true, force: true });
 console.log('Prerendered portfolio HTML into dist/index.html');
 
+// Ownership verification is static and must never boot the ad provider during build.
+const publisherMarker = /<meta name="google-adsense-account" content="ca-pub-3910529261266907"\s*\/?\s*>/g;
+if ([...updated.matchAll(publisherMarker)].length !== 1 || /<script\b[^>]*\bsrc=["'][^"']*googlesyndication\.com/i.test(updated)) {
+  throw new Error('Missing or active AdSense ownership verification in the public homepage.');
+}
+
 // Pin the fetched entry points, including the CSS and Vite modulepreload links.
 // Build an exact allowlist for the offline public homepage. Never cache auth HTML.
 const digest = bytes => createHash('sha384').update(bytes).digest('base64');

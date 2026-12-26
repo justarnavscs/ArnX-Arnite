@@ -1,12 +1,17 @@
-// Vercel private Blob rollout reference. Until dependencies are installed and hosted checks pass,
-// api/avatar.mjs intentionally does not import or call this module.
+// Private production Blob adapter. Route flags and environment pinning are
+// checked before loading this module; credentials never reach a browser.
 import { createClient } from '@supabase/supabase-js'
 import { put as blobPut, get as blobGet, del as blobDel } from '@vercel/blob'
 import sharp from 'sharp'
-import { configuredBrowserOrigin } from '../../server/browser-origin.mjs'
+import postgres from 'postgres'
+import { makeScopedAvatarLedger } from './arnite-avatar-scoped-ledger.mjs'
+import { avatarRuntimeConfig } from '../../server/avatars/config.mjs'
 import { validateRasterContainer, MAX_PIXELS } from '../../server/avatars/raster.mjs'
-import { avatarHandler, MAX_OUTPUT } from '../../server/avatars/handler.mjs'
+import { avatarHandler, avatarPilotReporter, MAX_OUTPUT } from '../../server/avatars/handler.mjs'
 import { runAvatarCleanup } from '../../server/avatars/cleanup.mjs'
+import { makePrivateDriveAvatarStorage } from '../../server/avatars/drive-storage.mjs'
+import { makeDriveAvatarToken } from '../../server/avatars/drive-token.mjs'
+import { makeDriveAvatarGateway, driveAvatarQueries } from '../../server/avatars/drive-gateway.mjs'
 
 const ABORT_MS = 4000
 const rasterTypes = new Set(['jpeg', 'png', 'webp'])
@@ -90,57 +95,86 @@ export function makePrivateAvatarStorage(storeId, sdk = { put: blobPut, get: blo
   }
 }
 
+// The pool is lazy and bounded to one connection per function instance. No
+// direct database session is opened before validated auth or authorized cron.
+const workerPools = new WeakMap()
+const permittedSql = new Set([
+  'select public.arnite_avatar_operation($1::uuid,$2::uuid,$3::text,$4::uuid) as obj',
+  'select public.arnite_avatar_cleanup($1::text,$2::uuid,$3::uuid) as obj'
+])
+export function makeScopedPostgresQuery(worker, driver = postgres, mode='blob') {
+  if(!['blob','drive'].includes(mode))throw new TypeError('Invalid worker mode')
+  const allowed=mode==='drive'?driveAvatarQueries:permittedSql
+  const sql = driver({
+    host:worker.host,port:worker.port,database:worker.database,username:worker.user,password:worker.password,
+    ssl:worker.ssl,prepare:false,fetch_types:false,max:1,
+    connect_timeout:3,queue_timeout:4,idle_timeout:5,max_lifetime:60,
+    query_timeout:4,cancel_timeout:1,debug:false,onnotice:()=>{},
+    connection:{application_name:worker.application_name,statement_timeout:'3500'},
+  })
+  return async (text,values,signal) => {
+    if (!allowed.has(text) || !Array.isArray(values) || signal?.aborted) throw new Error('Invalid worker query')
+    const pending=sql.unsafe(text,values)
+    const abort=()=>{try{Promise.resolve(pending.cancel()).catch(()=>{})}catch{/* query deadline still applies */}}
+    signal?.addEventListener('abort',abort,{once:true})
+    try {
+      if (signal?.aborted) { abort(); throw new Error('Worker query aborted') }
+      const rows=await pending
+      if (signal?.aborted) throw new Error('Worker query aborted')
+      return {rows:Array.from(rows)}
+    } finally { signal?.removeEventListener('abort',abort) }
+  }
+}
 function configuredProvider(env, purpose) {
-  const flag = purpose === 'cleanup' ? 'ARNITE_AVATAR_CLEANUP_ENABLED' : 'ARNITE_ACCOUNT_AVATARS'
-  if (env[flag] !== 'true' || env.VERCEL !== '1' || env.VERCEL_ENV !== 'production') return null
+  const config = avatarRuntimeConfig(env,purpose)
+  if (!config) return null
   try {
-    const origin = configuredBrowserOrigin(env.ARNITE_AVATAR_ORIGIN || 'https://www.arnite.me', env)
-    const url = new URL(env.VITE_SUPABASE_URL)
-    // Hosted Vercel Functions obtain project OIDC from request context inside
-    // the SDK call, not from a stored VERCEL_OIDC_TOKEN environment value.
-    // Require production runtime, exact pinned store and no static/URL override.
-    const storeId = env.ARNITE_AVATAR_BLOB_STORE_ID
-    if (!origin || url.protocol !== 'https:' || !/^[a-z0-9]+\.supabase\.co$/u.test(url.hostname) ||
-        url.href !== url.origin + '/' || !env.ARNITE_AVATAR_SUPABASE_SERVICE_KEY ||
-        !normalizedStoreId(storeId) || normalizedStoreId(storeId) !== normalizedStoreId(env.BLOB_STORE_ID) ||
-        env.BLOB_READ_WRITE_TOKEN || env.VERCEL_BLOB_API_URL || env.NEXT_PUBLIC_VERCEL_BLOB_API_URL) return null
-    const backend = createClient(url.href, env.ARNITE_AVATAR_SUPABASE_SERVICE_KEY, {
+    const { origin, url, key, storeId, worker, stageActor, mode, drive, legacyBlob } = config
+    const backend = createClient(url, key, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       global: { fetch: (resource, init) => fetch(resource, {
         ...init, redirect: 'error', signal: init?.signal
           ? AbortSignal.any([init.signal, AbortSignal.timeout(ABORT_MS)]) : AbortSignal.timeout(ABORT_MS),
       }) },
     })
-    const storage = makePrivateAvatarStorage(storeId)
-    async function rpc(name, payload, signal) {
-      let query = backend.rpc(name, payload)
-      if (signal) query = query.abortSignal(signal)
-      const result = await query
-      if (result.error) throw result.error
-      return result.data
+    // No database credentials enter the Supabase/Auth client. Rotation is by
+    // deployment; if environment values unexpectedly change, fail closed.
+    let pooled=workerPools.get(env)
+    if(pooled && (JSON.stringify(pooled.worker)!==JSON.stringify(worker)||pooled.mode!==mode)) return null
+    if(!pooled) {
+      pooled={worker,mode,query:makeScopedPostgresQuery(worker,postgres,mode)}
+      workerPools.set(env,pooled)
     }
+    let storage,ledgerQuery=pooled.query
+    if(mode==='drive'){
+      const gateway=makeDriveAvatarGateway(pooled.query,drive)
+      const obtain=makeDriveAvatarToken({readVault:gateway.readVault,key:drive.key,keyVersion:drive.keyVersion,
+        expectedOwner:drive.owner,expectedSubject:drive.subject,clientId:drive.clientId,clientSecret:drive.clientSecret})
+      const legacy=legacyBlob?makePrivateAvatarStorage(storeId):null
+      storage=makePrivateDriveAvatarStorage({rootId:drive.rootId,folderId:drive.folderId,getAccessToken:obtain,
+        mapping:gateway.mapping,legacyRead:legacy?.read,legacyRemove:legacy?.remove})
+      ledgerQuery=gateway.ledgerQuery
+    }else storage=makePrivateAvatarStorage(storeId)
+    const report=avatarPilotReporter(stageActor)
+    const ledger=makeScopedAvatarLedger({auth:backend.auth,query:ledgerQuery,report})
     const cleanupIo = {
-      claim: (operation,candidate,claim_ref,signal) => rpc('arnite_avatar_cleanup',{operation,candidate,claim_ref},signal),
+      claim: ledger.cleanup,
       remove: storage.remove,
-      acknowledge: (candidate,claim_ref,signal) => rpc('arnite_avatar_cleanup',{operation:'ack',candidate,claim_ref},signal),
+      acknowledge: (candidate,claim_ref,signal) => ledger.cleanup('ack',candidate,claim_ref,signal),
     }
     if (purpose === 'cleanup') return { cleanupDaily: () => runAvatarCleanup(cleanupIo) }
     return {
       origin,
+      report,
       cleanup: candidate => {
         if (typeof candidate !== 'string') throw new Error('Invalid cleanup key')
         return runAvatarCleanup(cleanupIo,{candidate})
       },
-      identity: async token => {
-        const [user, claims] = await Promise.all([backend.auth.getUser(token), backend.auth.getClaims(token)])
-        const id = user.data?.user?.id
-        const proof = claims.data?.claims
-        if (user.error || claims.error || !id || proof?.sub !== id || proof?.role !== 'authenticated' ||
-          proof?.is_anonymous === true || proof?.client_id != null) return null
-        return { actor: id, session: proof.session_id }
+      identity:async token=>{
+        const principal=await ledger.identity(token)
+        return !stageActor || principal?.actor===stageActor ? principal : null
       },
-      operation: ({ actor, session }, operation, candidate = null) =>
-        rpc('arnite_avatar_operation', { actor, browser_session: session, operation, candidate }),
+      operation: ledger.operation,
       encode: encodeProfilePhoto,
       put: storage.put,
       read: storage.read,

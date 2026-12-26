@@ -15,7 +15,7 @@ const factor = { id: factorId, factor_type: 'totp', status: 'verified', friendly
 const encode = (input) => Buffer.from(JSON.stringify(input)).toString('base64url')
 
 async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, enrollDisabled = false,
-  realElevation = true, wrongSignature = false, verifiedEmail = true, qrMarkup = svg, setupKey = sampleSetupKey, moderation = null } = {}) {
+  staffReview = null, realElevation = true, wrongSignature = false, verifiedEmail = true, qrMarkup = svg, setupKey = sampleSetupKey, moderation = null } = {}) {
   const keys = generateKeyPairSync('ec', { namedCurve: 'P-256' })
   const alt = wrongSignature ? generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey : null
   const kid = randomUUID()
@@ -26,7 +26,8 @@ async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, en
     const now = Math.floor(Date.now() / 1000)
     const unsigned = encode({ typ: 'JWT', alg: 'ES256', kid }) + '.' + encode({
       iss: api + '/auth/v1', sub: ownerId, aud: 'authenticated', role: 'authenticated',
-      session_id: ownerId, iat: now, exp: now + 3600, aal,
+      session_id: ownerId, iat: now, exp: now + 3600, aal, is_anonymous:false,
+      amr:aal==='aal2'?[{method:'totp',timestamp:now-(staffReview?.stale?600:0)}]:[{method:'password',timestamp:now}],
     })
     const sig = createSign('SHA256').update(unsigned)
       .sign({ key: alt ?? keys.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url')
@@ -72,11 +73,23 @@ async function mockOwnerAuth(page, { role = 'owner', alreadyEnrolled = false, en
     }
     if (path.endsWith('/arnite_owner_notification_activity')) return route.fulfill({ json: [] })
     if (path.endsWith('/arnite_posts')) return route.fulfill({ json: [{ id: ownerId, title: 'Fixture article', summary: 'Preserved message' }] })
-    if (moderation && path.endsWith('/arnite_profiles') && !new URL(request.url()).searchParams.has('id')) {
+    if ((moderation || staffReview) && path.endsWith('/arnite_profiles') && !new URL(request.url()).searchParams.has('id')) {
       return route.fulfill({ json: [
         { id: ownerId, display_name: 'Fixture owner', email, role, created_at: '2026-12-16T00:00:00Z' },
-        { id: moderation.target, display_name: 'Fixture member', email: 'member@example.test', role: 'commenter', created_at: '2026-12-16T00:00:00Z' },
+        { id: (moderation || staffReview).target, display_name: 'Fixture member', email: 'member@example.test', role: staffReview?.targetRole ?? 'commenter', created_at: '2026-12-16T00:00:00Z' },
       ] })
+    }
+    if(staffReview && path.endsWith('/arnite_staff_promotion_status')) {
+      staffReview.statusCalls.push(request.postDataJSON())
+      return staffReview.eligibility==='network' ? route.abort() : route.fulfill({json:staffReview.eligibility??'eligible'})
+    }
+    if (staffReview && (path.endsWith('/arnite_set_coowner') || path.endsWith('/arnite_set_managing_director'))) {
+      const body=request.postDataJSON()
+      staffReview.calls.push(body)
+      const claims=JSON.parse(Buffer.from(request.headers().authorization.split('.')[1],'base64url'))
+      if(claims.aal!=='aal2' || staffReview.denied) return route.fulfill({status:428,json:{code:'PT428',message:'Verify'}})
+      expect(claims.amr.some(entry=>entry.method==='totp')).toBe(true)
+      return route.fulfill({json:null})
     }
     if (moderation && path.endsWith('/arnite_account_control_status_for')) return route.fulfill({ json: {
       enabled: moderation.enabled, creator: moderation.creator !== false, canary:true, allowed_ids:[moderation.target], restrictions: moderation.restriction ? [moderation.restriction] : [],
@@ -267,6 +280,7 @@ test('direct per-user block controls require explicit confirmation and fresh aut
   const writes = await mockOwnerAuth(page, { alreadyEnrolled: true, moderation })
   await logIn(page)
   await page.goto('/admin')
+  await page.getByRole('button',{name:'Manage Fixture member'}).click()
   const member = page.getByRole('region', { name: 'Moderate Fixture member' })
   await expect(member).toBeVisible()
   const dialog = page.getByRole('dialog')
@@ -320,6 +334,7 @@ for (const viewport of [{width:320,height:568},{width:390,height:844},{width:136
     await mockOwnerAuth(page,{alreadyEnrolled:true,moderation})
     await logIn(page)
     await page.goto('/admin')
+    await page.getByRole('button',{name:'Manage Fixture member'}).click()
     const section=page.locator('section[aria-label="Moderate Fixture member"]')
     const trigger=section.getByRole('button',{name:'Suspend',exact:true})
     await expect(trigger).toBeVisible()
@@ -404,6 +419,7 @@ test('general native controls are ordinary-member-only with conspicuous retained
  })
  await logIn(page);await page.goto('/admin')
  await expect(page.getByText(/Preissued JWTs may retain direct API access until expiry/)).toBeVisible()
+ await page.getByRole('button',{name:'Manage Fixture member'}).click()
  const member=page.getByRole('region',{name:'Moderate Fixture member'})
  await expect(member).toBeVisible()
  await expect(page.getByRole('region',{name:'Moderate Fixture owner'})).toHaveCount(0)
@@ -448,4 +464,154 @@ test.describe('Admin-only optional enrollment gate',()=>{
     await expect(page.getByRole('button',{name:'Set up an authenticator app'})).toHaveCount(0)
     expect(writes).toEqual([])
   })
+})
+
+for (const scenario of ['assign co-owner','assign managing director','revoke co-owner','revoke managing director','cancel','wrong-code','stale','denied','ineligible','eligibility-unavailable']) {
+  test('Compact staff role review '+scenario,async({page})=>{
+    await page.setViewportSize({width:320,height:568})
+    const kind=scenario.includes('managing director')?'managing_director':'co_owner'
+    const label=kind==='co_owner'?'Co-owner':'Managing Director'
+    const promote=!scenario.startsWith('revoke')
+    const staffReview={target:'c3000000-0000-4000-8000-000000000002',targetRole:promote?'admin':kind,calls:[],statusCalls:[],stale:scenario==='stale',denied:scenario==='denied',eligibility:scenario==='ineligible'?'needs_authenticators':scenario==='eligibility-unavailable'?'network':'eligible'}
+    const writes=await mockOwnerAuth(page,{alreadyEnrolled:true,staffReview})
+    await logIn(page)
+    await page.goto('/admin')
+    const manage=page.getByRole('button',{name:'Manage Fixture member'})
+    await expect(manage).toBeVisible()
+    await expect(manage).toHaveAttribute('aria-expanded','false')
+    expect(await page.getByRole('button',{name:'Assign Co-owner'}).count()).toBe(0)
+    await expect(page.getByRole('button',{name:'Manage Fixture owner'})).toHaveCount(0)
+    await manage.click()
+    const action=page.getByRole('button',{name:(promote?'Assign ':'Revoke ')+label})
+    await expect(action).toBeVisible()
+    expect((await action.boundingBox()).height).toBeGreaterThanOrEqual(44)
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+    await action.click()
+    const dialog=page.getByRole('dialog',{name:(promote?'Assign ':'Revoke ')+label})
+    if(['ineligible','eligibility-unavailable'].includes(scenario)){
+      await expect(dialog.getByText(scenario==='ineligible'?/This Admin needs two verified authenticators/:/Eligibility could not be confirmed/)).toBeVisible()
+      await expect(dialog.getByLabel('Six-digit authenticator code')).toHaveCount(0)
+      expect(staffReview.calls).toEqual([]);expect(writes).toEqual([])
+      staffReview.eligibility='eligible'
+      await dialog.getByRole('button',{name:'Refresh eligibility'}).click()
+      await expect(dialog.getByText('Verify a fresh owner authenticator to continue.')).toBeVisible()
+      expect(staffReview.statusCalls).toEqual([{target:staffReview.target,kind},{target:staffReview.target,kind}])
+      await dialog.getByRole('button',{name:'Cancel verification'}).click()
+      await expect(action).toBeFocused()
+      return
+    }
+    await expect(dialog.getByText('Verify a fresh owner authenticator to continue.')).toBeVisible()
+    expect(staffReview.statusCalls).toEqual(promote?[{target:staffReview.target,kind}]:[])
+    const box=await dialog.boundingBox()
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x+box.width).toBeLessThanOrEqual(321)
+    expect(box.y+box.height).toBeLessThanOrEqual(569)
+    const reviewed={target:staffReview.target,expected_role:staffReview.targetRole,promote}
+    expect(staffReview.calls).toEqual([])
+    if(scenario==='cancel'){
+      await dialog.getByRole('button',{name:'Cancel verification'}).click()
+      await expect(dialog).toHaveCount(0)
+      await expect(action).toBeFocused()
+      expect(writes).toEqual([])
+      expect(staffReview.calls).toEqual([]);return
+    }
+    await dialog.getByLabel('Six-digit authenticator code').fill(scenario==='wrong-code'?'654321':testCode)
+    await dialog.getByRole('button',{name:'Verify code',exact:true}).click()
+    const confirm=dialog.getByRole('button',{name:'Confirm '+(promote?'assign ':'revoke ')+label.toLowerCase()})
+    if(['wrong-code','stale'].includes(scenario)){
+      await expect(dialog.getByRole('alert')).toBeVisible()
+      await expect(confirm).toHaveCount(0)
+      expect(staffReview.calls).toEqual([]);return
+    }
+    await expect(confirm).toBeVisible()
+    await expect(confirm).toBeFocused()
+    expect(staffReview.calls).toEqual([])
+    expect(writes).toEqual(['challenge','verify'])
+    await confirm.click()
+    if(scenario==='denied'){
+      await expect(dialog.getByText(/Owner authenticator proof expired or changed/)).toBeVisible()
+      await expect(page.getByText(label+' assigned.')).toHaveCount(0)
+      await expect(dialog.getByLabel('Six-digit authenticator code')).toBeVisible()
+      expect(staffReview.calls).toEqual([reviewed])
+      staffReview.denied=false
+      await dialog.getByLabel('Six-digit authenticator code').fill(testCode)
+      await dialog.getByRole('button',{name:'Verify code',exact:true}).click()
+      await expect(confirm).toBeFocused()
+      await confirm.click()
+      await expect(dialog).toHaveCount(0)
+      expect(staffReview.calls).toEqual([reviewed,reviewed]);return
+    }else{
+      await expect(dialog).toHaveCount(0)
+      await expect(page.getByText(label+(promote?' assigned.':' revoked; Admin retained.'))).toBeVisible()
+    }
+    expect(staffReview.calls).toEqual([reviewed])
+  })
+}
+
+
+test.describe('Drive owner connection',()=>{
+ test.skip(process.env.ARNITE_TEST_DRIVE_CONNECT!=='true','Dedicated Drive UI build')
+ const region=page=>page.getByRole('region',{name:'Private Google Drive authorization'})
+ function googleUrl(){
+  const u=new URL('https://accounts.google.com/o/oauth2/v2/auth')
+  u.search=new URLSearchParams({client_id:'fixture.apps.googleusercontent.com',redirect_uri:'https://www.arnite.me/api/drive-oauth/callback',response_type:'code',scope:'openid email https://www.googleapis.com/auth/drive.file',state:'A'.repeat(43),nonce:'B'.repeat(43),code_challenge:'C'.repeat(43),code_challenge_method:'S256',access_type:'offline',prompt:'consent',include_granted_scopes:'false',login_hint:'fixture@gmail.com'})
+  return u.href
+ }
+ async function verify(page){
+  await region(page).getByRole('button',{name:'Verify authenticator',exact:true}).click()
+  await region(page).getByLabel('Six-digit authenticator code').fill(testCode)
+  await region(page).getByRole('button',{name:'Verify code',exact:true}).click()
+ }
+ test('Owner freshness, real consent navigation, callback readback and duplicate denial',async({page})=>{
+  await mockOwnerAuth(page,{alreadyEnrolled:true})
+  let status='not-connected',reads=0,starts=0,consent=0
+  await page.route('**/api/drive-oauth/status',route=>{
+   const req=route.request(),p=JSON.parse(Buffer.from(req.headers().authorization.split('.')[1],'base64url'))
+   expect(p.aal).toBe('aal2');expect(req.method()).toBe('POST');reads++
+   return route.fulfill({json:{status}})
+  })
+  await page.route('**/api/drive-oauth/start',route=>{
+   starts++;const req=route.request(),p=JSON.parse(Buffer.from(req.headers().authorization.split('.')[1],'base64url'))
+   expect(p.aal).toBe('aal2');expect(req.method()).toBe('POST')
+   return route.fulfill({json:{authorize:googleUrl()}})
+  })
+  await page.route('https://accounts.google.com/**',route=>{
+   consent++;expect(route.request().headers().authorization).toBeUndefined()
+   return route.fulfill({contentType:'text/html',body:'<title>Fixture Google consent</title><p>Fixture only</p>'})
+  })
+  await logIn(page);await page.goto('/admin#drive-connected')
+  await expect(region(page)).toContainText('Verify a fresh authenticator')
+  await expect(region(page)).not.toContainText('Authorization saved securely')
+  expect(reads).toBe(0);await verify(page)
+  await expect(region(page)).toContainText('No saved authorization exists')
+  await region(page).getByRole('button',{name:'Connect Google Drive',exact:true}).click()
+  await expect(page).toHaveURL(/^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?/)
+  expect(starts).toBe(1);expect(consent).toBe(1)
+  status='pending';await page.goto('http://127.0.0.1:4173/admin#drive-connected')
+  await expect(region(page)).toContainText('An authorization attempt is pending')
+  await expect(region(page).getByRole('button',{name:'Connect Google Drive',exact:true})).toHaveCount(0)
+  status='authorization-saved';await region(page).getByRole('button',{name:'Check authorization'}).click()
+  await expect(region(page)).toContainText('Authorization saved securely')
+  await expect(region(page)).toContainText('Folder permissions and photo upload are not verified')
+  expect(starts).toBe(1)
+ })
+ test('malformed provider URL does not navigate and unavailable status never implies success',async({page})=>{
+  await mockOwnerAuth(page,{alreadyEnrolled:true})
+  await page.route('**/api/drive-oauth/status',route=>route.fulfill({json:{status:'not-connected'}}))
+  await page.route('**/api/drive-oauth/start',route=>route.fulfill({json:{authorize:'https://evil.invalid'}}))
+  await logIn(page);await page.goto('/admin')
+  await region(page).getByRole('button',{name:'Check authorization'}).click()
+  await expect(region(page)).toContainText('Verify a fresh authenticator');await verify(page)
+  await expect(region(page)).toContainText('No saved authorization exists')
+  await region(page).getByRole('button',{name:'Connect Google Drive',exact:true}).click()
+  await expect(region(page)).toContainText('No connection has been assumed')
+  await expect(page).toHaveURL(/\/admin$/)
+ })
+ test('ordinary Admin cannot see or request original Owner Drive controls',async({page})=>{
+  await mockOwnerAuth(page,{role:'admin',alreadyEnrolled:true});let calls=0
+  await page.route('**/api/drive-oauth/**',route=>{calls++;return route.abort()})
+  await logIn(page);await page.goto('/admin')
+  await expect(page.getByRole('heading',{name:'Admin panel',exact:true})).toBeVisible()
+  await expect(region(page)).toHaveCount(0);expect(calls).toBe(0)
+ })
 })

@@ -376,7 +376,7 @@ export function Account() {
   const adminEnrollment = role === 'admin' && import.meta.env.VITE_ARNITE_ADMIN_MFA_ENABLED === 'true' && import.meta.env.VITE_ARNITE_MEMBER_MFA_ENABLED !== 'true'
   return (
     <Shell title="Your account" subtitle="Manage your profile, security and preferences." wide>
-      <AccountAvatar key={user.id} userId={user.id} name={profile.displayName} />
+      <AccountAvatar key={user.id} userId={user.id} name={profile.displayName} role={role} />
       <form onSubmit={submit} className="mb-4 space-y-4 rounded-2xl border border-black/10 bg-white/60 p-6">
         <AccountCardPreview name={name} draft={name !== (profile.displayName || '')} />
         <Field label="Display name" id="display-name" autoComplete="name" value={name} disabled={busy}

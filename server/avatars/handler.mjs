@@ -1,6 +1,18 @@
 import { isWebsiteJsonRequest } from '../browser-origin.mjs'
 import { validateRasterContainer, validateWebpOutput } from './raster.mjs'
 
+const diagnosticEvents = new Set([
+  'provider-unavailable','origin-denied','token-missing','input-invalid','identity-denied',
+  'auth-user-refused','auth-user-invalid','auth-user-error','auth-claims-refused','auth-claims-invalid','auth-claims-error',
+  'ledger-denied','ledger-timeout','ledger-connection','ledger-error','ledger-shape','ledger-rate-limited','ledger-conflict',
+  'identity-error','read-error','remove-error','replace-error','replace-processing-rejected','replace-storage-error',
+])
+export function avatarPilotReporter(stageActor,log=console.warn) {
+  return category=>{
+    if(stageActor && diagnosticEvents.has(category)) log('Avatar pilot: '+category)
+  }
+}
+
 export const MAX_SOURCE = 1_000_000
 export const MAX_OUTPUT = 50_000
 const MAX_JSON = 1_334_000
@@ -38,7 +50,25 @@ function approvedWebp(bytes) {
 
 function isUuid(value) { return typeof value === 'string' && uuid.test(value) }
 
-export function avatarHandler({ origin, identity, operation, encode, put, read, cleanup } = {}) {
+
+function avatarLimit(error) {
+  // Only exact static ledger reasons are exposed; SQL/provider error text never
+  // crosses the browser boundary. Older DB deployments remain compatible.
+  const reason = error?.message
+  if (reason === 'Photo upload burst limit') return { reason:'upload-burst', seconds:120, error:'Several uploads were attempted recently. Wait up to two minutes.' }
+  if (reason === 'Photo removal burst limit') return { reason:'remove-burst', seconds:60, error:'Several removals were attempted recently. Wait up to one minute.' }
+  if (reason === 'Photo account daily upload limit' || reason === 'Photo site daily upload limit') {
+    const now = new Date()
+    const seconds = Math.max(1,Math.ceil((Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1)-now.getTime())/1000))
+    return reason === 'Photo account daily upload limit'
+      ? { reason:'account-daily',seconds,error:'Daily account upload limit reached. Uploads reset at midnight UTC; removal remains available.' }
+      : { reason:'site-daily',seconds,error:'Daily site upload limit reached. Uploads reset at midnight UTC; removal remains available.' }
+  }
+  if(reason === 'Photo capacity reached') return { reason:'capacity',seconds:null,error:'Photo storage capacity is full. Try after cleanup.' }
+  return { reason:'unknown',seconds:null,error:'Too many photo changes. Please try again later.' }
+}
+
+export function avatarHandler({ origin, identity, operation, encode, put, read, cleanup, report = () => {} } = {}) {
   const active = Boolean(origin && identity && operation && encode && put && read && cleanup)
   return async function avatarRoute(req, res) {
     res.setHeader('Cache-Control', 'private, no-store, max-age=0')
@@ -50,15 +80,16 @@ export function avatarHandler({ origin, identity, operation, encode, put, read, 
       return reply(405, { error: 'Method not allowed.' })
     }
     if (!active) return reply(503, { error: 'Profile photos are not enabled.' })
-    if (!isWebsiteJsonRequest(req.headers, origin)) return reply(403, { error: 'Request must come from this site.' })
+    if (!isWebsiteJsonRequest(req.headers, origin)) { report('origin-denied'); return reply(403, { error: 'Request must come from this site.' }) }
     const token = /^Bearer ([A-Za-z0-9_.-]{1,6000})$/u.exec(req.headers.authorization || '')?.[1]
-    if (!token) return reply(401, { error: 'Sign in again to continue.' })
+    if (!token) { report('token-missing'); return reply(401, { error: 'Sign in again to continue.' }) }
     const input = parseInput(req)
-    if (!input) return reply(400, { error: 'Choose a JPEG, PNG or WebP photo no larger than 1 MB.' })
+    if (!input) { report('input-invalid'); return reply(400, { error: 'Choose a JPEG, PNG or WebP photo no larger than 1 MB.' }) }
 
     let principal
     let reserved
     let committing = false
+    let phase = 'identity-error'
     const bestEffort = async (candidate) => {
       if (!isUuid(candidate)) return
       try { await cleanup(candidate) } catch { /* The durable ledger retains eligible objects. */ }
@@ -66,9 +97,11 @@ export function avatarHandler({ origin, identity, operation, encode, put, read, 
     try {
       principal = await identity(token)
       if (!isUuid(principal?.actor) || !isUuid(principal?.session)) {
+        report('identity-denied')
         return reply(401, { error: 'Sign in again to continue.' })
       }
       if (input.action === 'read') {
+        phase = 'read-error'
         const result = await operation(principal, 'read')
         if (result.object === null) return reply(200, result.temporarilyUnavailable === true && result.photoPresent === true
           ? { image: null, photoPresent: true, temporarilyUnavailable: true }
@@ -85,11 +118,13 @@ export function avatarHandler({ origin, identity, operation, encode, put, read, 
           : reply(200, { image: null, photoPresent: true, temporarilyUnavailable: true })
       }
       if (input.action === 'remove') {
+        phase = 'remove-error'
         const result = await operation(principal, 'remove')
         await bestEffort(result.previous)
         return reply(200, { image: null })
       }
 
+      phase = 'replace-error'
       const ticket = await operation(principal, 'start')
       reserved = ticket.object
       const key = avatarObjectKey(reserved)
@@ -99,10 +134,13 @@ export function avatarHandler({ origin, identity, operation, encode, put, read, 
         image = format ? await encode(input.input, format) : null
       } catch { image = null }
       if (!approvedWebp(image)) {
+        report('replace-processing-rejected')
         await operation(principal, 'cancel', reserved)
-        return reply(422, { error: 'This photo could not be processed. Try a still JPEG, PNG or WebP.' })
+        return reply(422, { error: 'This photo could not be processed. Export a still JPEG, PNG or WebP no larger than 1 MB and try again.' })
       }
+      phase = 'replace-storage-error'
       await put(key, image)
+      phase = 'replace-error'
       // Do not cancel a potentially committed photo if the response is lost.
       committing = true
       const result = await operation(principal, 'finish', reserved)
@@ -111,10 +149,15 @@ export function avatarHandler({ origin, identity, operation, encode, put, read, 
       if (current.object !== reserved) return reply(409, { error: 'Photo changed in another tab. Reload before retrying.' })
       return reply(200, { image: image.toString('base64') })
     } catch (error) {
+      report(phase)
       if (!committing && isUuid(reserved)) {
         try { await operation(principal, 'cancel', reserved) } catch { /* Pending objects expire. */ }
       }
-      if (error?.code === 'PT429') return reply(429, { error: 'Too many photo changes. Please try again later.' })
+      if (error?.code === 'PT429') {
+        const limit = avatarLimit(error)
+        if (limit.seconds !== null) res.setHeader('Retry-After', String(limit.seconds))
+        return reply(429, { error: limit.error, reason: limit.reason })
+      }
       if (error?.code === '42501') return reply(403, { error: 'Your session or account permission has changed.' })
       if (error?.code === 'PT409') return reply(409, { error: 'Photo changed in another tab. Reload before retrying.' })
       return reply(503, { error: 'We could not confirm your photo. Reload before retrying.' })

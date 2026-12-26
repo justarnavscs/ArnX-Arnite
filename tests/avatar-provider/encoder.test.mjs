@@ -74,14 +74,20 @@ test('private Blob adapter rejects public/mismatched metadata, and bounds return
 
 test('hosted OIDC setup relies on trusted runtime and SDK request context, never on a stored token', () => {
   const base={
-    ARNITE_ACCOUNT_AVATARS:'true',VERCEL:'1',VERCEL_ENV:'production',
-    VITE_SUPABASE_URL:'https://fixtureproject.supabase.co/',
-    ARNITE_AVATAR_SUPABASE_SERVICE_KEY:'fixture-service-not-real',
+    ARNITE_ACCOUNT_AVATARS:'true',VITE_ARNITE_ACCOUNT_AVATARS:'true',VERCEL:'1',VERCEL_ENV:'production',
+    VITE_SUPABASE_URL:'https://abcdefghijklmnopqrst.supabase.co/',
+    ARNITE_AVATAR_SCOPED_WORKER:'true', VITE_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture_only_not_a_real_key_000',
+    ARNITE_AVATAR_POOLER_HOST:'aws-0-ap-northeast-1.pooler.supabase.com', ARNITE_AVATAR_WORKER_PASSWORD:'x'.repeat(40),
+    ARNITE_AVATAR_POOLER_CA:'-----BEGIN CERTIFICATE-----\nRklYVFVSRQ==\n-----END CERTIFICATE-----',
+    ARNITE_AVATAR_ORIGIN:'https://www.arnite.me',
     ARNITE_AVATAR_BLOB_STORE_ID:'store_Testabc1234',BLOB_STORE_ID:'store_Testabc1234',
   }
   // Construction only: no SDK/provider requests or real credentials. Hosted SDK
   // calls obtain OIDC from Vercel request context at invocation time.
   assert.ok(providerFromEnv(base))
+  assert.equal(providerFromEnv({...base,ARNITE_AVATAR_SUPABASE_SERVICE_KEY:'sb_secret_fixture_only_not_a_real_key_000'}),null)
+  assert.equal(providerFromEnv({...base,ARNITE_AVATAR_WORKER_PASSWORD:undefined}),null)
+  assert.equal(providerFromEnv({...base,ARNITE_AVATAR_SCOPED_WORKER:'false'}),null)
   assert.equal(providerFromEnv({...base,VERCEL_ENV:'preview'}),null)
   assert.equal(providerFromEnv({...base,VERCEL:'0'}),null)
   assert.equal(providerFromEnv({...base,BLOB_STORE_ID:'store_testabc1234'}),null)
@@ -93,14 +99,20 @@ test('hosted OIDC setup relies on trusted runtime and SDK request context, never
 test('cleanup provider is separately production-gated; disabled upload does not block retirement job',()=>{
   const base={
     ARNITE_AVATAR_CLEANUP_ENABLED:'true',VERCEL:'1',VERCEL_ENV:'production',
-    VITE_SUPABASE_URL:'https://fixtureproject.supabase.co/',
-    ARNITE_AVATAR_SUPABASE_SERVICE_KEY:'fixture-service-not-real',
+    VITE_SUPABASE_URL:'https://abcdefghijklmnopqrst.supabase.co/',
+    ARNITE_AVATAR_SCOPED_WORKER:'true', VITE_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture_only_not_a_real_key_000',
+    ARNITE_AVATAR_POOLER_HOST:'aws-0-ap-northeast-1.pooler.supabase.com', ARNITE_AVATAR_WORKER_PASSWORD:'x'.repeat(40),
+    ARNITE_AVATAR_POOLER_CA:'-----BEGIN CERTIFICATE-----\nRklYVFVSRQ==\n-----END CERTIFICATE-----',
+    ARNITE_AVATAR_ORIGIN:'https://www.arnite.me',
     ARNITE_AVATAR_BLOB_STORE_ID:'store_Testabc1234',BLOB_STORE_ID:'store_Testabc1234',
   }
   assert.equal(providerFromEnv(base),null)
   const cleanup=cleanupProviderFromEnv(base)
   assert.deepEqual(Object.keys(cleanup),['cleanupDaily'])
   assert.equal(typeof cleanup.cleanupDaily,'function')
+  assert.equal(cleanupProviderFromEnv({...base,ARNITE_AVATAR_SUPABASE_SERVICE_KEY:'sb_secret_fixture_only_not_a_real_key_000'}),null)
+  assert.equal(cleanupProviderFromEnv({...base,ARNITE_AVATAR_WORKER_PASSWORD:undefined}),null)
+  assert.equal(cleanupProviderFromEnv({...base,ARNITE_AVATAR_SCOPED_WORKER:'false'}),null)
   assert.equal(cleanupProviderFromEnv({...base,ARNITE_AVATAR_CLEANUP_ENABLED:'false'}),null)
   assert.equal(cleanupProviderFromEnv({...base,VERCEL_ENV:'preview'}),null)
   assert.equal(cleanupProviderFromEnv({...base,BLOB_READ_WRITE_TOKEN:'no'}),null)
