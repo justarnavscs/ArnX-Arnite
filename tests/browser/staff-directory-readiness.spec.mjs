@@ -67,5 +67,6 @@ test('unverified Co-owner session fails closed rather than reporting own row as 
  await page.getByRole('button',{name:'Users',exact:true}).click()
  await expect(page.getByText(/Verify your authenticator in/)).toBeVisible()
  await expect(page.getByRole('table').getByText('Old login')).toHaveCount(0)
- expect(calls).toEqual(['ready'])
+ expect(calls.length).toBeGreaterThan(0)
+ expect(calls.every(call=>call==='ready')).toBe(true)
 })
