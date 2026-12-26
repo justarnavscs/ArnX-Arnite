@@ -5,8 +5,6 @@ import sharp from 'sharp'
 import { chromium } from '@playwright/test'
 
 const ORIGIN = 'https://www.arnite.me'
-const WIDTH = 1440
-const HEIGHT = 1000
 const MAX_IMAGE_BYTES = 350_000
 const MAX_TOTAL_BYTES = 1_250_000
 export const views = [
@@ -45,13 +43,13 @@ export const views = [
     "Project JARVIS notes screenshot describing the humanoid robot voice interface and Astra-Ai browser assistant.",
     "Project JARVIS notes"
   ]
-].map(([slug, route, heading, alt, label]) => ({slug,route,heading,alt,label}))
+].map(([slug, route, heading, alt, label], index) => ({slug,route,heading,alt,label,...[{"width":1355,"height":931},{"width":1348,"height":926},{"width":1355,"height":931},{"width":1355,"height":931},{"width":1348,"height":926}][index]}))
 const assetPath = slug => '/screenshots/' + slug + '.webp'
 const escape = value => String(value).replace(/[&<>"']/g, value => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[value])
 const galleryPath = '/screenshots.html'
 
 export function galleryHtml() {
-  const cards = views.map(v => '<figure><a href="'+assetPath(v.slug)+'"><img src="'+assetPath(v.slug)+'" alt="'+escape(v.alt)+'" width="'+WIDTH+'" height="'+HEIGHT+'" loading="lazy" decoding="async"></a><figcaption><h2>'+escape(v.label)+'</h2><p>'+escape(v.alt)+'</p><a href="'+escape(v.route)+'">Visit this part of Arnite</a></figcaption></figure>').join('\n')
+  const cards = views.map(v => '<figure><a href="'+assetPath(v.slug)+'"><img src="'+assetPath(v.slug)+'" alt="'+escape(v.alt)+'" width="'+v.width+'" height="'+v.height+'" loading="'+(views.indexOf(v)<2?'eager':'lazy')+'" decoding="async"></a><figcaption><h2>'+escape(v.label)+'</h2><p>'+escape(v.alt)+'</p><a href="'+escape(v.route)+'">Visit this part of Arnite</a></figcaption></figure>').join('\n')
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Arnite website screenshots | Arnav Agarwal, The Studio ArnX</title>
@@ -71,7 +69,7 @@ async function capture(directory) {
   const browser = await chromium.launch()
   try {
     for (const view of views) {
-      const context = await browser.newContext({viewport:{width:WIDTH,height:HEIGHT},deviceScaleFactor:1,reducedMotion:'reduce',colorScheme:'light',acceptDownloads:false})
+      const context = await browser.newContext({viewport:{width:view.width,height:view.height},deviceScaleFactor:1,reducedMotion:'reduce',colorScheme:'light',acceptDownloads:false})
       try {
         const page = await context.newPage()
         const response = await page.goto(ORIGIN+view.route,{waitUntil:'domcontentloaded',timeout:30_000})
@@ -110,7 +108,7 @@ async function install(directory) {
     const filename=view.slug+'.webp'
     const bytes=await fs.readFile(path.join(directory,filename))
     const metadata=await sharp(bytes).metadata()
-    if(metadata.format!=='webp'||metadata.width!==WIDTH||metadata.height!==HEIGHT||!bytes.length||bytes.length>MAX_IMAGE_BYTES) throw new Error('Invalid screenshot: '+filename)
+    if(metadata.format!=='webp'||metadata.width!==view.width||metadata.height!==view.height||!bytes.length||bytes.length>MAX_IMAGE_BYTES) throw new Error('Invalid screenshot: '+filename)
     images.push({filename,bytes})
   }
   if(images.reduce((sum,image)=>sum+image.bytes.length,0)>MAX_TOTAL_BYTES) throw new Error('Total image budget exceeded')

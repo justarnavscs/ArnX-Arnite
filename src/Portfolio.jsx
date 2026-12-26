@@ -253,6 +253,7 @@ export default function Portfolio({ content, onField, preview = false } = {}) {
               <a className="inline-flex min-h-11 items-center underline" href="#faq">{text('faq')}</a>
               <a className="inline-flex min-h-11 items-center underline" href="/settings">Settings</a>
               <a className="inline-flex min-h-11 items-center underline" href={value('https-github-com-justarnavscs')}>{text('github')}</a>
+              <a href="/screenshots.html" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-white">Website screenshots</a>
               <a href="/privacy" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-white">Privacy &amp; Data Collection</a>
               <a href="/browser-notifications" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-white">Browser notifications</a>
               <a href="/terms" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-white">Terms of Use</a>
