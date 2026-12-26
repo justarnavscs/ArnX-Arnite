@@ -38,6 +38,7 @@ test('owner sees real-zero, exact counts, stale period, empty, malformed and aut
     {status:428,data:{code:'PT428',message:'verify'}},
   ])
   await page.goto('/admin')
+  await page.getByRole('button',{name:'Website traffic',exact:true}).click()
   const panel=page.getByRole('region',{name:'Website traffic analytics'})
   await expect(panel).toBeVisible()
   await expect(panel.getByText('0',{exact:true})).toHaveCount(2)
