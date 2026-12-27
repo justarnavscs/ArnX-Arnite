@@ -112,7 +112,7 @@ test('a horizontal touch drag changes card without activating the link', async (
     }
     await expect.poll(() => presented(region)).toBeGreaterThan(.5)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    await expect(region.getByRole('status')).toContainText('2 of 3')
+    await expect(region.getByRole('status')).toContainText('2 of 2')
     expect(new URL(page.url()).hash).toBe('')
   } finally { await context.close() }
 })
@@ -122,7 +122,7 @@ test('arrow controls and focus work without motion, and reduced gestures change 
   const { region, box } = await feature(page)
   await active(region).focus()
   await page.keyboard.press('ArrowRight')
-  await expect(region.getByRole('status')).toContainText('2 of 3')
+  await expect(region.getByRole('status')).toContainText('2 of 2')
   await expect(active(region)).toBeFocused()
   await expect(region.getByRole('link')).toHaveCount(1)
   expect(await presented(region)).toBe(1)
@@ -136,7 +136,7 @@ test('arrow controls and focus work without motion, and reduced gestures change 
   expect(await region.locator('.spotlight-viewport').evaluate(node => node.style.getPropertyValue('--feature-tilt'))).toBe('')
   await expect(active(region)).toHaveCSS('transform', 'none')
   await page.mouse.up()
-  await expect(region.getByRole('status')).toContainText('2 of 3')
+  await expect(region.getByRole('status')).toContainText('2 of 2')
   expect(await presented(region)).toBe(1)
 })
 

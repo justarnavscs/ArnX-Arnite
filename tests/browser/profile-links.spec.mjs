@@ -12,6 +12,11 @@ test('social links stay near the name; Books opens a separate complete collectio
   for (const { name, href } of SOCIAL_LINKS) {
     await expect(socials.getByRole('link', { name, exact: true })).toHaveAttribute('href', href)
   }
+  const studioInstagram = 'https://www.instagram.com/thestudioarnx/'
+  await expect(socials.getByRole('link', { name: 'Instagram — The Studio ArnX', exact: true })).toHaveAttribute('href', studioInstagram)
+  await expect(page.locator(`a[href="${studioInstagram}"]`)).toHaveCount(3)
+  await expect(page.locator('a[href*="instagram.com/studio.arnet"]')).toHaveCount(0)
+  await expect(page.locator('a[href="https://www.instagram.com/just_arnav_19/"]')).toHaveCount(3)
   await expect(page.locator('#books')).toHaveCount(0)
   await expect(page.locator('a[href^="https://play.google.com/store/books/details/"]')).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true)
@@ -42,7 +47,7 @@ test('selected work opens the Solo app and links to both editions on GitHub', as
   await expect(repo).toHaveAttribute('href', githubUrl)
   await expect(featured.getByText(/Team is self-hosted/)).toBeVisible()
   await expect(work.locator('a[href^="https://github.com/"]')).toHaveCount(1)
-  await expect(work.getByRole('link', { name: 'Read the JARVIS project notes' })).toHaveAttribute('href', '/projects/jarvis.html')
+  await expect(work.getByRole('link', { name: 'Read the JARVIS project notes' })).toHaveCount(0)
 
   await page.setViewportSize({ width: 768, height: 844 })
   await page.getByRole('button', { name: 'Open navigation' }).click()

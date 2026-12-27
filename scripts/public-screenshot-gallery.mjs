@@ -28,22 +28,8 @@ export const views = [
     "Blog",
     "The Studio ArnX blog screenshot with illustrated articles about technology, an email updates section and article search.",
     "The Studio ArnX blog"
-  ],
-  [
-    "arnite-projects-shopx-trp-jarvis",
-    "/#projects",
-    "Selected work",
-    "Selected work section screenshot showing ShopX TRP retail software and JARVIS I Robot project entries.",
-    "Selected work"
-  ],
-  [
-    "arnav-agarwal-project-jarvis",
-    "/projects/jarvis.html",
-    "Project JARVIS",
-    "Project JARVIS notes screenshot describing the humanoid robot voice interface and Astra-Ai browser assistant.",
-    "Project JARVIS notes"
   ]
-].map(([slug, route, heading, alt, label], index) => ({slug,route,heading,alt,label,...[{"width":1355,"height":931},{"width":1348,"height":926},{"width":1355,"height":931},{"width":1355,"height":931},{"width":1348,"height":926}][index]}))
+].map(([slug, route, heading, alt, label], index) => ({slug,route,heading,alt,label,...[{"width":1355,"height":931},{"width":1348,"height":926},{"width":1355,"height":931}][index]}))
 const assetPath = slug => '/screenshots/' + slug + '.webp'
 const escape = value => String(value).replace(/[&<>"']/g, value => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[value])
 const galleryPath = '/screenshots.html'

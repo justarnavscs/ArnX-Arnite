@@ -58,3 +58,14 @@ GitHub documentation. Larger runners or separate storage/products can have
 charges; this review adds none. Current main push workflow records showed both
 application and comment guard succeeded. Provider-native tests only run for
 matching PR events; they were not demonstrated by those two push workflows.
+
+## Reconciliation (27 December 2026)
+
+Compared against main `dd9a34188931f4f450604b53a298d55f8b89dab1`.
+The two target YAML files remain byte-identical to their reviewed base, aside
+from the proposed two-line checkout settings. The new native avatar-capacity
+workflow and modified native general-moderation workflow already explicitly
+set `persist-credentials: false` (including the new hierarchy job). Preserve
+all existing Vercel configuration; add only this draft branch exclusion.
+Current-main application and comment-guard push runs 51965679001 and
+51965679038 succeeded. This does not establish passing CI on the reconciled draft.

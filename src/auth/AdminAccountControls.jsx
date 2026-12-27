@@ -4,6 +4,7 @@ import { authResult, supabase } from '../lib/supabase'
 import { ownerAuthenticatorMessage, readOwnerAuthenticator } from './owner-authenticator.js'
 import { Alert, Button, Field } from './ui'
 import { accountControlRequest } from './account-control-client.js'
+import { canShowDirectAccountModeration } from './roles.js'
 
 
 export function RecheckCode({ userId, onVerified, onCancel }) {
@@ -87,7 +88,7 @@ export function AccountActionDialog({ title, busy, onCancel, restoreFocus, child
   </dialog>
 }
 
-export default function AdminAccountControls({ actor, actorRole, target, restriction, onUpdated, mode='canary' }) {
+export default function AdminAccountControls({ actor, actorRole, target, restriction, onUpdated, mode='canary', serverAuthorized=false }) {
   const [operation, setOperation] = useState(null)
   const [hours, setHours] = useState('24')
   const [busy, setBusy] = useState(false)
@@ -97,7 +98,7 @@ export default function AdminAccountControls({ actor, actorRole, target, restric
   const pending = useRef(false)
   const operationId = useRef(null)
   const restoreFocus = useRef(null)
-  if (actorRole!=='owner' || target.uid===actor.id || target.role==='owner' || (mode==='general'&&!['viewer','commenter'].includes(target.role))) return null
+  if (target.uid===actor.id || target.role==='owner' || (mode==='canary' ? actorRole!=='owner' : !serverAuthorized || !canShowDirectAccountModeration(actorRole,target.role))) return null
   async function apply(event) {
     event.preventDefault()
     if (pending.current || challenge) return
@@ -157,7 +158,7 @@ export default function AdminAccountControls({ actor, actorRole, target, restric
     <form className="space-y-3" onSubmit={event => void apply(event)}>
       <p className="break-all text-xs text-[#68645e]">{target.email}</p>
       <p className="text-xs leading-relaxed">{operation==='cleared' ? 'Restores access after a fresh sign-in.' :
-        operation==='banned' ? 'Blocks new provider sign-ins and commits revocation of existing sessions. An in-flight sign-in may leave a concurrent device session.' :
+        operation==='banned' ? 'Blocks new provider sign-ins and commits revocation of existing sessions. Staff restrictions also deny direct application access once the server-side fence is active.' :
         'Blocks new provider sign-ins for this duration and revokes existing sessions. An in-flight sign-in may leave a concurrent device session.'}</p>
       {mode==='general' && <p className="rounded-xl border border-amber-700/25 bg-amber-50 p-2 text-xs leading-relaxed">Native provider restriction only. Preissued JWTs may still access direct APIs until expiry. Concurrent sign-ins or unconfirmed provider actions can leave device access possible.</p>}
       {operation==='suspended' && <div className="space-y-2"><label className="block text-sm font-semibold">Duration (hours, 1–720)
