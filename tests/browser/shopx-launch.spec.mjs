@@ -24,11 +24,13 @@ test('planned ShopX release notice is accessible, dismissible and shared across 
   await page.keyboard.press('Escape')
   await expect(dialog).not.toBeVisible()
   await expect(notice.getByRole('button',{name:'Release details'})).toBeFocused()
-  for(const route of ['/blog','/books.html','/books/the-synch-protocol.html','/screenshots.html']) {
+  for(const route of ['/blog','/books.html','/books/the-synch-protocol.html']) {
     await page.goto(route)
     await expect(notice).toBeVisible()
     await expect(notice.getByRole('region',{name:'Upcoming release notification'})).toBeHidden()
   }
+  await page.goto('/screenshots.html')
+  await expect(notice).toHaveCount(0)
   await page.goto('/signin')
   await expect(notice).toHaveCount(0)
 })
