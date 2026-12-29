@@ -1,0 +1,40 @@
+import { test, expect } from '@playwright/test'
+
+test('planned ShopX release notice is accessible, dismissible and shared across public pages', async ({ page }) => {
+  await page.clock.install({time:new Date('2026-12-29T12:00:00Z')})
+  await page.setViewportSize({width:320,height:720})
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.goto('/')
+  await page.getByRole('button',{name:'Skip',exact:true}).click({timeout:2000}).catch(()=>{})
+  const notice=page.getByRole('complementary',{name:'ShopX release announcement'})
+  await expect(notice).toBeVisible()
+  await expect(notice.locator('.shopx-launch-title time')).toBeVisible()
+  await expect(notice.getByRole('region',{name:'Upcoming release notification'})).toBeVisible()
+  await notice.getByRole('button',{name:'Dismiss announcement'}).click()
+  await expect(notice.getByRole('region',{name:'Upcoming release notification'})).toBeHidden()
+  await notice.getByRole('button',{name:'Release details'}).click()
+  const dialog=page.getByRole('dialog',{name:'ShopX TRP'})
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('link',{name:'Solo releases'})).toHaveAttribute('href','https://github.com/justarnavscs/ShopX-TRP/releases')
+  await expect(dialog.getByRole('link',{name:'Team releases'})).toHaveAttribute('href','https://github.com/justarnavscs/ShopX-TRP-Team/releases')
+  await expect(dialog.getByText(/subject to final qualification/)).toBeVisible()
+  const box=await dialog.boundingBox()
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x+box.width).toBeLessThanOrEqual(321)
+  await page.keyboard.press('Escape')
+  await expect(dialog).not.toBeVisible()
+  await expect(notice.getByRole('button',{name:'Release details'})).toBeFocused()
+  for(const route of ['/blog','/books.html','/books/the-synch-protocol.html','/screenshots.html']) {
+    await page.goto(route)
+    await expect(notice).toBeVisible()
+    await expect(notice.getByRole('region',{name:'Upcoming release notification'})).toBeHidden()
+  }
+  await page.goto('/signin')
+  await expect(notice).toHaveCount(0)
+})
+
+test('announcement expires on January 19 IST without claiming release', async ({page}) => {
+  await page.clock.install({time:new Date('2027-01-19T00:00:00+05:30')})
+  await page.goto('/books.html')
+  await expect(page.getByRole('complementary',{name:'ShopX release announcement'})).toHaveCount(0)
+})
