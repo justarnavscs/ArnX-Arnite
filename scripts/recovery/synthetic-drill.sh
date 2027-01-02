@@ -7,7 +7,7 @@ if [[ $(id -u) == 0 ]]; then
   echo "Run this drill as a non-root user." >&2
   exit 1
 fi
-for command in age age-keygen initdb pg_ctl pg_dump pg_restore psql createdb python3; do
+for command in age age-keygen age-inspect initdb pg_ctl pg_dump pg_restore psql createdb python3; do
   command -v "$command" >/dev/null || { echo "Missing $command" >&2; exit 1; }
 done
 
@@ -53,7 +53,7 @@ create schema auth;
 create table auth.only_in_source (marker integer primary key);
 insert into auth.only_in_source values (1);
 SQL
-clean age-keygen -o "$parent/identity" 2>/dev/null
+clean age-keygen -pq -o "$parent/identity" 2>/dev/null
 recipient=$(clean age-keygen -y "$parent/identity")
 cat >"$parent/service" <<EOF
 [arnite-fixture]
@@ -69,7 +69,26 @@ backup=(python3 "$script_dir/arnite-backup.py" backup --service arnite-fixture
         --service-file "$parent/service" --pass-file "$parent/pass"
         --recipient "$recipient" --output "$archive")
 verify=(python3 "$script_dir/arnite-backup.py" verify --identity-file "$parent/identity" --scratch "$parent" --encrypted-scratch)
+[[ "$recipient" == age1pq1* ]]
 clean "${backup[@]}"
+clean age-inspect "$archive" | grep -Fx "This file uses post-quantum encryption."
+# Classical recipients and malformed hybrid recipients cannot produce a new archive.
+clean age-keygen -o "$parent/legacy-identity" 2>/dev/null
+legacy_recipient=$(clean age-keygen -y "$parent/legacy-identity")
+[[ "$legacy_recipient" == age1* && "$legacy_recipient" != age1pq1* ]]
+for bad in "$legacy_recipient" "age1pq1invalid"; do
+  if clean "${backup[@]}" --recipient "$bad" --output "$parent/rejected.dump.age" >/dev/null 2>&1; then
+    echo "Non-hybrid or malformed recipient accepted" >&2; exit 1
+  fi
+  [[ ! -e "$parent/rejected.dump.age" ]]
+done
+# Existing legacy-format archives remain recoverable only via explicit flag.
+clean pg_dump --format=custom --no-owner --schema=public "${sock[@]}" arnite_fixture_source |
+  clean age -r "$legacy_recipient" > "$parent/legacy.dump.age"
+if clean "${verify[@]}" --identity-file "$parent/legacy-identity" --archive "$parent/legacy.dump.age" >/dev/null 2>&1; then
+  echo "Classical archive accepted by default" >&2; exit 1
+fi
+clean "${verify[@]}" --identity-file "$parent/legacy-identity" --archive "$parent/legacy.dump.age" --allow-legacy-recovery
 original=$(clean python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$archive")
 if clean "${backup[@]}" >/dev/null 2>&1; then echo "Unexpected overwrite" >&2; exit 1; fi
 unchanged=$(clean python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$archive")
@@ -89,7 +108,7 @@ if clean "${verify[@]}" --archive "$parent/tampered.dump.age" >/dev/null 2>&1; t
   exit 1
 fi
 # "Wrong key" must not open the valid ciphertext.
-clean age-keygen -o "$parent/other-identity" 2>/dev/null
+clean age-keygen -pq -o "$parent/other-identity" 2>/dev/null
 if clean python3 "$script_dir/arnite-backup.py" verify --identity-file "$parent/other-identity" \
     --scratch "$parent" --encrypted-scratch --archive "$archive" >/dev/null 2>&1; then
   echo "Wrong key accepted" >&2
@@ -111,4 +130,4 @@ if [[ "$state" != "$expected" ]]; then
   echo "Restored data, exclusion, or RLS assertion failed." >&2
   exit 1
 fi
-echo "Synthetic drill passed: logical write, encryption, wrong key, tamper, no clobber, clean restore and RLS."
+echo "Synthetic drill passed: hybrid post-quantum write, classical export refusal, explicit legacy verification, wrong key, tamper, no clobber, clean restore and RLS."

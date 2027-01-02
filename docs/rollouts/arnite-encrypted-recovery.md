@@ -6,7 +6,7 @@ Supabase [does not automatically back up Free projects](https://supabase.com/kb/
 
 ## Prove the operator flow with synthetic data
 
-Use a trusted machine on which Python 3.10+, [age](https://github.com/FiloSottile/age), and matching PostgreSQL client/server binaries are on PATH. Run as a non-root user:
+Use a trusted machine on which Python 3.10+, [age 1.3.2 or newer supported release](https://github.com/FiloSottile/age/releases) including age-inspect, and matching PostgreSQL client/server binaries are on PATH. Run as a non-root user:
 
 ```
 bash scripts/recovery/synthetic-drill.sh
@@ -17,14 +17,14 @@ The drill starts its own temporary local PostgreSQL server on a private Unix soc
 ## Before the first real backup
 
 1. **Confirm the scope with the owner.** The utility exports the \`public\`, \`arnite_private\`, and \`arnite_newsletter\` schemas, including their rows and database grants. These schemas can hold personal information and private security state. Do not treat them as public, and do not run it in CI, upload it to a repository, give it to a third party, or copy a production archive into this chat. Inventory the schemas and related objects before using it.
-2. Choose a trusted, encrypted operator computer; an access-controlled private destination separate from the database provider; a documented expiry/deletion policy; and a named recovery operator. Generate an owner-managed **age key pair** on that machine. Store the private recovery key separately from both the destination and automated runner. Keep a protected second copy, offline access instructions, and a recipient-rotation plan. An export runner only needs the public age recipient, not the private identity. Write access to the backup destination remains privileged: recipient encryption alone does **not** prove who produced an archive. Record a checksum in a separate trusted log and require trusted provenance before restoring.
+2. Choose a trusted, encrypted operator computer; an access-controlled private destination separate from the database provider; a documented expiry/deletion policy; and a named recovery operator. Generate an owner-managed **hybrid X25519 + ML-KEM-768 age key pair** using `age-keygen -pq` on that machine. Store the private recovery key separately from both the destination and automated runner. Keep a protected second copy, offline access instructions, and a recipient-rotation plan. An export runner only needs the public age recipient, not the private identity. Write access to the backup destination remains privileged: recipient encryption alone does **not** prove who produced an archive. Record a checksum in a separate trusted log and require trusted provenance before restoring.
 3. Create an owner-only [libpq service file](https://www.postgresql.org/docs/current/libpq-pgservice.html) and PostgreSQL password file outside the checkout. Use the exact verified host/project and database role, no password in the service stanza or command line, and \`sslmode=verify-full\` with the correct CA bundle. Check the documented direct or session-pooler connection from the trusted host; do not use a transaction pooler. Keep the export role limited to the agreed scope where the provider supports it. It must be able to complete a consistent export; a permission failure should stop the backup rather than silently omitting rows. Match the client's PostgreSQL major version to the server (or use a compatible newer client).
 4. Create one archive on the trusted host and verify that it decrypts before copying the encrypted file to the approved destination. Confirm off-site retention and read it back to compare the separately recorded checksum. Alert on stale/missing backups. A provisional target is a daily logical export with up to a day of data loss, not point-in-time recovery; agree the actual cadence, retention and exposure rules before scheduling. Do not copy any real records on the basis of this document alone.
 
 ```sh
 python3 scripts/recovery/arnite-backup.py backup \
   --service arnite-approved-export --service-file /secure/pg-service.conf \
-  --pass-file /secure/pgpass --recipient '<owner-public-age-recipient>' \
+  --pass-file /secure/pgpass --recipient '<owner-public-age1pq1-recipient>' \
   --output /secure/arnite-YYYY-MM-DD.dump.age
 
 python3 scripts/recovery/arnite-backup.py verify \
@@ -33,7 +33,7 @@ python3 scripts/recovery/arnite-backup.py verify \
   --scratch /encrypted-local/recovery --encrypted-scratch
 ```
 
-The output is streamed directly through age; a failed export or encryption does not publish an archive. Use a local filesystem supporting atomic hard links. Verification fully authenticates the ciphertext with age, opens the archive with `pg_restore --list`, and **does not write to any database**. It temporarily decrypts into owner-only files on the supplied encrypted volume. The flag is an operator assertion, not an encryption detector. After a hard shutdown, review the encrypted scratch location and remove any abandoned verify directories as the recovery operator; do not assume secure overwriting on SSDs.
+The output is streamed directly through age; a failed export, encryption, or post-quantum inspection does not publish an archive. New exports accept only one native `age1pq1` hybrid recipient; classical-only recipients and plugins are not accepted. Verification requires the age-inspect post-quantum indicator by default. For existing trusted classical archives only, explicitly add `--allow-legacy-recovery` to the verify command, retaining the original owner-held recovery identity. This does not upgrade previously captured ciphertext; after a successful controlled restore, create a new hybrid archive. Never delete the legacy keys or originals before independently proving recovery. Use the official current patched age tool, and verify distribution provenance. Use a local filesystem supporting atomic hard links. Verification fully authenticates the ciphertext with age, opens the archive with `pg_restore --list`, and **does not write to any database**. It temporarily decrypts into owner-only files on the supplied encrypted volume. The flag is an operator assertion, not an encryption detector. After a hard shutdown, review the encrypted scratch location and remove any abandoned verify directories as the recovery operator; do not assume secure overwriting on SSDs.
 
 ## Rehearse a real recovery in a separate, isolated environment
 

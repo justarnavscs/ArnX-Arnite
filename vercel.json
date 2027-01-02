@@ -3,7 +3,8 @@
     "deploymentEnabled": {
       "codex/arnite-reel-interactions": false,
       "codex/arnite-public-reading-fallback": false,
-      "codex/arnite-recovery-drill": false
+      "codex/arnite-recovery-drill": false,
+      "codex/arnite-pq-recovery": false
     }
   },
   "functions": {

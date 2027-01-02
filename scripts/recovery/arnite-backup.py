@@ -2,6 +2,7 @@
 """Opt-in encrypted logical archive for Arnite application schemas; no restore target."""
 import argparse
 import configparser
+import json
 import os
 from pathlib import Path
 import re
@@ -62,13 +63,35 @@ def connection_env(service, service_file, pass_file):
     return env
 
 
+def require_hybrid(inspect, archive):
+    # age is responsible for parsing the entire header and identifying the
+    # encryption mode. Its post-quantum status is a compatibility gate, not
+    # proof of archive provenance or authenticated plaintext.
+    result = subprocess.run([inspect, "--json", str(archive)], stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, env={**os.environ, "LC_ALL": "C"},
+                            text=True, check=False)
+    try:
+        info = json.loads(result.stdout) if not result.returncode else {}
+    except (ValueError, TypeError):
+        info = {}
+    if (not isinstance(info, dict) or info.get("version") != "age-encryption.org/v1"
+            or info.get("postquantum") != "yes" or info.get("armor") is not False
+            or info.get("stanza_types") != ["mlkem768x25519"]):
+        raise RecoveryError("Archive does not have the required native hybrid post-quantum encryption.")
+
+
+def check_pq_recipient(recipient):
+    # Only one native hybrid X25519/ML-KEM-768 recipient. age itself validates
+    # the Bech32 checksum, key length and key material, not this syntax guard.
+    if re.fullmatch(r"age1pq1[023456789acdefghjklmnpqrstuvwxyz]{1952}", recipient) is None:
+        raise RecoveryError("Supply one native age1pq1 hybrid post-quantum public recipient.")
+
+
 def backup(args):
     pg_dump, age = need_program("pg_dump"), need_program("age")
     recipient = args.recipient.strip()
-    # Native age X25519 recipient only. No password, identity, recipient plugin,
-    # SSH/HTTP file, or command is accepted as a recipient.
-    if re.fullmatch(r"age1[023456789acdefghjklmnpqrstuvwxyz]{58}", recipient) is None:
-        raise RecoveryError("Supply a native age public recipient (age1…), not a private key.")
+    check_pq_recipient(recipient)
+    inspect = need_program("age-inspect")
     service_file, pass_file = owner_file(args.service_file), owner_file(args.pass_file)
     env = connection_env(args.service, service_file, pass_file)
     output = Path(args.output).expanduser()
@@ -100,6 +123,7 @@ def backup(args):
                 raise RecoveryError("Archive not published; database export or encryption failed.")
             sealed.flush()
             os.fsync(sealed.fileno())
+        require_hybrid(inspect, staged)
         os.chmod(staged, 0o600)
         # Atomic no-clobber publish on a local filesystem that supports hardlinks.
         os.link(staged, output)
@@ -110,6 +134,8 @@ def verify(args):
     age, restore = need_program("age"), need_program("pg_restore")
     identity = owner_file(args.identity_file)
     archive = Path(args.archive).resolve(strict=True)
+    if not args.allow_legacy_recovery:
+        require_hybrid(need_program("age-inspect"), archive)
     # Authenticating the *whole* ciphertext needs two readers: pg_restore --list
     # can stop early. A trusted, encrypted scratch volume holds a 0600 temporary
     # plaintext archive until both phases complete. Never run this in GitHub CI
@@ -131,6 +157,8 @@ def verify(args):
                                 stdout=subprocess.DEVNULL, check=False)
         if result.returncode:
             raise RecoveryError("Decrypted file is not a readable PostgreSQL archive.")
+    if args.allow_legacy_recovery:
+        print("Legacy recovery compatibility enabled; no post-quantum guarantee.")
     print("Ciphertext authenticated and PostgreSQL archive opened; no database was restored.")
 
 
@@ -150,6 +178,8 @@ def main():
     p.add_argument("--archive", required=True)
     p.add_argument("--scratch", required=True)
     p.add_argument("--encrypted-scratch", action="store_true")
+    p.add_argument("--allow-legacy-recovery", action="store_true",
+                   help="Verify an existing classical archive; never permits classical exports.")
     p.set_defaults(run=verify)
     args = parser.parse_args()
     try:
