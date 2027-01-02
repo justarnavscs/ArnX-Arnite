@@ -20,15 +20,24 @@ jobs:
             echo "=== $host ==="
             for group in X25519MLKEM768 X25519; do
               out=$(timeout 20 openssl s_client -connect "$host:443" -servername "$host" -verify_hostname "$host" -verify_return_error -tls1_3 -groups "$group" -brief </dev/null 2>&1)
-              printf '%s\n' "$out" | grep -E 'Protocol version:|Ciphersuite:|Signature type:|Verification:|Verified peername:|Negotiated TLS1.3 group:'
+              printf '%s\n' "$out" | grep -E 'Protocol version:|Ciphersuite:|Signature type:|Verification:|Verified peername:|Negotiated TLS1.3 group:|Peer Temp Key:|Server Temp Key:'
               grep -Fxq "Verification: OK" <<<"$out"
-              grep -Fxq "Negotiated TLS1.3 group: $group" <<<"$out"
+              if [[ "$group" == X25519MLKEM768 ]]; then
+                grep -Fxq "Negotiated TLS1.3 group: $group" <<<"$out"
+              else
+                grep -Eq '^Negotiated TLS1\.3 group: X25519$|^(Peer|Server) Temp Key: X25519(,|$)' <<<"$out"
+              fi
               printf 'PASS %s TLS 1.3 group %s with validated hostname and chain\n' "$host" "$group"
             done
             out=$(timeout 20 openssl s_client -connect "$host:443" -servername "$host" -verify_hostname "$host" -verify_return_error -tls1_2 -brief </dev/null 2>&1)
             grep -Fxq "Verification: OK" <<<"$out"
             grep -Fxq "Protocol version: TLSv1.2" <<<"$out"
             printf 'PASS %s TLS 1.2 compatibility with validated hostname and chain\n' "$host"
+            aes256=$(timeout 20 openssl s_client -connect "$host:443" -servername "$host" -verify_hostname "$host" -verify_return_error -tls1_3 -groups X25519MLKEM768 -ciphersuites TLS_AES_256_GCM_SHA384 -brief </dev/null 2>&1)
+            grep -Fxq 'Verification: OK' <<<"$aes256"
+            grep -Fxq 'Negotiated TLS1.3 group: X25519MLKEM768' <<<"$aes256"
+            grep -Fxq 'Ciphersuite: TLS_AES_256_GCM_SHA384' <<<"$aes256"
+            printf 'PASS %s hybrid TLS also supports AES-256-GCM when offered by the client\n' "$host"
             cert=$(timeout 20 openssl s_client -connect "$host:443" -servername "$host" -verify_hostname "$host" -verify_return_error -tls1_3 -groups X25519MLKEM768 -showcerts </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -dates -text)
             printf '%s\n' "$cert" | grep -E 'subject=|issuer=|notBefore=|notAfter=|Public Key Algorithm:|ASN1 OID:|Signature Algorithm:' | head -20
           done
